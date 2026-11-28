@@ -60,6 +60,17 @@ Describe 'Invoke-AdoScope -BaselinePath' {
         $report.Baseline.Resolved | Should -Be 0
         $report.Baseline.Unverified | Should -BeGreaterThan 0
     }
+
+    It 'does not count a suppressed finding as new, like the CI gate' {
+        # api-generic (SEC001) is suppressed by the fixture config and absent from this baseline.
+        $baseline = Get-Content $fullPath -Raw | ConvertFrom-Json -AsHashtable
+        $baseline.Findings = @($baseline.Findings | Where-Object { -not ($_.CheckId -eq 'SEC001' -and $_.Resource -eq 'api-generic') })
+        $path = Join-Path $TestDrive 'without-suppressed.json'
+        $baseline | ConvertTo-Json -Depth 20 | Set-Content $path
+        $config = Join-Path $root 'tests/Fixtures/Config/org.config.psd1'
+        $report = Invoke-AdoScope -ContextPath $contextPath -ConfigPath $config -BaselinePath $path -Quiet -PassThru -WarningAction SilentlyContinue
+        $report.Baseline.New | Should -Be 0
+    }
 }
 
 Describe 'adoscope.ps1 -FailOn with a baseline' {

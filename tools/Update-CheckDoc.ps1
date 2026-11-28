@@ -1,15 +1,17 @@
 #Requires -Version 7.2
 <#
 .SYNOPSIS
-    Generates docs/checks.md from the check metadata (single source of truth).
-    tests/Unit/Docs.Tests.ps1 fails when the committed file is out of date.
+    Generates docs/checks.md from the check metadata (single source of truth) and
+    docs/sample-report.html from the synthetic test fixtures (no real organization data).
+    tests/Unit/Docs.Tests.ps1 fails when either committed file is out of date.
 
 .EXAMPLE
     ./tools/Update-CheckDoc.ps1
 #>
 [CmdletBinding()]
 param(
-    [string]$Path = (Join-Path $PSScriptRoot '../docs/checks.md')
+    [string]$Path = (Join-Path $PSScriptRoot '../docs/checks.md'),
+    [string]$SamplePath = (Join-Path $PSScriptRoot '../docs/sample-report.html')
 )
 
 $ErrorActionPreference = 'Stop'
@@ -64,3 +66,11 @@ foreach ($c in $checks) {
 $markdown = ($lines -join "`n") + "`n"
 New-Item -ItemType Directory -Force -Path (Split-Path $Path) | Out-Null
 Set-Content -LiteralPath $Path -Value $markdown -NoNewline -Encoding utf8NoBOM
+
+# Sample report: fixture context and config, so it shows suppressions and coverage gaps too.
+# GeneratedAt is pinned to the collection date: the file only changes when output changes.
+$fixtures = Join-Path $PSScriptRoot '../tests/Fixtures'
+$report = Invoke-AdoScope -ContextPath "$fixtures/Context/org.json" -ConfigPath "$fixtures/Config/org.config.psd1" -Quiet -PassThru -WarningAction SilentlyContinue
+$report.GeneratedAt = $report.Scope.CollectedAt
+$html = & (Get-Module adoscope) { param($r) ConvertTo-AdoScopeHtmlReport -Report $r } $report
+Set-Content -LiteralPath $SamplePath -Value (($html -replace "`r`n", "`n").TrimEnd() + "`n") -NoNewline -Encoding utf8NoBOM

@@ -14,8 +14,9 @@ function Get-AdoAgentPool {
     foreach ($pool in Invoke-AdoScopeListRequest -Uri (Get-AdoScopeApiUri -Organization $Organization -Path '_apis/distributedtask/pools') -Auth $Auth) {
         $pool._agents = @()
         if ($pool['isHosted'] -ne $true) {
+            # One unreadable pool (e.g. project-scoped, SYSTEM_ACCESSTOKEN) marks only itself: collection Partial, others kept.
             $agentsUri = Get-AdoScopeApiUri -Organization $Organization -Path "_apis/distributedtask/pools/$($pool.id)/agents"
-            $pool._agents = @(Invoke-AdoScopeListRequest -Uri $agentsUri -Auth $Auth)
+            Add-AdoScopeEnrichment -Item $pool -Key '_agents' -What 'pool agents' -Value { , @(Invoke-AdoScopeListRequest -Uri $agentsUri -Auth $Auth) }
         }
         $pool
     }

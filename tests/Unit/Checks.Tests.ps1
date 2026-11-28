@@ -81,6 +81,21 @@ Describe 'Built-in checks' {
         ($result.Findings | Where-Object { $_.CheckId -eq $Id -and $_.Resource -eq $Resource }).Detail | Should -Be $Detail
     }
 
+    It 'writes dates in details the same way whatever the host culture (th-TH uses the Buddhist calendar)' {
+        $saved = [cultureinfo]::CurrentCulture
+        try {
+            [cultureinfo]::CurrentCulture = 'th-TH'
+            $findings = InModuleScope adoscope -Parameters @{ Root = (Join-Path $PSScriptRoot '../..') } {
+                param($Root)
+                $context = Import-AdoScopeContext -Path (Join-Path $Root 'tests/Fixtures/Context/org.json')
+                (Invoke-AdoScopeCheck -Check @(Import-AdoScopeCheck -Path (Join-Path $Root 'src/Checks') | Where-Object Id -in 'IAM006', 'IAM007') -Context $context).Findings
+            }
+        }
+        finally { [cultureinfo]::CurrentCulture = $saved }
+        ($findings | Where-Object CheckId -eq 'IAM006').Detail | Should -BeLike '*valid until 2026-06-30.'
+        ($findings | Where-Object CheckId -eq 'IAM007').Detail | Should -BeLike '*(until 2027-01-01)*'
+    }
+
     It 'AGT001 is NotEvaluated, not clean, when no trust groups are configured' {
         $check = $result.Checks | Where-Object CheckId -eq 'AGT001'
         $check.Status | Should -Be 'NotEvaluated'

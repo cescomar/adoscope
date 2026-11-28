@@ -15,7 +15,7 @@
             if ($token['_error'] -or $token['isValid'] -ne $true -or $token['scope'] -ne 'app_token') { continue }
             $validTo = $token['validTo'] -as [datetime]
             if ($validTo -and $validTo.ToUniversalTime() -lt $now) { continue }   # already expired
-            $until = if ($validTo) { $validTo.ToString('yyyy-MM-dd') } else { 'an unknown date' }
+            $until = if ($validTo) { $validTo.ToString('yyyy-MM-dd', [cultureinfo]::InvariantCulture) } else { 'an unknown date' }
             New-AdoScopeFinding -Resource "$($token.user)/$($token['displayName'])" -ResourceId $token.authorizationId `
                 -Detail "Token '$($token['displayName'])' of $($token.user) has full access; valid until $until."
         }

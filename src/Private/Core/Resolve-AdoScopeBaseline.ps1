@@ -47,7 +47,8 @@ function Resolve-AdoScopeBaseline {
     }
     [pscustomobject]@{
         Path       = $Path
-        New        = @($Report.Findings | Where-Object { -not $_.InBaseline }).Count
+        # Same rule as the CI gate in adoscope.ps1: a suppressed finding is accepted, not new.
+        New        = @($Report.Findings | Where-Object { -not $_.InBaseline -and -not $_.Suppressed }).Count
         Existing   = @($Report.Findings | Where-Object InBaseline).Count
         Resolved   = $resolved
         Unverified = $unverified

@@ -109,6 +109,23 @@ Describe 'Get-AdoScopeContext organization-wide collections' {
         $context.Collections.UserEntitlements.Status | Should -Be 'Forbidden'
         $context.Collections.UserEntitlements.Error | Should -Match '\(organization\): HTTP 403'
     }
+
+    It 'keeps every agent pool when the agents of one cannot be read (collection Partial)' {
+        Mock Get-AdoProject -ModuleName adoscope { @() }
+        Mock Invoke-AdoScopeListRequest -ModuleName adoscope {
+            switch -Wildcard ($Uri.AbsolutePath) {
+                '*/pools/1/agents' { @{ id = 10; name = 'a1'; version = '5.0.0' } }
+                '*/pools/2/agents' { throw [System.Net.Http.HttpRequestException]::new('HTTP 403', $null, [System.Net.HttpStatusCode]::Forbidden) }
+                default { @{ id = 1; name = 'readable' }, @{ id = 2; name = 'project-scoped' } }
+            }
+        }
+        $pools = InModuleScope adoscope {
+            (Get-AdoScopeContext -Organization 'o' -Auth ([pscustomobject]@{}) -Collection 'AgentPools' -WarningAction SilentlyContinue).Collections.AgentPools
+        }
+        $pools.Status | Should -Be 'Partial'
+        ($pools.Items | Where-Object name -eq 'readable')._agents.name | Should -Be 'a1'
+        ($pools.Items | Where-Object name -eq 'project-scoped')._error | Should -Match 'HTTP 403'
+    }
 }
 
 Describe 'Get-AdoAdminGroup' {

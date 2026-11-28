@@ -116,7 +116,7 @@ function Get-AdoScopeAuditContext {
         [Parameter(ParameterSetName = 'Live')][string]$SaveContextPath,
         [Parameter(Mandatory, ParameterSetName = 'Offline')][string]$ContextPath,
         [Parameter(Mandatory)][hashtable]$Config,
-        [Parameter(Mandatory)][hashtable[]]$Check,
+        [Parameter(Mandatory)][AllowEmptyCollection()][hashtable[]]$Check,
         [Parameter(ParameterSetName = 'Live')][ValidateRange(1, 16)][int]$ThrottleLimit = 4
     )
 
@@ -138,7 +138,7 @@ function New-AdoScopeReport {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)][hashtable[]]$Catalog,
-        [Parameter(Mandatory)][hashtable[]]$Check,
+        [Parameter(Mandatory)][AllowEmptyCollection()][hashtable[]]$Check,
         [Parameter(Mandatory)][hashtable]$Config,
         [Parameter(Mandatory)][hashtable]$Context,
         [Parameter(Mandatory)][pscustomobject]$Result,
@@ -150,13 +150,13 @@ function New-AdoScopeReport {
     $collectedAt = ([datetime]$Context.CollectedAt).ToUniversalTime()
     # ponytail: fixed 7-day warning; make it a parameter if a CI gate needs a hard limit.
     if ($Mode -eq 'Offline' -and ([datetime]::UtcNow - $collectedAt).TotalDays -gt 7) {
-        Write-Warning "Offline context collected $([int]([datetime]::UtcNow - $collectedAt).TotalDays) days ago ($($collectedAt.ToString('yyyy-MM-dd'))): the report describes the organization at that date, not today."
+        Write-Warning "Offline context collected $([int]([datetime]::UtcNow - $collectedAt).TotalDays) days ago ($($collectedAt.ToString('yyyy-MM-dd', [cultureinfo]::InvariantCulture))): the report describes the organization at that date, not today."
     }
     $report = [pscustomobject]@{
         PSTypeName   = 'AdoScope.Report'; Tool = 'adoscope'; SchemaVersion = $script:ReportSchemaVersion; Version = $MyInvocation.MyCommand.Module.Version.ToString()
         Organization = $Context.Organization; GeneratedAt = [datetime]::UtcNow.ToString('o')
         # Provenance: when the data was read, how, and which projects it covers.
-        Scope        = [pscustomobject]@{ CollectedAt = $collectedAt.ToString('o'); Mode = $Mode; Projects = @($Context.Collections['Projects']?['Items'] | ForEach-Object { [string]$_['name'] } | Sort-Object) }
+        Scope        = [pscustomobject]@{ CollectedAt = $collectedAt.ToString('o'); Mode = $Mode; Projects = @($Context.Collections['Projects']?['Items'] | Where-Object { $_ } | ForEach-Object { [string]$_['name'] } | Sort-Object) }
         # What could not be read, from where, and which enabled checks it weakens.
         Collections  = @($Context.Collections.Keys | Sort-Object | ForEach-Object {
                 $name = $_; $collection = $Context.Collections[$name]

@@ -32,7 +32,7 @@ function Resolve-AdoScopeSuppression {
             Check   = $s.Check
             Target  = if ($s['Fingerprint']) { $s['Fingerprint'] } else { (@($s['Project'], $s['ResourceId']) | Where-Object { $_ }) -join '/' }
             Reason  = $s.Reason
-            Expires = $s.Expires.ToString('yyyy-MM-dd')
+            Expires = $s.Expires.ToString('yyyy-MM-dd', [cultureinfo]::InvariantCulture)
             Status  = $status
             Matched = $matched.Count
         }

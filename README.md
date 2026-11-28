@@ -104,6 +104,11 @@ Invoke-AdoScope -ContextPath ./context.json -ConfigPath ./adoscope.config.psd1
 | SARIF 2.1.0 (`-SarifPath`) | GitHub code scanning and other SARIF viewers; stable fingerprints, OWASP tags |
 | JSON (`-JsonPath`) | automation, and the baseline for the CI gate |
 
+[![HTML report generated from the synthetic test data](docs/sample-report.png)](docs/sample-report.html)
+
+*HTML report of the synthetic test organization ([docs/sample-report.html](docs/sample-report.html):
+download and open it in a browser to try the filters). No real organization data.*
+
 Projects are collected 4 at a time by default (`-ThrottleLimit 1..16`). Expired Azure CLI /
 Az tokens are renewed automatically during long audits.
 
@@ -202,7 +207,7 @@ longer match anything are reported too, so exceptions do not pile up.
 Install-Module Pester -MinimumVersion 5.5 -MaximumVersion 5.99.99 -Scope CurrentUser
 Install-Module PSScriptAnalyzer -Scope CurrentUser
 ./build.ps1                    # PSScriptAnalyzer + Pester with coverage floor, same as CI
-./tools/Update-CheckDoc.ps1    # regenerate docs/checks.md after changing a check
+./tools/Update-CheckDoc.ps1    # regenerate docs/checks.md and docs/sample-report.html (tests fail if stale)
 ```
 
 - Architecture, data model and every design decision: [SPEC.md](SPEC.md). Release

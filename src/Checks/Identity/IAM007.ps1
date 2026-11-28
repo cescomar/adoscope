@@ -19,7 +19,7 @@
             $days = [int]($to - $from).TotalDays
             if ($days -le $Parameters.maxDays) { continue }
             New-AdoScopeFinding -Resource "$($token.user)/$($token['displayName'])" -ResourceId $token.authorizationId `
-                -Detail "Token '$($token['displayName'])' of $($token.user) is valid for $days days (until $($to.ToString('yyyy-MM-dd'))); maximum $($Parameters.maxDays)."
+                -Detail "Token '$($token['displayName'])' of $($token.user) is valid for $days days (until $($to.ToString('yyyy-MM-dd', [cultureinfo]::InvariantCulture))); maximum $($Parameters.maxDays)."
         }
     }
 }

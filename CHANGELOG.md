@@ -11,6 +11,24 @@ versions follow [Semantic Versioning](https://semver.org/).
   (verified after checkout) instead of by tag, which can be moved.
 - README reorganized: install from a release tag, how it works, output formats,
   permissions, corrected live-verification count (28 of 33 checks).
+- Sample HTML report generated from the synthetic fixtures (`docs/sample-report.html`, kept
+  current by the docs test) and its screenshot in the README.
+- HTML report: dates shown as `yyyy-MM-dd HH:mm UTC`; OWASP ids no longer wrap.
+
+### Fixed
+
+Found by an independent code review, each reproduced before the fix:
+
+- An offline context without a `Projects` collection crashed the report ("Cannot index
+  into a null array") instead of reporting every check NotEvaluated.
+- Dates in IAM006/IAM007 details, suppression expiry and the stale-context warning followed
+  the host culture (a th-TH host printed year 2569); now always `yyyy-MM-dd`.
+- Disabling every check, or a `-CheckPath` folder without checks, failed with a parameter
+  binding error.
+- `adoscope.ps1 -PassThru` returned nothing; it now returns the report.
+- One agent pool whose agents could not be read (403) discarded all pools and made
+  AGT001–AGT003 NotEvaluated; now only that pool is marked and the collection is Partial.
+- Baseline `New` counted suppressed findings that the CI gate does not block.
 
 ## [0.3.0] - 2026-11-28
 

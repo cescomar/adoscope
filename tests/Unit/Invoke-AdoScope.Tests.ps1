@@ -45,6 +45,25 @@ Describe 'Invoke-AdoScope' {
         $collection.Source | Should -BeLike '{project}/_apis/serviceendpoint/endpoints*'
         ($report.Collections | Where-Object Status -eq 'Ok').AffectedChecks | Should -BeNullOrEmpty
     }
+
+    It 'reports, instead of crashing, when <Case>' -ForEach @(
+        @{ Case = 'the context has no Projects collection'; Drop = 'Projects'; Config = $null }
+        @{ Case = 'every check is disabled'; Drop = $null; Config = 'all' }
+    ) {
+        $context = Get-Content (Join-Path $fixtures 'Context/org.json') -Raw | ConvertFrom-Json -AsHashtable
+        if ($Drop) { $context.Collections.Remove($Drop) }
+        $path = Join-Path $TestDrive 'ctx.json'
+        $context | ConvertTo-Json -Depth 50 | Set-Content $path
+        $arguments = @{ ContextPath = $path; Quiet = $true; PassThru = $true; WarningAction = 'SilentlyContinue'; ErrorAction = 'Stop' }
+        if ($Config) {
+            $ids = (Get-ChildItem (Join-Path $PSScriptRoot '../../src/Checks') -Recurse -Filter *.ps1).BaseName | ForEach-Object { "'$_'" }
+            $arguments.ConfigPath = Join-Path $TestDrive 'all.psd1'
+            Set-Content $arguments.ConfigPath "@{ Checks = @{ Disabled = @($($ids -join ',')) } }"
+        }
+        $report = Invoke-AdoScope @arguments
+        if ($Drop) { $report.Scope.Projects | Should -BeNullOrEmpty }
+        if ($Config) { @($report.Checks | Where-Object Status -ne 'Disabled') | Should -BeNullOrEmpty }
+    }
 }
 
 Describe 'adoscope.ps1 (CI wrapper)' {

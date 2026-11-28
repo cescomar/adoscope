@@ -4,4 +4,6 @@ report*.json
 *.sarif
 *.html
 !tests/Fixtures/**
+# Generated from the synthetic fixtures by tools/Update-CheckDoc.ps1.
+!docs/sample-report.html
 testResults.xml

@@ -50,6 +50,7 @@ catch {
     [Console]::Error.WriteLine("adoscope failed: $message")
     exit 3
 }
+if ($PassThru) { $report }
 $severities = @('Info', 'Low', 'Medium', 'High', 'Critical')
 $threshold = [array]::IndexOf($severities, $FailOn)
 # Findings already in the baseline are accepted debt: only new ones fail the build.
