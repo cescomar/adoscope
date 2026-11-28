@@ -10,6 +10,8 @@ $script:PreviewApiVersion = @{
 }
 $script:AllowedHosts = @('dev.azure.com', 'vsaex.dev.azure.com', 'vssps.dev.azure.com', 'vsrm.dev.azure.com', 'extmgmt.dev.azure.com')
 $script:MaxAttempts = 5
+# Per-runspace counters read by tools/Measure-AdoScope.ps1 (parallel runspaces keep their own).
+$script:RequestStats = @{ Requests = 0; Retries = 0; ThrottlePauses = 0; ThrottleSeconds = 0 }
 
 function Invoke-AdoScopeRequest {
     <#
@@ -37,12 +39,15 @@ function Invoke-AdoScopeRequest {
         # sign-in page) only writes a non-terminating error and still returns the 302 response.
         $response = Invoke-WebRequest -Uri $Uri -Method Get -Headers $headers -SkipHttpErrorCheck -MaximumRedirection 0 `
             -ErrorAction SilentlyContinue
+        $script:RequestStats.Requests++
         if ($null -eq $response) { throw "GET $($Uri.AbsolutePath) returned no response." }
         $status = [int]$response.StatusCode
         if ($status -in 429, 503 -and $attempt -lt $script:MaxAttempts) {
             $retryAfter = Get-AdoScopeHeader -Response $response -Name 'Retry-After'
             $delay = if ($retryAfter -as [int]) { [int]$retryAfter } else { [math]::Pow(2, $attempt) }
             Write-Verbose "HTTP $status on $($Uri.AbsolutePath); retry $attempt in ${delay}s."
+            $script:RequestStats.Retries++
+            $script:RequestStats.ThrottleSeconds += $delay
             Start-Sleep -Seconds $delay
             continue
         }
@@ -66,6 +71,8 @@ function Invoke-AdoScopeRequest {
         if ($wait -gt 0) {
             $remaining = Get-AdoScopeHeader -Response $response -Name 'X-RateLimit-Remaining'
             Write-Verbose "Azure DevOps is throttling (X-RateLimit-Remaining: $remaining); pausing ${wait}s."
+            $script:RequestStats.ThrottlePauses++
+            $script:RequestStats.ThrottleSeconds += $wait
             Start-Sleep -Seconds $wait
         }
         return $result

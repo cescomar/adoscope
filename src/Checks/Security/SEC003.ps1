@@ -15,20 +15,26 @@
                 [int]($_['settings']?['minimumApproverCount']) -ge $Parameters.minimumApprovers -and
                 ($Parameters.allowSelfApproval -or $_['settings']?['creatorVoteCounts'] -ne $true)
             })
+        # Index policy scopes by "project|repository" ('*' = every repository of the project), so each
+        # repository only looks at its own scopes: linear instead of repositories x policies.
+        $scopes = @{}
+        foreach ($policy in $reviewerPolicies) {
+            foreach ($scope in @($policy['settings']?['scope']) | Where-Object { $_ -is [hashtable] }) {
+                $key = "$($policy['_project']?['id'])|$(if ($scope['repositoryId']) { $scope['repositoryId'] } else { '*' })"
+                if (-not $scopes.ContainsKey($key)) { $scopes[$key] = [System.Collections.Generic.List[hashtable]]::new() }
+                $scopes[$key].Add($scope)
+            }
+        }
         foreach ($repo in $Context.Collections.Repositories.Items) {
             $branch = $repo['defaultBranch']
             if (-not $branch -or $repo['isDisabled'] -eq $true) { continue }   # empty or archived
-            # repositoryId = null means every repository of the policy's own project.
-            $covered = $reviewerPolicies | Where-Object { $_['_project']?['id'] -eq $repo['project']?['id'] } | Where-Object {
-                @($_['settings']?['scope']) | Where-Object { $_ -is [hashtable] } | Where-Object {
-                    $scopeRepo = $_['repositoryId']
-                    $ref = $_['refName']
-                    (-not $scopeRepo -or $scopeRepo -eq $repo.id) -and (
-                        -not $ref -or
-                        ($_['matchKind'] -eq 'Prefix' -and $branch.StartsWith($ref, [StringComparison]::OrdinalIgnoreCase)) -or
-                        ($_['matchKind'] -ne 'Prefix' -and $branch -eq $ref))
-                }
-            }
+            $project = $repo['project']?['id']
+            $covered = @($scopes["$project|$($repo.id)"]) + @($scopes["$project|*"]) | Where-Object { $_ } | Where-Object {
+                $ref = $_['refName']
+                -not $ref -or
+                ($_['matchKind'] -eq 'Prefix' -and $branch.StartsWith($ref, [StringComparison]::OrdinalIgnoreCase)) -or
+                ($_['matchKind'] -ne 'Prefix' -and $branch -eq $ref)
+            } | Select-Object -First 1
             if ($covered) { continue }
             New-AdoScopeFinding -Project $repo['project']?['name'] -Resource $repo.name -ResourceId $repo.id `
                 -Detail "Branch '$branch' has no required policy with at least $($Parameters.minimumApprovers) reviewer(s)."

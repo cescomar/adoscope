@@ -116,7 +116,10 @@ Az tokens are renewed automatically during long audits.
 data (agent pools, user licenses, administrator groups, personal access tokens) and
 pipeline permissions usually require Project Collection Administrator or equivalent
 read rights. Whatever it cannot read is listed with the API called and the checks
-affected, instead of passing silently.
+affected, instead of passing silently. To see what a given identity can read, and how
+long each collection takes, run `./tools/Measure-AdoScope.ps1 -Organization <org>`: it
+writes anonymous numbers only (status, counts, seconds, HTTP requests and error codes per
+collection), safe to share.
 
 ## Use in CI
 
@@ -208,6 +211,7 @@ Install-Module Pester -MinimumVersion 5.5 -MaximumVersion 5.99.99 -Scope Current
 Install-Module PSScriptAnalyzer -Scope CurrentUser
 ./build.ps1                    # PSScriptAnalyzer + Pester with coverage floor, same as CI
 ./tools/Update-CheckDoc.ps1    # regenerate docs/checks.md and docs/sample-report.html (tests fail if stale)
+./tools/Measure-AdoScope.ps1 -Organization <org>   # anonymous per-collection access and cost
 ```
 
 - Architecture, data model and every design decision: [SPEC.md](SPEC.md). Release

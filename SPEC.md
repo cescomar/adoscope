@@ -127,6 +127,21 @@ adoscope.psm1
   and collections identical in every mode. Organization-wide collections stay sequential.
   Unit tests exercise the sequential path (Pester mocks do not reach other runspaces);
   the parallel path shares the same per-project function.
+- **Cost model** (`tools/Measure-AdoScope.ps1` on the 7-project org, 145 requests in all):
+  one request per project for each project collection, plus one per resource for
+  secondary calls: service connection, variable group and secure file (pipeline
+  permissions), environment (checks), repository (latest commit), release definition
+  (full definition), licensed user (personal access tokens), administrator group
+  (memberships). Per-resource calls dominate on large organizations: 300 projects with
+  3,000 repositories, 1,000 service connections and 1,000 users would need roughly 10,000
+  requests. *Estimate, not measured*: at the observed ~0.2 s per request that is about
+  10–15 minutes with `-ThrottleLimit 4`, before any throttling. Throttling is honoured
+  (`Retry-After`, 429/503 retries) and counted by the measure tool.
+- **Check scaling** (synthetic context, every item copied 1×, 10×, 50×; 5,550 items at 50×):
+  all checks together ran in 3.5 s at 50×, linear except SEC003, which compared every
+  repository with every policy of the organization (2.8 s alone at 50×). It now indexes
+  policy scopes by project and repository (0.5 s, same findings). The analysis phase is
+  negligible next to collection.
 - Avoid N+1 where an aggregate exists:
   - `build/definitions?includeLatestBuilds=true&includeAllProperties=true` gives
     `process.type` (1 = classic, 2 = YAML) and latest build in one paged call.

@@ -9,6 +9,19 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 - `templates/azure-pipelines.yml` pinned to the commit of release v0.3.1.
 
+### Added
+
+- `tools/Measure-AdoScope.ps1`: per collection, what the identity can read (status, HTTP
+  error codes) and what it costs (items, seconds, requests, retries, throttling), plus a
+  full run and per-check status and finding counts. Anonymous output (no names, no error
+  text), to document minimum permissions and measure large organizations.
+
+### Fixed
+
+- SEC003 compared every repository with every reviewer policy of the organization
+  (quadratic): on a synthetic context with 5,550 items it took 2.8 s; it now indexes
+  policies by project and repository (0.5 s, same findings).
+
 ## [0.3.1] - 2026-11-28
 
 ### Changed
