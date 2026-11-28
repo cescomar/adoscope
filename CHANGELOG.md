@@ -5,6 +5,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-11-28
+
 ### Changed
 
 - `templates/azure-pipelines.yml` fetches adoscope by the commit SHA of release v0.3.0
@@ -111,7 +113,8 @@ coverage (NotEvaluated / Partial), console, JSON, SARIF 2.1.0 and HTML reports, 
 with exit codes, configuration with expiring suppressions, baseline gate, parallel
 collection, nightly lab verification.
 
-[Unreleased]: https://github.com/cescomar/adoscope/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/cescomar/adoscope/compare/v0.3.1...HEAD
+[0.3.1]: https://github.com/cescomar/adoscope/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/cescomar/adoscope/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/cescomar/adoscope/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/cescomar/adoscope/releases/tag/v0.1.0
