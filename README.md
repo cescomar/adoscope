@@ -1,7 +1,7 @@
 # adoscope
 
 [![ci](https://github.com/cescomar/adoscope/actions/workflows/ci.yml/badge.svg)](https://github.com/cescomar/adoscope/actions/workflows/ci.yml)
-[![version](https://img.shields.io/powershellgallery/v/adoscope?label=PowerShell%20Gallery)](https://www.powershellgallery.com/packages/adoscope)
+[![version](https://img.shields.io/github/v/tag/cescomar/adoscope?label=version)](CHANGELOG.md)
 [![license](https://img.shields.io/github/license/cescomar/adoscope)](LICENSE)
 
 Read-only security and governance audit for **Azure DevOps Services** organizations.
@@ -14,7 +14,7 @@ Every finding explains **why it matters** and **how to fix it**, and every secur
 check is mapped to the [OWASP Top 10 CI/CD Security Risks](https://owasp.org/www-project-top-10-ci-cd-security-risks/).
 
 ```
-adoscope 0.4.0 - organization 'fabrikam' - data collected 2026-11-28T09:12:44.3217720Z (Live), 12 project(s)
+adoscope 0.3.1 - organization 'fabrikam' - data collected 2026-11-28T09:12:44.3217720Z (Live), 12 project(s)
 
 Critical (1)
   [SEC011] Credential stored as a plain-text variable in a pipeline definition: payments/deploy
@@ -81,8 +81,8 @@ offline, and which projects it covered, so old data never reads as a fresh audit
 Requires PowerShell 7.2+ on Windows, Linux or macOS. No other dependencies.
 
 ```powershell
-Install-PSResource adoscope -Version 0.4.0     # or: Install-Module adoscope -RequiredVersion 0.4.0
-Import-Module adoscope
+git clone --branch v0.3.1 --depth 1 https://github.com/cescomar/adoscope.git
+Import-Module ./adoscope/adoscope.psd1
 
 # Credentials, first match wins: -AccessToken, -Pat, $env:AZURE_DEVOPS_EXT_PAT,
 # Azure CLI (az login) or Az PowerShell session, $env:SYSTEM_ACCESSTOKEN.
@@ -212,7 +212,6 @@ Install-Module PSScriptAnalyzer -Scope CurrentUser
 ./build.ps1                    # PSScriptAnalyzer + Pester with coverage floor, same as CI
 ./tools/Update-CheckDoc.ps1    # regenerate docs/checks.md and docs/sample-report.html (tests fail if stale)
 ./tools/Measure-AdoScope.ps1 -Organization <org>   # anonymous per-collection access and cost
-./tools/Publish-AdoScope.ps1 -Repository <name>    # package and publish; CI does it on a vX.Y.Z tag
 ```
 
 - Architecture, data model and every design decision: [SPEC.md](SPEC.md). Release
