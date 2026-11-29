@@ -46,7 +46,7 @@ try {
 }
 catch {
     # Credentials are masked by the module's redaction; the rest of the message is needed to act on the failure.
-    $message = & (Get-Module adoscope) { param($Text) Protect-AdoScopeText $Text } $_.Exception.Message
+    $message = & (Get-Module adoscope) { param($Text) ConvertTo-AdoScopeLogText $Text } $_.Exception.Message
     [Console]::Error.WriteLine("adoscope failed: $message")
     exit 3
 }

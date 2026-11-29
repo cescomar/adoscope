@@ -44,7 +44,7 @@ function Invoke-AdoScopeCheck {
         }
         catch {
             $message = Protect-AdoScopeText "Check $($c.Id) failed: $($_.Exception.Message)"
-            Write-Warning $message
+            Write-Warning (ConvertTo-AdoScopeLogText $message)
             $statuses.Add([pscustomobject]@{ CheckId = $c.Id; Status = 'Error'; Message = $message })
         }
     }

@@ -187,7 +187,7 @@ function ConvertTo-AdoScopeCollection {
     if (-not $Failure) { return @{ Status = 'Ok'; Items = $Item; Error = $null } }
 
     $message = Protect-AdoScopeText (($Failure | ForEach-Object { "$($_.Project): $($_.Exception.Message)" }) -join ' | ')
-    Write-Warning "Collection $Name incomplete: $message"
+    Write-Warning (ConvertTo-AdoScopeLogText "Collection $Name incomplete: $message")
     $denied = @($Failure | Where-Object {
             $code = $_.Exception.PSObject.Properties['StatusCode']?.Value
             $code -in [System.Net.HttpStatusCode]::Forbidden, [System.Net.HttpStatusCode]::Unauthorized

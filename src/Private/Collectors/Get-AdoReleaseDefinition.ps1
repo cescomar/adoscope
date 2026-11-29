@@ -47,7 +47,8 @@ function ConvertTo-AdoScopeReleaseSummary {
                     variables                   = ConvertTo-AdoScopeVariableSummary -Variable $_['variables']
                     approvals                   = @(@(${pre}?['approvals']) | Where-Object { $_ -is [hashtable] } | ForEach-Object { @{ isAutomated = $_['isAutomated'] -eq $true } })
                     releaseCreatorCanBeApprover = ${pre}?['approvalOptions']?['releaseCreatorCanBeApprover']
-                    gates                       = @(@($_['preDeploymentGates']?['gates']) | Where-Object { $null -ne $_ }).Count
+                    # Gates switched off (gatesOptions.isEnabled = false) are no protection; an absent switch is left as is.
+                    gates                       = if ($_['preDeploymentGates']?['gatesOptions']?['isEnabled'] -eq $false) { 0 } else { @(@($_['preDeploymentGates']?['gates']) | Where-Object { $null -ne $_ }).Count }
                 }
             })
     }

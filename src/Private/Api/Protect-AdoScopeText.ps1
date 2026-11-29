@@ -24,3 +24,21 @@ function Protect-AdoScopeText {
     foreach ($pattern in $patterns) { $Text = $Text -replace $pattern, '[REDACTED]' }
     $Text
 }
+
+function ConvertTo-AdoScopeLogText {
+    <#
+    .SYNOPSIS
+        Protect-AdoScopeText for text written to a console or CI log. Collected names
+        (PAT display names, agents, repositories) are free text: '##vso[' or '##[' anywhere
+        in a line is read by the Azure Pipelines agent as a logging command, and '::' at the
+        start of a line by the GitHub Actions runner as a workflow command. Both are broken up.
+        Not for comparisons: Protect-AdoScopeText alone decides what looks like a credential.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param(
+        [AllowNull()][AllowEmptyString()][string]$Text
+    )
+
+    (Protect-AdoScopeText $Text) -replace '##(?=(vso)?\[)', '## ' -replace '(?m)^(\s*)::', '$1: :'
+}

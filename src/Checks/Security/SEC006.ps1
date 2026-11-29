@@ -14,7 +14,8 @@
         foreach ($s in $Context.Collections.BuildGeneralSettings.Items) { $settingsByProject[[string]$s['_project']?['name']] = $s }
         foreach ($definition in $Context.Collections.BuildDefinitions.Items) {
             $s = $settingsByProject[[string]$definition['project']?['name']]
-            $protected = $s -and $s['forkProtectionEnabled'] -eq $true
+            if (-not $s) { continue }   # project settings unreadable: unknown, not exposed
+            $protected = $s['forkProtectionEnabled'] -eq $true
             if ($protected -and $s['buildsEnabledForForks'] -eq $false) { continue }   # fork builds disabled
             $exposed = foreach ($trigger in @($definition['triggers'] | Where-Object { $_ -is [hashtable] })) {
                 $forks = $trigger['forks']

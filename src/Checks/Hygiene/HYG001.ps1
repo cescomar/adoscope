@@ -4,7 +4,7 @@
     Category    = 'Hygiene'
     Severity    = 'Low'
     Rationale   = 'Pipelines nobody runs still hold permissions on service connections, agent pools and repositories, clutter the catalog and hide which automation is actually in use.'
-    Remediation = 'Confirm with the owner, then delete the pipeline or disable it (Settings > Disabled). Keep the YAML in the repository history if it may be needed again.'
+    Remediation = 'Confirm with the owner, then delete the pipeline. Disabling it (Settings > Disabled) only stops runs: it keeps its permissions and stays reported. Keep the YAML in the repository history if it may be needed again.'
     Parameters  = @{ days = 90 }
     Requires    = @('BuildDefinitions')
     Test        = {

@@ -16,14 +16,14 @@ Describe 'Built-in checks' {
         @{ Id = 'SEC003'; Expected = @('api-gw', 'api-svc', 'web-lib') }           # not blocking / self-approval / other project's policy
         @{ Id = 'SEC004'; Expected = @('data') }
         @{ Id = 'SEC005'; Expected = @('Pipeline settings') }
-        @{ Id = 'SEC006'; Expected = @('api-never-old', 'web-ci') }
+        @{ Id = 'SEC006'; Expected = @('api-never-old', 'web-ci') }              # ops-pr: project settings unreadable, so unknown, not exposed
         @{ Id = 'SEC007'; Expected = @('web-azure-cert') }
         @{ Id = 'SEC008'; Expected = @('api-kv', 'web-secrets') }                 # open group without secrets is fine
         @{ Id = 'SEC009'; Expected = @('api-config') }
         @{ Id = 'SEC010'; Expected = @('signing.pfx') }
         @{ Id = 'SEC011'; Expected = @('api-never-new', 'web-ci') }              # secret NugetKey and plain BuildConfig not flagged
         @{ Id = 'SEC012'; Expected = @('web-release') }                          # definition and stage variables; secret and TokenUrl skipped
-        @{ Id = 'SEC013'; Expected = @('Auto Merge') }                           # read-only scopes, disabled, built-in and trusted skipped
+        @{ Id = 'SEC013'; Expected = @('Api Proxy', 'Auto Merge', 'Extension Admin') }   # extension_manage and user_impersonation count; read-only, data-store, disabled, built-in and trusted skipped
         @{ Id = 'PIP001'; Expected = @('live', 'production') }                  # disabled check does not count; unreadable checks (prod-unreadable) are not "missing"
         @{ Id = 'PIP002'; Expected = @('live', 'prod-eu', 'production') }
         @{ Id = 'PIP003'; Expected = @('web-classic') }

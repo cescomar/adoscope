@@ -30,10 +30,13 @@ and to security engineers (credentials, permissions, pipeline risks).
    continuation/next links.
 3. **No secrets in code, logs or output.** Tokens come from parameters, environment
    variables or an existing Azure session. Never print a token, even partially.
-   Redact anything that looks like a credential in error messages.
+   Redact anything that looks like a credential in error messages. Text written to a
+   console or CI log goes through `ConvertTo-AdoScopeLogText`: collected names are free
+   text, and `##vso[` / `##[` / a leading `::` would run as CI agent commands.
 4. **No data leaves the machine.** No telemetry, no external calls except to the
    hosts above.
-5. **PowerShell 7.2+**, cross-platform. No Windows-only APIs.
+5. **PowerShell 7.2+**, cross-platform. No Windows-only APIs. Development (`build.ps1`)
+   needs 7.4.6+, the minimum of PSScriptAnalyzer 1.25.
 6. **No external dependencies** beyond `Pester` 5 and `PSScriptAnalyzer` (dev only).
    Ask before adding anything else.
 7. **Checks never call the API directly.** They only read the pre-collected

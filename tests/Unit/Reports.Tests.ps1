@@ -32,6 +32,19 @@ Describe 'Report writers' {
         $html | Should -Match '&lt;script&gt;alert\(1\)&lt;/script&gt;'
         $html | Should -Not -Match 'https?://'
     }
+
+    It 'prints collected names without CI logging or workflow commands' {
+        # A PAT display name is free text and lands in Resource and Detail; CI agents parse console lines.
+        $report.Findings[0].Resource = 'alice/##vso[task.setvariable variable=X]1'
+        $report.Findings[0].Detail = "Token '##VSO[task.uploadfile]/etc/passwd' ##[error]x"
+        $report.Findings[0].Suppressed = $false
+        ($report.Checks | Where-Object Status -ne 'Evaluated' | Select-Object -First 1).Message = "`n::set-env name=X::1"
+        $lines = @(InModuleScope adoscope -Parameters @{ Report = $report } { param($Report) Show-AdoScopeConsoleReport -Report $Report 6>&1 } |
+                ForEach-Object { "$_" -split "`n" })
+        ($lines -join "`n") | Should -Not -Match '##(vso)?\['
+        $lines | Where-Object { $_ -match '^\s*::' } | Should -BeNullOrEmpty
+        ($lines -join "`n") | Should -Match 'task\.setvariable variable=X'   # still readable
+    }
 }
 
 Describe 'adoscope CI wrapper exit codes' {

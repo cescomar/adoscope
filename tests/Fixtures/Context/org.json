@@ -32,6 +32,9 @@
         { "id": 6, "name": "api-minimal", "project": { "name": "api" } },
         { "id": 7, "name": "data-pr", "project": { "name": "data" }, "process": { "type": 2 },
           "createdDate": "2026-05-01T00:00:00Z", "latestBuild": { "finishTime": "2026-05-31T10:00:00Z" },
+          "triggers": [ { "triggerType": "pullRequest", "forks": { "enabled": true, "allowSecrets": true, "allowFullAccessToken": true } } ] },
+        { "id": 8, "name": "ops-pr", "project": { "name": "ops" }, "process": { "type": 2 },
+          "createdDate": "2026-05-01T00:00:00Z", "latestBuild": { "finishTime": "2026-05-31T10:00:00Z" },
           "triggers": [ { "triggerType": "pullRequest", "forks": { "enabled": true, "allowSecrets": true, "allowFullAccessToken": true } } ] }
       ]
     },
@@ -209,6 +212,10 @@
           "scopes": [ "vso.code_write", "vso.build_execute", "vso.work" ] },
         { "publisherId": "contoso-tools", "extensionId": "board-colors", "extensionName": "Board Colors", "publisherName": "Contoso Tools", "flags": "none", "installFlags": "none",
           "scopes": [ "vso.work", "vso.profile", "vso.extension.data_write" ] },
+        { "publisherId": "contoso-tools", "extensionId": "ext-admin", "extensionName": "Extension Admin", "publisherName": "Contoso Tools", "flags": "none", "installFlags": "none",
+          "scopes": [ "vso.extension_manage", "vso.extension.data" ] },
+        { "publisherId": "contoso-tools", "extensionId": "proxy", "extensionName": "Api Proxy", "publisherName": "Contoso Tools", "flags": "none", "installFlags": "none",
+          "scopes": [ "user_impersonation" ] },
         { "publisherId": "oldvendor", "extensionId": "sync", "extensionName": "Old Sync", "publisherName": "Old Vendor", "flags": "none", "installFlags": "disabled",
           "scopes": [ "vso.code_full" ] },
         { "publisherId": "ms-devlabs", "extensionId": "trusted-thing", "flags": "trusted", "scopes": [ "vso.code_manage" ] },

@@ -1,4 +1,4 @@
-#Requires -Version 7.2
+#Requires -Version 7.4.6
 <#
 .SYNOPSIS
     Runs PSScriptAnalyzer (default rules) and the Pester suite. Same entry point locally and in CI.

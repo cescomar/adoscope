@@ -5,8 +5,26 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Security
+
+- Console output, warnings and the `adoscope.ps1` error line no longer pass Azure Pipelines
+  logging commands (`##vso[`, `##[`) or GitHub Actions workflow commands (`::` at line start)
+  through to a CI log. Findings carry names anyone in the organization can choose (a PAT
+  display name such as `##vso[task.setvariable ...]`), and the agent runs such text as a
+  command. JSON, SARIF and HTML reports keep the original values.
+- `templates/azure-pipelines.yml` runs with `-Quiet`: the reports are the published artifact.
+
 ### Changed
 
+- SEC013 reports extensions holding `vso.extension_manage` (install and uninstall extensions;
+  it was ignored with the extension data-store scopes, now `vso.extension.*` only) and the
+  high-privilege scopes without a `_write`/`_manage` suffix: `user_impersonation`,
+  `vso.tokens`, `vso.tokenadministration`, `vso.pipelineresources_use`. Expect new findings
+  against an existing baseline: they are real, do not regenerate the baseline to hide them.
+- HYG001 remediation: disabling a pipeline stops its runs but keeps its permissions, so it
+  stays reported; delete it instead.
+- `build.ps1` requires PowerShell 7.4.6 (PSScriptAnalyzer 1.25 refuses older versions); the
+  module still runs on 7.2.
 - `templates/azure-pipelines.yml` pinned to the commit of release v0.3.1.
 - IAM008 remediation: global tokens stop working in Azure DevOps Services on 2027-01-27.
 - IAM007 and IAM008 verified on a live organization (30 of 33 checks); the global-token
@@ -28,6 +46,12 @@ versions follow [Semantic Versioning](https://semver.org/).
 - `lab/Initialize-AdoScopeLab.ps1 -WhatIf` listed every existing lab item as "would create":
   `ForEach-Object name` honours `-WhatIf` too and returned nothing. It now previews only
   what is missing.
+- SEC006 reported fork exposure for a project whose pipeline settings could not be read,
+  treating unknown settings as protections switched off. Such definitions are now skipped
+  (the check is Partial when that collection is).
+- PIP004 counted pre-deployment gates switched off (`gatesOptions.isEnabled = false`) as
+  protection. Verified on synthetic definitions only: whether Azure DevOps keeps the gates of
+  a disabled stage has not been observed on a live organization.
 
 ## [0.3.1] - 2026-11-28
 

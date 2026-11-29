@@ -78,7 +78,8 @@ offline, and which projects it covered, so old data never reads as a fresh audit
 
 ## Quick start
 
-Requires PowerShell 7.2+ on Windows, Linux or macOS. No other dependencies.
+Requires PowerShell 7.2+ on Windows, Linux or macOS (use a [supported release](https://learn.microsoft.com/powershell/scripting/install/powershell-support-lifecycle):
+7.2 is out of support). No other dependencies.
 
 ```powershell
 git clone --branch v0.3.1 --depth 1 https://github.com/cescomar/adoscope.git
@@ -207,6 +208,7 @@ longer match anything are reported too, so exceptions do not pile up.
 ## Development
 
 ```powershell
+# Development needs PowerShell 7.4.6+ (PSScriptAnalyzer's minimum); the module itself runs on 7.2+.
 Install-Module Pester -MinimumVersion 5.5 -MaximumVersion 5.99.99 -Scope CurrentUser
 Install-Module PSScriptAnalyzer -Scope CurrentUser
 ./build.ps1                    # PSScriptAnalyzer + Pester with coverage floor, same as CI

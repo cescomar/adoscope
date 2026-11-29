@@ -113,7 +113,7 @@ Standards: [OWASP Top 10 CI/CD Security Risks](https://owasp.org/www-project-top
 
 **Why it matters.** Pipelines nobody runs still hold permissions on service connections, agent pools and repositories, clutter the catalog and hide which automation is actually in use.
 
-**How to fix.** Confirm with the owner, then delete the pipeline or disable it (Settings > Disabled). Keep the YAML in the repository history if it may be needed again.
+**How to fix.** Confirm with the owner, then delete the pipeline. Disabling it (Settings > Disabled) only stops runs: it keeps its permissions and stays reported. Keep the YAML in the repository history if it may be needed again.
 
 **Data.** BuildDefinitions (`{project}/_apis/build/definitions?includeLatestBuilds&includeAllProperties`)
 
@@ -527,6 +527,6 @@ Standards: [OWASP Top 10 CI/CD Security Risks](https://owasp.org/www-project-top
 
 **Parameters** (defaults):
 
-- `ignoredScopes` = `@('vso.extension*')`
-- `riskyScopes` = `@('*_write', '*_manage', '*_execute', '*_full')`
+- `ignoredScopes` = `@('vso.extension.*')`
+- `riskyScopes` = `@('*_write', '*_manage', '*_execute', '*_full', 'user_impersonation', 'vso.tokens', 'vso.tokenadministration', 'vso.pipelineresources_use')`
 - `trustedPublishers` = `@()`

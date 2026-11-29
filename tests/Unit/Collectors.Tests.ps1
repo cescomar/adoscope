@@ -58,7 +58,9 @@ Describe 'Get-AdoReleaseDefinition' {
                     environments = @(@{ id = 7; name = 'Prod'; variables = @{ Region = @{ value = 'eu-west' } }
                             preDeployApprovals = @{ approvals = @(@{ isAutomated = $false; approver = @{ uniqueName = 'someone@contoso.example' } })
                                 approvalOptions = @{ releaseCreatorCanBeApprover = $true } }
-                            preDeploymentGates = @{ gates = @() } })
+                            preDeploymentGates = @{ gates = @() } }
+                        @{ id = 8; name = 'GatesOff'; preDeploymentGates = @{ gates = @(@{ tasks = @() }); gatesOptions = @{ isEnabled = $false } } }
+                        @{ id = 9; name = 'GatesOn'; preDeploymentGates = @{ gates = @(@{ tasks = @() }); gatesOptions = @{ isEnabled = $true } } })
                 } }
         }
         $items = InModuleScope adoscope { @(Get-AdoReleaseDefinition -Organization 'o' -Auth ([pscustomobject]@{}) -Project @{ id = 'p'; name = 'web' }) }
@@ -67,6 +69,8 @@ Describe 'Get-AdoReleaseDefinition' {
         $ok.variables.DeployToken._valueLooksLikeCredential | Should -BeTrue
         $ok.environments[0].approvals[0].isAutomated | Should -BeFalse
         $ok.environments[0].releaseCreatorCanBeApprover | Should -BeTrue
+        ($ok.environments | Where-Object name -eq 'GatesOff').gates | Should -Be 0   # configured but switched off: no protection
+        ($ok.environments | Where-Object name -eq 'GatesOn').gates | Should -Be 1
         ($items | Where-Object name -eq 'denied')._error | Should -Match "release definition of 'denied': HTTP 403"
     }
 }
