@@ -233,8 +233,12 @@ Install-Module PSScriptAnalyzer -Scope CurrentUser
 - Azure DevOps Services only (not Azure DevOps Server).
 - Configuration audit, not a penetration test; it does not scan repository content
   for secrets.
-- 28 of 33 checks have been seen reporting on a live organization; SEC004, SEC006,
-  IAM003, IAM007 and IAM008 are covered by offline tests only.
+- 30 of 33 checks have been seen reporting on a live organization; SEC004, SEC006 and
+  IAM003 are covered by offline tests only (SEC006 needs a GitHub or Bitbucket pipeline:
+  Azure Repos pipelines have no fork settings).
+- IAM008 (token valid in all organizations) has nothing left to find in Azure DevOps
+  Services after 2027-01-27, when Microsoft
+  [stops supporting those tokens](https://devblogs.microsoft.com/devops/retirement-of-global-personal-access-tokens-in-azure-devops/).
 - The minimum permissions per collection have not been verified with a non-administrator
   identity yet; the guidance above is conservative.
 

@@ -323,6 +323,13 @@ Invalid or duplicate checks are terminating errors at load time.
   SEC012 and SEC005 all reported live, then the owner re-enabled the settings and the snapshot
   compared identical. Existing classic definitions survive the re-enabled ban, so PIP003,
   PIP004, PIP005 and SEC012 are now in the nightly lab check; SEC005 stays a one-off test.
+- **SEC006 cannot be exercised in the lab** (observed 2026-11-29): the build definitions API
+  rejects a pull request trigger on an Azure Repos definition ("The trigger type PullRequest
+  is not valid for the TfsGit repository type"), so fork settings only exist on GitHub or
+  Bitbucket definitions; a PATCH of the project fork settings is silently ignored when the
+  organization enforces fork protection (effective values unchanged). A live test needs a
+  GitHub repository and service connection. Live data still confirmed the settings shape:
+  `forkProtectionEnabled = true`, `buildsEnabledForForks = false` (fork builds disabled).
 - Time-based checks measure from `CollectedAt`; text in details is culture-independent.
 
 Identity checks (IAM001–IAM005) read the `AdminGroups` collection: Project Collection
@@ -354,9 +361,13 @@ PAT checks (IAM006 full access, IAM007 lifetime above `maxDays`, IAM008 valid in
 organizations) read `PersonalAccessTokens`: the Token Admin API on `vssps`, one call per
 licensed user, metadata only (name, scope, validity, target organizations). **Observed:**
 the API returns `token`/`alternateToken` empty and full-access tokens as `scope = app_token`;
-the collector keeps an allow-list regardless. `allOrganizations` (no target accounts) is
-inferred from the schema; the test tokens were single-organization. Needs Project Collection
-Administrator; a user whose tokens cannot be read makes the collection Partial.
+the collector keeps an allow-list regardless. `allOrganizations` = no target accounts:
+**observed** 2026-11-29, a token created for "All accessible organizations" returns
+`targetAccounts = null`, single-organization tokens return `[<organization id>]`; IAM007
+and IAM008 reported live on test tokens (revoked afterwards). Microsoft retires these
+global tokens in Azure DevOps Services on 2027-01-27 (postponed from 2026-12-01); IAM008
+then only matters for Azure DevOps Server, which adoscope does not support. Needs Project
+Collection Administrator; a user whose tokens cannot be read makes the collection Partial.
 
 Standards: every Security, Identity, Pipelines and Agents check carries `Standards` with
 OWASP Top 10 CI/CD Security Risks ids (CICD-SEC-1..10), mapped from the official risk
