@@ -82,7 +82,7 @@ function Set-LabWeakSetting {
 function Initialize-LabPipeline {
     [CmdletBinding(SupportsShouldProcess)]
     param($Project, $Repo)
-    $names = @((Invoke-LabApi GET "$($Project.id)/_apis/build/definitions").value | ForEach-Object name)
+    $names = @((Invoke-LabApi GET "$($Project.id)/_apis/build/definitions").value | ForEach-Object { $_.name })
     if ('lab-yaml' -notin $names -and $PSCmdlet.ShouldProcess('lab-yaml', 'Create YAML pipeline')) {
         $null = Invoke-LabApi POST "$($Project.id)/_apis/pipelines" -Body @{
             name = 'lab-yaml'; folder = '\'
@@ -124,7 +124,7 @@ function Set-LabPipelineVariable {
 function Initialize-LabServiceConnection {
     [CmdletBinding(SupportsShouldProcess)]
     param($Project)
-    $existing = @((Invoke-LabApi GET "$($Project.id)/_apis/serviceendpoint/endpoints").value | ForEach-Object name)
+    $existing = @((Invoke-LabApi GET "$($Project.id)/_apis/serviceendpoint/endpoints").value | ForEach-Object { $_.name })
     $data = @{ subscriptionId = $fake.Subscription; subscriptionName = 'adoscope-lab-fake'; environment = 'AzureCloud'; scopeLevel = 'Subscription'; creationMode = 'Manual' }
     $definitions = @(
         @{ name = 'lab-azurerm-secret'; type = 'azurerm'; url = 'https://management.azure.com/'; data = $data; allPipelines = $true
@@ -153,7 +153,7 @@ function Initialize-LabServiceConnection {
 function Initialize-LabLibrary {
     [CmdletBinding(SupportsShouldProcess)]
     param($Project)
-    $groups = @((Invoke-LabApi GET "$($Project.id)/_apis/distributedtask/variablegroups").value | ForEach-Object name)
+    $groups = @((Invoke-LabApi GET "$($Project.id)/_apis/distributedtask/variablegroups").value | ForEach-Object { $_.name })
     $definitions = @(
         # Secret behind open access: SEC008.
         @{ name = 'lab-vg-secrets'; open = $true; variables = @{ DbPassword = @{ value = 'synthetic-not-a-secret'; isSecret = $true } } }
@@ -171,7 +171,7 @@ function Initialize-LabLibrary {
         }
         Write-Output "created variable group $($d.name)"
     }
-    $files = @((Invoke-LabApi GET "$($Project.id)/_apis/distributedtask/securefiles").value | ForEach-Object name)
+    $files = @((Invoke-LabApi GET "$($Project.id)/_apis/distributedtask/securefiles").value | ForEach-Object { $_.name })
     if ('lab-signing.pfx' -notin $files -and $PSCmdlet.ShouldProcess('lab-signing.pfx', 'Upload secure file open to all pipelines')) {
         # Not a certificate: placeholder bytes. Open access on purpose: SEC010.
         $file = Invoke-RestMethod -Method POST -Uri "$base/$($Project.id)/_apis/distributedtask/securefiles?name=lab-signing.pfx&api-version=7.1-preview.1" `
@@ -184,7 +184,7 @@ function Initialize-LabLibrary {
 function Initialize-LabEnvironment {
     [CmdletBinding(SupportsShouldProcess)]
     param($Project)
-    $existing = @((Invoke-LabApi GET "$($Project.id)/_apis/distributedtask/environments").value | ForEach-Object name)
+    $existing = @((Invoke-LabApi GET "$($Project.id)/_apis/distributedtask/environments").value | ForEach-Object { $_.name })
     $me = (Invoke-LabApi GET '_apis/connectionData' -Version '7.1-preview.1').authenticatedUser.id
     foreach ($name in @('production', 'prod-approved') | Where-Object { $_ -notin $existing }) {
         if (-not $PSCmdlet.ShouldProcess($name, 'Create environment')) { continue }
@@ -206,7 +206,7 @@ function Initialize-LabEnvironment {
 function Initialize-LabProtectedRepository {
     [CmdletBinding(SupportsShouldProcess)]
     param($Project)
-    $names = @((Invoke-LabApi GET "$($Project.id)/_apis/git/repositories").value | ForEach-Object name)
+    $names = @((Invoke-LabApi GET "$($Project.id)/_apis/git/repositories").value | ForEach-Object { $_.name })
     if ('lab-protected' -in $names -or -not $PSCmdlet.ShouldProcess('lab-protected', 'Create repository with reviewer policy')) { return }
     $repo = Invoke-LabApi POST "$($Project.id)/_apis/git/repositories" -Body @{ name = 'lab-protected'; project = @{ id = $Project.id } }
     $null = Invoke-LabApi POST "$($Project.id)/_apis/git/repositories/$($repo.id)/pushes" -Body @{
@@ -226,7 +226,7 @@ function Initialize-LabRelease {
     [CmdletBinding(SupportsShouldProcess)]
     param($Project)
     $vsrm = "https://vsrm.dev.azure.com/$Organization/$($Project.id)/_apis/release/definitions"
-    $existing = @((Invoke-RestMethod "${vsrm}?api-version=7.1" -Headers @{ Authorization = $authHeader }).value | ForEach-Object name)
+    $existing = @((Invoke-RestMethod "${vsrm}?api-version=7.1" -Headers @{ Authorization = $authHeader }).value | ForEach-Object { $_.name })
     if ('lab-release' -in $existing -or -not $PSCmdlet.ShouldProcess('lab-release', 'Create classic release')) { return }
     $queueId = @((Invoke-LabApi GET "$($Project.id)/_apis/distributedtask/queues?queueName=Azure%20Pipelines").value)[0].id
     $me = (Invoke-LabApi GET '_apis/connectionData' -Version '7.1-preview.1').authenticatedUser.id

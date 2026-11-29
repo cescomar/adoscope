@@ -8,6 +8,10 @@ versions follow [Semantic Versioning](https://semver.org/).
 ### Changed
 
 - `templates/azure-pipelines.yml` pinned to the commit of release v0.3.1.
+- IAM008 remediation: global tokens stop working in Azure DevOps Services on 2027-01-27.
+- IAM007 and IAM008 verified on a live organization (30 of 33 checks); the global-token
+  shape (`targetAccounts = null`) is now observed, not inferred. SEC006 cannot be tested on
+  Azure Repos pipelines (no fork settings there).
 
 ### Added
 
@@ -25,6 +29,9 @@ versions follow [Semantic Versioning](https://semver.org/).
 - SEC003 compared every repository with every reviewer policy of the organization
   (quadratic): on a synthetic context with 5,550 items it took 2.8 s; it now indexes
   policies by project and repository (0.5 s, same findings).
+- `lab/Initialize-AdoScopeLab.ps1 -WhatIf` listed every existing lab item as "would create":
+  `ForEach-Object name` honours `-WhatIf` too and returned nothing. It now previews only
+  what is missing.
 
 ## [0.3.1] - 2026-11-28
 
