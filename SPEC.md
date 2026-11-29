@@ -83,6 +83,7 @@ tests/
   Fixtures/      Synthetic JSON contexts/API responses and test-only checks
 docs/checks.md   Generated from check metadata
 build.ps1        PSScriptAnalyzer + Pester; same locally and in CI
+tools/Publish-AdoScope.ps1  Packages module files only; release workflow publishes on vX.Y.Z tags
 adoscope.psd1
 adoscope.psm1
 ```

@@ -3,7 +3,7 @@
 All notable changes to adoscope. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.4.0] - 2026-11-29
 
 ### Changed
 
@@ -11,6 +11,10 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Published to the [PowerShell Gallery](https://www.powershellgallery.com/packages/adoscope):
+  `Install-PSResource adoscope`. The `release` workflow publishes on a version tag, after
+  the tests, from the `psgallery` environment; the package holds the module, the
+  `adoscope.ps1` wrapper and `tools/Measure-AdoScope.ps1` only (`tools/Publish-AdoScope.ps1`).
 - `tools/Measure-AdoScope.ps1`: per collection, what the identity can read (status, HTTP
   error codes) and what it costs (items, seconds, requests, retries, throttling), plus a
   full run and per-check status and finding counts. Anonymous output (no names, no error
@@ -130,7 +134,8 @@ coverage (NotEvaluated / Partial), console, JSON, SARIF 2.1.0 and HTML reports, 
 with exit codes, configuration with expiring suppressions, baseline gate, parallel
 collection, nightly lab verification.
 
-[Unreleased]: https://github.com/cescomar/adoscope/compare/v0.3.1...HEAD
+[Unreleased]: https://github.com/cescomar/adoscope/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/cescomar/adoscope/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/cescomar/adoscope/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/cescomar/adoscope/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/cescomar/adoscope/compare/v0.1.0...v0.2.0
