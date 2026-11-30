@@ -5,6 +5,12 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `SECURITY.md`: private vulnerability reporting, supported versions, response times and
+  what counts as a vulnerability. Issue templates for false positives, missing checks and
+  bugs; blank issues are disabled, questions go to Discussions.
+
 ## [0.4.1] - 2026-11-30
 
 ### Added

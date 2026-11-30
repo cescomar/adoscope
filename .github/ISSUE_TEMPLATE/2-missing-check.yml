@@ -1,0 +1,36 @@
+name: Missing check
+description: A risk adoscope does not detect yet.
+title: "[Check] "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: risk
+    attributes:
+      label: Risk
+      description: What can go wrong, and who could exploit it.
+    validations:
+      required: true
+  - type: textarea
+    id: where
+    attributes:
+      label: Where it shows in Azure DevOps
+      description: The settings page or resource where the risky configuration can be seen.
+      placeholder: Organization settings > Policies > ...
+    validations:
+      required: true
+  - type: textarea
+    id: api
+    attributes:
+      label: REST API (if known)
+      description: The endpoint that returns the setting. adoscope only reads, so it must be a GET.
+      placeholder: GET https://dev.azure.com/{organization}/_apis/...
+  - type: textarea
+    id: remediation
+    attributes:
+      label: How to fix it
+      description: What an administrator should change once the check reports it.
+  - type: input
+    id: owasp
+    attributes:
+      label: OWASP Top 10 CI/CD risk (if any)
+      placeholder: CICD-SEC-2

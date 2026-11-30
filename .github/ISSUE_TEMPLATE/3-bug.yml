@@ -1,0 +1,68 @@
+name: Bug
+description: adoscope fails, crashes or produces wrong output (not a false positive).
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Security problems (credentials or secret values exposed, requests other than GET):
+        do not open an issue, see SECURITY.md. Redact tokens, names and e-mails from any output.
+  - type: input
+    id: version
+    attributes:
+      label: adoscope version
+      placeholder: 0.4.1
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: Installed from
+      options:
+        - PowerShell Gallery
+        - git clone
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: PowerShell version and OS
+      description: Output of `$PSVersionTable.PSVersion` and the operating system.
+      placeholder: 7.4.6 on Windows 11
+    validations:
+      required: true
+  - type: dropdown
+    id: auth
+    attributes:
+      label: Authentication
+      options:
+        - Azure CLI (az login)
+        - Az PowerShell
+        - PAT
+        - Access token (-AccessToken)
+        - SYSTEM_ACCESSTOKEN (Azure Pipelines)
+        - Offline (-ContextPath)
+    validations:
+      required: true
+  - type: textarea
+    id: command
+    attributes:
+      label: Command
+      render: powershell
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: Output
+      description: Console output, ideally with -Verbose, redacted.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true

@@ -1,0 +1,50 @@
+name: False positive
+description: A check reports something that is not a real problem.
+title: "[False positive] <CHECK ID>: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. Do not paste tokens, saved contexts or reports from a real
+        organization: redact names, e-mails and IDs, or describe the configuration instead.
+  - type: input
+    id: check
+    attributes:
+      label: Check ID
+      placeholder: SEC001
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: adoscope version
+      description: Shown in the first line of the console output.
+      placeholder: 0.4.1
+    validations:
+      required: true
+  - type: textarea
+    id: finding
+    attributes:
+      label: Finding reported
+      description: The finding line from the console or the report, redacted.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why it is not a problem
+      description: >
+        How the resource is configured (where it shows in the Azure DevOps UI) and why the
+        risk the check describes does not apply.
+    validations:
+      required: true
+  - type: textarea
+    id: data
+    attributes:
+      label: Collected data (optional)
+      description: >
+        The matching item from a saved context (-SaveContextPath), redacted. It holds no
+        secret values, but it does hold names and e-mails.
+      render: json
