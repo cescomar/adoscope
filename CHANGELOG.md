@@ -5,6 +5,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-11-30
+
 ### Added
 
 - SEC014 (Medium, CICD-SEC-6): service connection not used for `days` (default 90), from
@@ -200,7 +202,8 @@ coverage (NotEvaluated / Partial), console, JSON, SARIF 2.1.0 and HTML reports, 
 with exit codes, configuration with expiring suppressions, baseline gate, parallel
 collection, nightly lab verification.
 
-[Unreleased]: https://github.com/cescomar/adoscope/compare/v0.4.1...HEAD
+[Unreleased]: https://github.com/cescomar/adoscope/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/cescomar/adoscope/compare/v0.4.1...v0.5.0
 [0.4.1]: https://github.com/cescomar/adoscope/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/cescomar/adoscope/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/cescomar/adoscope/compare/v0.3.0...v0.3.1
