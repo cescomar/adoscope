@@ -13,7 +13,7 @@
     Manual mode and never contact Azure.
 
     Requires a PAT in $env:AZURE_DEVOPS_EXT_PAT with rights to create projects, pipelines,
-    service connections and change pipeline settings.
+    service connections, push to the lab repository, run pipelines and change pipeline settings.
 
 .EXAMPLE
     ./lab/Initialize-AdoScopeLab.ps1 -Organization fabrikam -WhatIf
@@ -150,6 +150,60 @@ function Initialize-LabServiceConnection {
     }
 }
 
+function Initialize-LabServiceConnectionUsage {
+    [CmdletBinding(SupportsShouldProcess)]
+    param($Project, $Repo)
+    # A connection that is used, so SEC014 must NOT report it: an agentless job (no agent, no
+    # parallel job needed) calls it once. Not open to all pipelines, only to lab-usage.
+    $name = 'lab-generic-used'
+    $endpoint = (Invoke-LabApi GET "$($Project.id)/_apis/serviceendpoint/endpoints?endpointNames=$name").value | Select-Object -First 1
+    if (-not $endpoint) {
+        if (-not $PSCmdlet.ShouldProcess($name, 'Create service connection')) { return }
+        $endpoint = Invoke-LabApi POST '_apis/serviceendpoint/endpoints' -Body @{
+            name = $name; type = 'generic'; url = 'https://example.com/'; isShared = $false; owner = 'library'
+            authorization = @{ scheme = 'UsernamePassword'; parameters = @{ username = 'lab'; password = 'synthetic-not-a-secret' } }
+            serviceEndpointProjectReferences = @(@{ name = $name; projectReference = @{ id = $Project.id; name = $Project.name } })
+        }
+        Write-Output "created service connection $name"
+    }
+    $files = @((Invoke-LabApi GET "$($Project.id)/_apis/git/repositories/$($Repo.id)/items?scopePath=/&recursionLevel=OneLevel").value | ForEach-Object { $_.path })
+    if ('/lab-usage.yml' -notin $files -and $PSCmdlet.ShouldProcess('/lab-usage.yml', 'Push agentless pipeline')) {
+        $yaml = @"
+trigger: none
+pr: none
+jobs:
+- job: use_connection
+  pool: server
+  steps:
+  - task: InvokeRESTAPI@1
+    inputs:
+      connectionType: connectedServiceName
+      serviceConnection: $name
+      method: GET
+      waitForCompletion: 'false'
+"@
+        $head = ((Invoke-LabApi GET "$($Project.id)/_apis/git/repositories/$($Repo.id)/refs?filter=heads/main").value | Select-Object -First 1).objectId
+        $null = Invoke-LabApi POST "$($Project.id)/_apis/git/repositories/$($Repo.id)/pushes" -Body @{
+            refUpdates = @(@{ name = 'refs/heads/main'; oldObjectId = $head })
+            commits    = @(@{ comment = 'adoscope lab: agentless pipeline using a service connection'; changes = @(@{ changeType = 'add'; item = @{ path = '/lab-usage.yml' }; newContent = @{ content = $yaml; contentType = 'rawtext' } }) })
+        }
+    }
+    $pipeline = (Invoke-LabApi GET "$($Project.id)/_apis/pipelines").value | Where-Object name -eq 'lab-usage' | Select-Object -First 1
+    if (-not $pipeline) {
+        if (-not $PSCmdlet.ShouldProcess('lab-usage', 'Create YAML pipeline')) { return }
+        $pipeline = Invoke-LabApi POST "$($Project.id)/_apis/pipelines" -Body @{
+            name = 'lab-usage'; folder = '\'
+            configuration = @{ type = 'yaml'; path = '/lab-usage.yml'; repository = @{ id = $Repo.id; name = $Repo.name; type = 'azureReposGit' } }
+        }
+        $null = Invoke-LabApi PATCH "$($Project.id)/_apis/pipelines/pipelinePermissions/endpoint/$($endpoint.id)" -Version '7.1-preview.1' -Body @{ pipelines = @(@{ id = $pipeline.id; authorized = $true }) }
+    }
+    $history = @((Invoke-LabApi GET "$($Project.id)/_apis/serviceendpoint/$($endpoint.id)/executionhistory?top=1").value)
+    if ($history -or -not $PSCmdlet.ShouldProcess('lab-usage', 'Run once')) { return }
+    $run = Invoke-LabApi POST "$($Project.id)/_apis/pipelines/$($pipeline.id)/runs" -Body @{}
+    do { Start-Sleep -Seconds 5; $run = Invoke-LabApi GET "$($Project.id)/_apis/pipelines/$($pipeline.id)/runs/$($run.id)" } while ($run.state -ne 'completed')
+    Write-Output "ran lab-usage: $($run.result)"
+}
+
 function Initialize-LabLibrary {
     [CmdletBinding(SupportsShouldProcess)]
     param($Project)
@@ -266,6 +320,7 @@ Set-LabWeakSetting $project | Out-Null
 Initialize-LabPipeline $project $repo
 Set-LabPipelineVariable $project
 Initialize-LabServiceConnection $project
+Initialize-LabServiceConnectionUsage $project $repo
 Initialize-LabLibrary $project
 Initialize-LabEnvironment $project
 Initialize-LabProtectedRepository $project

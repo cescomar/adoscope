@@ -13,5 +13,9 @@
   "SEC009 lab-vg-plain",
   "SEC010 lab-signing.pfx",
   "SEC011 lab-yaml",
-  "SEC012 lab-release"
+  "SEC012 lab-release",
+  "SEC014 lab-azurerm-certificate",
+  "SEC014 lab-azurerm-secret",
+  "SEC014 lab-azurerm-wif",
+  "SEC014 lab-generic"
 ]

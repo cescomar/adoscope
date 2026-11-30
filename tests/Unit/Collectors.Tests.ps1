@@ -68,6 +68,32 @@ Describe 'Get-AdoServiceConnection' {
     }
 }
 
+Describe 'Get-AdoServiceConnectionUsage' {
+    It 'keeps the latest use, tells "no record" from "unreadable", and makes the collection Partial' {
+        Mock Get-AdoProject -ModuleName adoscope { @(@{ id = 'p1'; name = 'web' }) }
+        Mock Invoke-AdoScopeListRequest -ModuleName adoscope { @(@{ id = 'e1'; name = 'used' }, @{ id = 'e2'; name = 'idle' }, @{ id = 'e3'; name = 'denied' }) }
+        Mock Invoke-AdoScopeRequest -ModuleName adoscope {
+            switch -Wildcard ($Uri.AbsolutePath) {
+                '*/e1/executionhistory' {
+                    @{ Content = @{ count = 1; value = @(@{ endpointId = 'e1'; data = @{ startTime = '2026-05-01T10:00:00Z'; finishTime = '2026-05-01T10:05:00Z'; planType = 'Build'; definition = @{ id = 7; name = 'web-ci' } } }) } }
+                }
+                '*/e2/executionhistory' { @{ Content = @{ count = 0; value = @() } } }
+                default { throw [System.Net.Http.HttpRequestException]::new('HTTP 403', $null, [System.Net.HttpStatusCode]::Forbidden) }
+            }
+        }
+        $collection = InModuleScope adoscope {
+            (Get-AdoScopeContext -Organization 'o' -Auth ([pscustomobject]@{}) -Collection 'ServiceConnectionUsage' -WarningAction SilentlyContinue).Collections.ServiceConnectionUsage
+        }
+        $collection.Status | Should -Be 'Partial'
+        $byName = @{}; foreach ($i in $collection.Items) { $byName[$i.name] = $i }
+        $byName.used._lastUse.time | Should -Be '2026-05-01T10:05:00Z'
+        $byName.used._lastUse.pipeline | Should -Be 'web-ci'
+        $byName.idle._lastUse.time | Should -BeNullOrEmpty
+        $byName.idle.ContainsKey('_error') | Should -BeFalse
+        $byName.denied._error | Should -Match 'execution history'
+    }
+}
+
 Describe 'Get-AdoReleaseDefinition' {
     It 'keeps stage approvals without variable values, and isolates an unreadable definition' {
         # Synthetic credential-shaped value (legacy PAT format), not a real token.

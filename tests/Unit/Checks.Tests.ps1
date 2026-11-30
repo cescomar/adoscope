@@ -24,6 +24,7 @@ Describe 'Built-in checks' {
         @{ Id = 'SEC011'; Expected = @('api-never-new', 'web-ci') }              # secret NugetKey and plain BuildConfig not flagged
         @{ Id = 'SEC012'; Expected = @('web-release') }                          # definition and stage variables; secret and TokenUrl skipped
         @{ Id = 'SEC013'; Expected = @('Api Proxy', 'Auto Merge', 'Extension Admin') }   # extension_manage and user_impersonation count; read-only, data-store, disabled, built-in and trusted skipped
+        @{ Id = 'SEC014'; Expected = @('api-generic', 'web-azure-cert', 'web-azure-legacy') }   # exactly 90 days counts; used 10 days ago and no usage data skipped
         @{ Id = 'PIP001'; Expected = @('live', 'production') }                  # disabled check does not count; unreadable checks (prod-unreadable) are not "missing"
         @{ Id = 'PIP002'; Expected = @('live', 'prod-eu', 'production') }
         @{ Id = 'PIP003'; Expected = @('web-classic') }
@@ -77,8 +78,24 @@ Describe 'Built-in checks' {
         @{ Id = 'REL001'; Resource = 'web-ci'; Detail = '3 of the last 5 runs failed (60%); threshold 30%.' }                 # canceled ignored
         @{ Id = 'CST001'; Resource = 'carol@contoso.example'; Detail = 'Never signed in; license assigned 137 days ago. License: Basic + Test Plans; threshold 90 days.' }
         @{ Id = 'AGT003'; Resource = 'shared-linux/linux-02'; Detail = "Agent 'linux-02' in pool 'shared-linux' has been offline for 92 days; threshold 30." }
+        @{ Id = 'SEC014'; Resource = 'web-azure-legacy'; Detail = "Last used 182 days ago by 'web-deploy'; threshold 90 days." }
+        @{ Id = 'SEC014'; Resource = 'web-azure-cert'; Detail = 'No recorded use; threshold 90 days.' }
     ) {
         ($result.Findings | Where-Object { $_.CheckId -eq $Id -and $_.Resource -eq $Resource }).Detail | Should -Be $Detail
+    }
+
+    It 'SEC014 treats unreadable history as unknown, not unused' {
+        $result = InModuleScope adoscope -Parameters @{ Root = (Join-Path $PSScriptRoot '../..') } {
+            param($Root)
+            $context = Import-AdoScopeContext -Path (Join-Path $Root 'tests/Fixtures/Context/org.json')
+            $context.Collections.ServiceConnectionUsage = @{ Status = 'Partial'; Error = 'web: HTTP 403'; Items = @(
+                    @{ id = 'e9'; name = 'denied'; _project = @{ name = 'web' }; _lastUse = $null; _error = "execution history of 'denied': HTTP 403" }
+                    @{ id = 'e10'; name = 'idle'; _project = @{ name = 'web' }; _lastUse = @{ time = $null } }
+                ) }
+            Invoke-AdoScopeCheck -Check @(Import-AdoScopeCheck -Path (Join-Path $Root 'src/Checks') | Where-Object Id -eq 'SEC014') -Context $context
+        }
+        $result.Checks.Status | Should -Be 'Partial'
+        $result.Findings.Resource | Should -Be 'idle'
     }
 
     It 'writes dates in details the same way whatever the host culture (th-TH uses the Buddhist calendar)' {

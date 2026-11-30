@@ -33,3 +33,33 @@ function Get-AdoServiceConnection {
         $item
     }
 }
+
+function Get-AdoServiceConnectionUsage {
+    <#
+    .SYNOPSIS
+        Latest recorded use of each service connection of one project, from its execution
+        history. Separate from ServiceConnections because it costs one call per connection.
+          _lastUse  @{ time; pipeline; planType } of the latest record; time is $null when
+                    Azure DevOps has no record. A failed read marks the item (_error).
+    #>
+    [CmdletBinding()]
+    [OutputType([hashtable])]
+    param(
+        [Parameter(Mandatory)][string]$Organization,
+        [Parameter(Mandatory)][pscustomobject]$Auth,
+        [Parameter(Mandatory)][hashtable]$Project
+    )
+
+    $uri = Get-AdoScopeApiUri -Organization $Organization -Path "$($Project.id)/_apis/serviceendpoint/endpoints"
+    foreach ($endpoint in Invoke-AdoScopeListRequest -Uri $uri -Auth $Auth) {
+        $item = @{ id = $endpoint['id']; name = $endpoint['name']; type = $endpoint['type']; _project = @{ id = $Project.id; name = $Project.name } }
+        Add-AdoScopeEnrichment -Item $item -Key '_lastUse' -What 'execution history' -Value {
+            # Newest first: observed live (SPEC.md, SEC014), so top=1 is the latest use.
+            $historyUri = Get-AdoScopeApiUri -Organization $Organization -Path "$($Project.id)/_apis/serviceendpoint/$($item.id)/executionhistory" -Query @{ top = 1 }
+            $record = (Invoke-AdoScopeRequest -Uri $historyUri -Auth $Auth).Content?['value'] | Select-Object -First 1
+            $data = ${record}?['data']
+            @{ time = ${data}?['finishTime'] ?? ${data}?['startTime']; pipeline = ${data}?['definition']?['name']; planType = ${data}?['planType'] }
+        }
+        $item
+    }
+}

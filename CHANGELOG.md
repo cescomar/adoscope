@@ -7,6 +7,13 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- SEC014 (Medium, CICD-SEC-6): service connection not used for `days` (default 90), from
+  the new `ServiceConnectionUsage` collection (execution history of each connection, one call
+  per connection). "No recorded use" is reported too, including connections created recently.
+  An unreadable history makes the check Partial; a context saved by an earlier version leaves
+  it NotEvaluated. Expect new findings against an existing baseline. Verified on the live lab
+  (used and never-used connections, newest-first history); the lab gains `lab-generic-used`
+  and the agentless pipeline `lab-usage`.
 - `SECURITY.md`: private vulnerability reporting, supported versions, response times and
   what counts as a vulnerability. Issue templates for false positives, missing checks and
   bugs; blank issues are disabled, questions go to Discussions.

@@ -373,6 +373,24 @@ global tokens in Azure DevOps Services on 2027-01-27 (postponed from 2026-12-01)
 then only matters for Azure DevOps Server, which adoscope does not support. Needs Project
 Collection Administrator; a user whose tokens cannot be read makes the collection Partial.
 
+SEC014 (service connection not used for `days`) reads `ServiceConnectionUsage`: the endpoint
+list, then the execution history of each connection with `top=1` (Executionhistory - List,
+7.1). A separate collection, like `RepositoryActivity`: it costs one call per connection, a
+403 on history does not weaken SEC001/SEC002/SEC007, and a context saved before it existed
+leaves SEC014 NotEvaluated instead of clean. Kept: time of the latest record (`finishTime`,
+else `startTime`), pipeline name and plan type; no record = `time = null`, reported as "No
+recorded use" (covers connections created recently: the endpoint has no documented creation
+date). An unreadable history marks only that connection (`_error`, collection Partial).
+Client secret age is not checked: it lives in Entra ID (`graph.microsoft.com`), outside the
+host allow-list; SEC002 recommends removing the secret instead. **Observed** 2026-11-30 on
+the lab: the history is newest first (two runs of `lab-usage`, the later record first, `top=1`
+returns it), a new record appears within a minute of the run, a connection never used returns
+an empty list (200, not 404). `lab-generic-used` is called by `lab-usage`, an agentless job
+(`pool: server`, `InvokeRESTAPI@1`, no agent or parallel job needed); the lab config sets
+`days = 3650` so the nightly check covers both "used" and "no record" without drifting.
+**Not yet observed:** whether history is per project for a shared connection, and how long
+Azure DevOps keeps it.
+
 Standards: every Security, Identity, Pipelines and Agents check carries `Standards` with
 OWASP Top 10 CI/CD Security Risks ids (CICD-SEC-1..10), mapped from the official risk
 descriptions; a test enforces it. Hygiene, cost and reliability checks map to none. CIS was

@@ -29,7 +29,7 @@ High (2)
 Coverage gaps (1)
   [AGT001] NotEvaluated: Not configured: set Checks.Parameters.AGT001.trustGroups in the config, or disable AGT001.
 
-Summary - Critical: 1, High: 2, Medium: 0, Low: 0, Info: 0 | suppressed: 0 | checks: 32/33 fully evaluated
+Summary - Critical: 1, High: 2, Medium: 0, Low: 0, Info: 0 | suppressed: 0 | checks: 33/34 fully evaluated
 ```
 
 ## Why it is safe to run
@@ -48,12 +48,12 @@ Summary - Critical: 1, High: 2, Medium: 0, Low: 0, Info: 0 | suppressed: 0 | che
 
 ## What it checks
 
-33 checks. Full list with rationale, remediation, data source, OWASP mapping and
+34 checks. Full list with rationale, remediation, data source, OWASP mapping and
 parameters: **[docs/checks.md](docs/checks.md)**.
 
 | Area | Examples |
 |---|---|
-| Credentials | plain-text secrets in variable groups, pipeline and classic release variables; service connections, secret variable groups and secure files open to every pipeline; client secrets instead of workload identity federation |
+| Credentials | plain-text secrets in variable groups, pipeline and classic release variables; service connections, secret variable groups and secure files open to every pipeline; client secrets instead of workload identity federation; service connections unused for months |
 | Pipelines | production environments and classic release stages without approvals; release creators approving their own deployments; required template missing; fork PR builds with secrets; weakened pipeline security settings; classic pipelines |
 | Code and extensions | default branches without required reviewers; public projects; third-party extensions with write or execute scopes |
 | Identity | too many collection or project administrators; inactive administrators; guest administrators; organization not connected to Microsoft Entra ID; personal access tokens with full access, long lifetimes or valid in all organizations |
@@ -238,7 +238,7 @@ Install-Module PSScriptAnalyzer -Scope CurrentUser
 - Azure DevOps Services only (not Azure DevOps Server).
 - Configuration audit, not a penetration test; it does not scan repository content
   for secrets.
-- 30 of 33 checks have been seen reporting on a live organization; SEC004, SEC006 and
+- 31 of 34 checks have been seen reporting on a live organization; SEC004, SEC006 and
   IAM003 are covered by offline tests only (SEC006 needs a GitHub or Bitbucket pipeline:
   Azure Repos pipelines have no fork settings).
 - IAM008 (token valid in all organizations) has nothing left to find in Azure DevOps
