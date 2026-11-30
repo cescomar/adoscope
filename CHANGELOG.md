@@ -5,6 +5,16 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-11-30
+
+### Added
+
+- Published to the [PowerShell Gallery](https://www.powershellgallery.com/packages/adoscope):
+  `Install-PSResource adoscope`. The `release` workflow publishes on a version tag, after
+  the tests, from the `psgallery` environment; the package holds the module, the
+  `adoscope.ps1` wrapper and `tools/Measure-AdoScope.ps1` only (`tools/Publish-AdoScope.ps1`).
+  The module code is the same as 0.4.0.
+
 ### Changed
 
 - `templates/azure-pipelines.yml` pinned to the commit of release v0.4.0.
@@ -177,7 +187,8 @@ coverage (NotEvaluated / Partial), console, JSON, SARIF 2.1.0 and HTML reports, 
 with exit codes, configuration with expiring suppressions, baseline gate, parallel
 collection, nightly lab verification.
 
-[Unreleased]: https://github.com/cescomar/adoscope/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/cescomar/adoscope/compare/v0.4.1...HEAD
+[0.4.1]: https://github.com/cescomar/adoscope/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/cescomar/adoscope/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/cescomar/adoscope/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/cescomar/adoscope/compare/v0.2.0...v0.3.0
