@@ -56,7 +56,7 @@ function Get-AdoScopeGroupMember {
     while ($queue.Count) {
         $current = $queue.Dequeue()
         if (-not $visited.Add($current.Descriptor)) { continue }   # cycles and shared nested groups
-        $uri = Get-AdoScopeApiUri -Organization $Organization -Path "_apis/graph/Memberships/$($current.Descriptor)" -Query @{ direction = 'down' } `
+        $uri = Get-AdoScopeApiUri -Organization $Organization -Path "_apis/graph/Memberships/$([uri]::EscapeDataString($current.Descriptor))" -Query @{ direction = 'down' } `
             -Service vssps -ApiVersion $script:PreviewApiVersion.Graph
         foreach ($membership in Invoke-AdoScopeListRequest -Uri $uri -Auth $Auth) {
             $d = [string]$membership['memberDescriptor']

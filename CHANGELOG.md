@@ -5,6 +5,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-11-30
+
 ### Security
 
 - Console output, warnings and the `adoscope.ps1` error line no longer pass Azure Pipelines
@@ -13,6 +15,11 @@ versions follow [Semantic Versioning](https://semver.org/).
   display name such as `##vso[task.setvariable ...]`), and the agent runs such text as a
   command. JSON, SARIF and HTML reports keep the original values.
 - `templates/azure-pipelines.yml` runs with `-Quiet`: the reports are the published artifact.
+- Service connections are reduced to the fields checks use (`id`, `name`, `type`,
+  `authorization.scheme`, `authorization.parameters.authenticationType`) at collection time,
+  like every other credential-bearing collection. The raw endpoint, with its `data` and
+  `authorization.parameters`, was kept in saved contexts and JSON reports: Azure DevOps masks
+  secret parameters today, but the guarantee no longer depends on it.
 
 ### Changed
 
@@ -37,6 +44,8 @@ versions follow [Semantic Versioning](https://semver.org/).
   error codes) and what it costs (items, seconds, requests, retries, throttling), plus a
   full run and per-check status and finding counts. Anonymous output (no names, no error
   text), to document minimum permissions and measure large organizations.
+- A warning when the organization returns no visible project: the projects API answers 200
+  with an empty list, not 403, to an identity without project read access.
 
 ### Fixed
 
@@ -52,6 +61,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 - PIP004 counted pre-deployment gates switched off (`gatesOptions.isEnabled = false`) as
   protection. Verified on synthetic definitions only: whether Azure DevOps keeps the gates of
   a disabled stage has not been observed on a live organization.
+- Graph descriptors are escaped in URL paths (PAT inventory, administrator group
+  memberships), as project names already were.
 
 ## [0.3.1] - 2026-11-28
 
@@ -161,7 +172,8 @@ coverage (NotEvaluated / Partial), console, JSON, SARIF 2.1.0 and HTML reports, 
 with exit codes, configuration with expiring suppressions, baseline gate, parallel
 collection, nightly lab verification.
 
-[Unreleased]: https://github.com/cescomar/adoscope/compare/v0.3.1...HEAD
+[Unreleased]: https://github.com/cescomar/adoscope/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/cescomar/adoscope/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/cescomar/adoscope/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/cescomar/adoscope/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/cescomar/adoscope/compare/v0.1.0...v0.2.0

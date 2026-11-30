@@ -21,7 +21,7 @@ function Get-AdoPersonalAccessToken {
         $user = [string]($entitlement['user']?['principalName'] ?? $descriptor)
         $holder = @{ name = $user }
         Add-AdoScopeEnrichment -Item $holder -Key 'tokens' -What 'personal access tokens' -Value {
-            $uri = Get-AdoScopeApiUri -Organization $Organization -Path "_apis/tokenadmin/personalaccesstokens/$descriptor" -Service vssps
+            $uri = Get-AdoScopeApiUri -Organization $Organization -Path "_apis/tokenadmin/personalaccesstokens/$([uri]::EscapeDataString($descriptor))" -Service vssps
             , @(Invoke-AdoScopeListRequest -Uri $uri -Auth $Auth)
         }
         if ($holder['_error']) { @{ user = $user; userDescriptor = $descriptor; _error = $holder._error }; continue }

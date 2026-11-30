@@ -46,6 +46,28 @@ Describe 'Get-AdoBuildDefinition' {
     }
 }
 
+Describe 'Get-AdoServiceConnection' {
+    It 'keeps only what checks use: no endpoint data, no authorization parameters but authenticationType' {
+        # Synthetic secret, not a real credential.
+        $script:fakeSecret = 'svcSecret' + ('q7' * 12)
+        Mock Invoke-AdoScopeListRequest -ModuleName adoscope {
+            @{
+                id = 'e1'; name = 'azure-prod'; type = 'azurerm'; url = 'https://management.azure.com/'
+                data          = @{ subscriptionId = 'sub-1'; environment = 'AzureCloud' }
+                authorization = @{ scheme = 'ServicePrincipal'; parameters = @{ authenticationType = 'spnKey'; serviceprincipalkey = $script:fakeSecret; tenantid = 't-1' } }
+            }
+        }
+        Mock Get-AdoPipelinePermission -ModuleName adoscope { @{ allPipelines = @{ authorized = $true } } }
+
+        $endpoint = InModuleScope adoscope { Get-AdoServiceConnection -Organization 'o' -Auth ([pscustomobject]@{}) -Project @{ id = 'p'; name = 'web' } }
+        ($endpoint | ConvertTo-Json -Depth 10) | Should -Not -Match "$script:fakeSecret|sub-1|t-1|management\.azure"
+        $endpoint.authorization.scheme | Should -Be 'ServicePrincipal'
+        $endpoint.authorization.parameters.authenticationType | Should -Be 'spnKey'
+        $endpoint._pipelinePermissions.allPipelines.authorized | Should -BeTrue
+        $endpoint._project.name | Should -Be 'web'
+    }
+}
+
 Describe 'Get-AdoReleaseDefinition' {
     It 'keeps stage approvals without variable values, and isolates an unreadable definition' {
         # Synthetic credential-shaped value (legacy PAT format), not a real token.

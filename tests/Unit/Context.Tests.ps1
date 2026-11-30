@@ -23,6 +23,12 @@ Describe 'Get-AdoScopeContext' {
             Should -Throw '*Unknown project*gamma*'
     }
 
+    It 'warns when the organization returns no visible project (200 with an empty list, not 403)' {
+        Mock Get-AdoProject -ModuleName adoscope { @() }
+        $output = InModuleScope adoscope { Get-AdoScopeContext -Organization 'o' -Auth ([pscustomobject]@{}) -Collection 'BuildDefinitions' 3>&1 }
+        $output | Where-Object { $_ -is [System.Management.Automation.WarningRecord] } | Should -Match 'no visible project'
+    }
+
     It 'marks a collection <Expected> when <Case>' -ForEach @(
         @{ Case = 'one project is denied'; Codes = @(403, 0); Expected = 'Partial' }
         @{ Case = 'every project is denied'; Codes = @(403, 401); Expected = 'Forbidden' }

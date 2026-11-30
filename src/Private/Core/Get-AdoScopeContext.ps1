@@ -72,6 +72,10 @@ function Get-AdoScopeContext {
         if ($unknown) { throw "Unknown project(s) in organization '$Organization': $($unknown -join ', ')." }
         $projects = @($projects | Where-Object { $_.name -in $Project })
     }
+    # The projects API answers 200 with an empty list, not 403, to an identity without project read access.
+    if (-not $projects) {
+        Write-Warning (ConvertTo-AdoScopeLogText "Organization '$Organization' returned no visible project: the audit identity may lack project read access; project-level checks will be NotEvaluated.")
+    }
     $context.Collections.Projects = @{ Status = 'Ok'; Items = $projects; Error = $null }
 
     $names = @($script:ProjectCollectors.Keys | Where-Object { $_ -in $Collection })
