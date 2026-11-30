@@ -8,6 +8,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 ### Changed
 
 - `templates/azure-pipelines.yml` pinned to the commit of release v0.4.0.
+- `docs/sample-report.png` regenerated from the 0.4.0 sample report (it showed 0.3.0).
 
 ## [0.4.0] - 2026-11-30
 
