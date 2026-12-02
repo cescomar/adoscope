@@ -4,9 +4,11 @@ function Resolve-AdoScopeBaseline {
         Marks findings already present in a previous adoscope JSON report (matched by
         Fingerprint) with InBaseline = $true and returns a summary:
           New         findings not in the baseline (what a CI gate should block)
-          Existing    findings already in the baseline (accepted debt)
+          Existing    open findings already in the baseline (accepted debt); with New, adds up to
+                      the open findings (suppressed ones are in neither)
           Resolved    baseline findings gone although the run could have seen them: the check
-                      is Evaluated now, its project is in scope and its parameters are unchanged
+                      is Evaluated now, its project (or, without one, every baseline project) is
+                      in scope and its parameters are unchanged
           Unverified  baseline findings gone without that proof (check NotEvaluated, Partial,
                       Error or disabled; project out of scope; parameters changed). Never
                       counted as fixed: a 403 or a narrower scope is not a remediation.
@@ -38,18 +40,24 @@ function Resolve-AdoScopeBaseline {
     $now = @{}; foreach ($r in @($Report.Rules)) { $now[$r.Id] = ConvertTo-AdoScopeComparable $r.Parameters }
     $then = @{}; foreach ($r in @($previous['Rules'])) { if ($r -is [hashtable]) { $then[$r['Id']] = ConvertTo-AdoScopeComparable $r['Parameters'] } }
 
+    # A finding without a project can still come from project data (AGT001 pools): only a scope
+    # that covers every previously scanned project proves it gone. Reports before 0.3.0 have no
+    # Scope: they did not record their projects, so they prove nothing here.
+    $scopeKnown = $previous['Scope'] -is [System.Collections.IDictionary]
+    $dropped = @($previous['Scope']?['Projects'] | Where-Object { $_ -notin $Report.Scope.Projects })
     $resolved = 0; $unverified = 0
     foreach ($old in $known.Values | Where-Object { -not $current.Contains($_.Fingerprint) }) {
         $id = $old['CheckId']
-        $proven = $status[$id] -eq 'Evaluated' -and (-not $old['Project'] -or $old['Project'] -in $Report.Scope.Projects) -and
-            $then.ContainsKey($id) -and $then[$id] -eq $now[$id]
+        $inScope = if ($old['Project']) { $old['Project'] -in $Report.Scope.Projects } else { $scopeKnown -and $dropped.Count -eq 0 }
+        $proven = $status[$id] -eq 'Evaluated' -and $inScope -and $then.ContainsKey($id) -and $then[$id] -eq $now[$id]
         if ($proven) { $resolved++ } else { $unverified++ }
     }
     [pscustomobject]@{
         Path       = $Path
-        # Same rule as the CI gate in adoscope.ps1: a suppressed finding is accepted, not new.
+        # Same rule as the CI gate in adoscope.ps1: a suppressed finding is accepted, neither new nor
+        # existing debt, so New + Existing equals the open findings the reports show next to them.
         New        = @($Report.Findings | Where-Object { -not $_.InBaseline -and -not $_.Suppressed }).Count
-        Existing   = @($Report.Findings | Where-Object InBaseline).Count
+        Existing   = @($Report.Findings | Where-Object { $_.InBaseline -and -not $_.Suppressed }).Count
         Resolved   = $resolved
         Unverified = $unverified
     }

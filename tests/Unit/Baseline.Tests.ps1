@@ -61,6 +61,16 @@ Describe 'Invoke-AdoScope -BaselinePath' {
         $report.Baseline.Unverified | Should -BeGreaterThan 0
     }
 
+    It 'does not count a finding without project as resolved when the project scope narrowed' {
+        # AGT001 reports pools (no project) from project data: a narrower -Project can hide it.
+        $context = Get-Content $contextPath -Raw | ConvertFrom-Json -AsHashtable
+        $context.Collections.Projects.Items = @($context.Collections.Projects.Items | Where-Object { $_.name -eq 'api' })
+        $narrow = Join-Path $TestDrive 'narrow.json'
+        $context | ConvertTo-Json -Depth 50 | Set-Content $narrow
+        $report = Invoke-AdoScope -ContextPath $narrow -BaselinePath $baselinePath -Quiet -PassThru -WarningAction SilentlyContinue
+        $report.Baseline.Resolved | Should -Be 0   # the projectless SEC001 entry is gone, but not proven fixed
+    }
+
     It 'does not count a suppressed finding as new, like the CI gate' {
         # api-generic (SEC001) is suppressed by the fixture config and absent from this baseline.
         $baseline = Get-Content $fullPath -Raw | ConvertFrom-Json -AsHashtable
@@ -70,6 +80,23 @@ Describe 'Invoke-AdoScope -BaselinePath' {
         $config = Join-Path $root 'tests/Fixtures/Config/org.config.psd1'
         $report = Invoke-AdoScope -ContextPath $contextPath -ConfigPath $config -BaselinePath $path -Quiet -PassThru -WarningAction SilentlyContinue
         $report.Baseline.New | Should -Be 0
+    }
+
+    It 'counts a suppressed finding neither as new nor as existing, so both add up to the open findings' {
+        # api-generic (SEC001) is in the full baseline and suppressed by the fixture config.
+        $config = Join-Path $root 'tests/Fixtures/Config/org.config.psd1'
+        $report = Invoke-AdoScope -ContextPath $contextPath -ConfigPath $config -BaselinePath $fullPath -Quiet -PassThru -WarningAction SilentlyContinue
+        $report.Baseline.New + $report.Baseline.Existing | Should -Be @($report.Findings | Where-Object { -not $_.Suppressed }).Count
+    }
+
+    It 'does not count a finding without project as resolved against a baseline that did not record its projects' {
+        # Reports before 0.3.0 have no Scope; the projectless SEC001 entry is gone but not proven fixed.
+        $baseline = Get-Content $baselinePath -Raw | ConvertFrom-Json -AsHashtable
+        $baseline.Remove('Scope'); $baseline.Remove('SchemaVersion')
+        $path = Join-Path $TestDrive 'no-scope.json'
+        $baseline | ConvertTo-Json -Depth 20 | Set-Content $path
+        $report = Invoke-AdoScope -ContextPath $contextPath -BaselinePath $path -Quiet -PassThru -WarningAction SilentlyContinue
+        $report.Baseline.Resolved | Should -Be 0
     }
 }
 

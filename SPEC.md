@@ -429,6 +429,9 @@ File: `adoscope.config.psd1`, a PowerShell data file read with `Import-PowerShel
   string lists), then the check's `Validate` checks meaning (AGT002 version format;
   REL001 `runs` <= 50, `minimumRuns` <= `runs`, `maxFailureRate` < 1; AGT001 at least two
   trust groups, no project in two). Errors name the parameter, the value and the rule.
+- Severity overrides must use the exact spelling (`Critical`, not `critical`): reports and
+  the CI gate compare severities case-sensitively. A suppression uses either `Fingerprint`
+  or `ResourceId` (+ optional `Project`), never both: both would match either one.
 - Suppressions are valid through their `Expires` day. Each one is reported as `Active`,
   `Expired` (ignored; the finding is back) or `Unmatched` (nothing to suppress: fixed or
   wrong). These are configuration issues, shown in the report's `Suppressions` section,
@@ -437,8 +440,9 @@ File: `adoscope.config.psd1`, a PowerShell data file read with `Import-PowerShel
 
 ## 8. Outputs
 
-- **Console**: grouped by severity, colored, coverage gaps, stale suppressions,
-  summary with suppressed count. Suppressed findings are not listed.
+- **Console**: grouped by severity, then by check (title once, one line per resource, the
+  fix once), colored, data not fully read, coverage gaps, stale suppressions, summary with
+  suppressed and disabled counts. Suppressed findings are not listed.
 - **Json**: tool, `SchemaVersion`, version, timestamp, organization, `Scope`
   (`CollectedAt`, `Mode` Live/Offline, analyzed `Projects`), collections, check statuses,
   suppressions, findings (suppressed ones flagged). Console and HTML show the collection
@@ -446,21 +450,40 @@ File: `adoscope.config.psd1`, a PowerShell data file read with `Import-PowerShel
   old data must not read as a fresh audit.
 - **Sarif**: valid SARIF 2.1.0; one rule per check, one result per finding,
   `partialFingerprints` from Fingerprint, `logicalLocations` plus a synthetic
-  `ado://{project}/{resourceType}/{id}` artifact URI (code scanning requires a location).
-- **Html**: single self-contained file (CSP `default-src 'none'`, no external
-  resources), every value HTML-encoded (resource names are attacker-controlled),
-  findings sorted by severity, filters by category and severity, suppressed hidden
-  by default.
+  `ado://{organization}/{project or _org}/{resourceId}` artifact URI (code scanning requires a location).
+- **Html**: single self-contained file (CSP `default-src 'none'`, no external resources:
+  inline CSS, SVG and script only), every value HTML-encoded (resource names are
+  attacker-controlled). Visual language of Azure DevOps: Fluent 2 type ramp, neutrals,
+  4 px spacing grid and 4 px radius; Azure blue `#0078D4` (links `#005A9E`) for navigation
+  only; severity colors (Critical `#750B1C`, High `#C50F1F`, Medium `#DE590B`, Low `#B27C00`,
+  Info `#707070` for graphics; darker text on tinted badges, all >= 4.5:1) only for
+  severity; Azure DevOps status colors (`#55A362`, `#D67F3C`, `#CD4A45`, `#666666`) only for
+  check, collection and suppression status. Never color alone: severity badges carry a
+  distinct shape and a label, statuses an icon and a label. Order: warnings (incomplete
+  coverage, data more than 7 days older than the report), KPI tiles (open findings,
+  Critical, High, coverage, suppressed, baseline delta), severity bars and coverage bar
+  (each a table), category x severity matrix, then a filter bar with a visible count, an
+  index of checks and one collapsible block per check sorted by severity and open count
+  (Critical/High open by default; why it matters and how to fix once; project/resource/
+  detail rows with New / In baseline / Suppressed + reason when relevant), then coverage
+  (scope, incomplete and disabled checks, unreadable data, all data sources), suppressions,
+  and a footer with generation time, version and schema. Suppressed rows hidden by
+  default. Printing opens every block and states the active filters; no trend chart (a
+  baseline is two points, not a series).
 - Invoke-AdoScope: console unless `-Quiet`; `-JsonPath`, `-SarifPath`, `-HtmlPath`
   in any combination; `-PassThru` returns the report (adds `Rules`: effective
   metadata of enabled checks).
 - `-BaselinePath <previous JSON report>`: findings with a fingerprint already in it get
-  `InBaseline = $true`; the report gains `Baseline { New; Existing; Resolved; Unverified }`.
+  `InBaseline = $true`; the report gains `Baseline { New; Existing; Resolved; Unverified }`
+  (`New` and `Existing` count open findings only: together they equal the unsuppressed findings).
   A baseline finding that is gone counts as **Resolved** only if the run could have seen
-  it: its check is `Evaluated` now, its project is in `Scope.Projects`, and the check's
+  it: its check is `Evaluated` now, its project is in `Scope.Projects` (a finding without a
+  project: no project of the baseline's `Scope.Projects` is missing, since project data can
+  produce it, e.g. AGT001 pools; a baseline written before 0.3.0 has no `Scope` and never
+  proves it), and the check's
   effective parameters equal those in the baseline's `Rules`. Otherwise it is
   **Unverified** (403, partial data, disabled check, narrower scope, changed threshold):
-  not proof of a fix. The console marks known findings and counts new/resolved/unverified,
+  not proof of a fix. The console and HTML mark known findings and count new/resolved/unverified,
   SARIF sets `baselineState` (`new`/`unchanged`). A baseline of another organization is rejected.
 - `adoscope.ps1` (CI wrapper, the only place that calls `exit`): `-FailOn
   <Severity|None>` (default High). Exit 0 ok; 1 unsuppressed, **not-in-baseline** findings

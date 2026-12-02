@@ -200,9 +200,11 @@ Describe 'Protect-AdoScopeText' {
         $out | Should -Be 'error near [REDACTED] here'
     }
 
-    It 'leaves GUIDs and ordinary text alone' {
-        $text = 'project 00000000-0000-0000-0000-000000000001 not found'
-        InModuleScope adoscope -Parameters @{ T = $text } { param($T) Protect-AdoScopeText $T } | Should -Be $text
+    It 'leaves GUIDs and ordinary text alone' -ForEach @(
+        @{ Text = 'project 00000000-0000-0000-0000-000000000001 not found' }
+        @{ Text = 'License: Basic + Test Plans; threshold 90 days.' }   # a license name, not an Authorization header
+    ) {
+        InModuleScope adoscope -Parameters @{ T = $Text } { param($T) Protect-AdoScopeText $T } | Should -Be $Text
     }
 }
 

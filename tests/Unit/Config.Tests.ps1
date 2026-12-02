@@ -34,7 +34,8 @@ Describe 'Invoke-AdoScope with a config file' {
     It 'shows suppressed count and stale suppressions on the console' {
         $text = Invoke-AdoScope -ContextPath "$fixtures/Context/org.json" -ConfigPath "$fixtures/Config/org.config.psd1" 6>&1 | Out-String
         $text | Should -Not -Match '\[SEC001\].*api/api-generic'
-        $text | Should -Match 'Configuration \(2\)'
+        $text | Should -Match '\[SEC002\] Expired'
+        $text | Should -Match '\[PIP003\] Unmatched'
         $text | Should -Match 'suppressed: 1 \| checks: \d+/\d+ fully evaluated'
     }
 }
@@ -45,8 +46,11 @@ Describe 'Import-AdoScopeConfig validation' {
         @{ Case = 'an unknown check in Disabled'; Body = "@{ Checks = @{ Disabled = @('SEC999') } }"; Expected = "*unknown check 'SEC999'*" }
         @{ Case = 'a misspelled parameter'; Body = '@{ Checks = @{ Parameters = @{ HYG001 = @{ day = 30 } } } }'; Expected = '*unknown key(s): day*' }
         @{ Case = 'an invalid severity'; Body = "@{ Checks = @{ Severity = @{ PIP003 = 'Urgent' } } }"; Expected = "*invalid severity 'Urgent'*" }
+        # Lowercase passed a case-insensitive check, then dropped out of the CI gate and the HTML order.
+        @{ Case = 'a severity in the wrong case'; Body = "@{ Checks = @{ Severity = @{ PIP003 = 'critical' } } }"; Expected = "*invalid severity 'critical'*" }
         @{ Case = 'a suppression without Reason'; Body = "@{ Suppressions = @(@{ Check = 'SEC001'; ResourceId = 'x'; Expires = '2099-01-01' }) }"; Expected = '*needs a Reason*' }
         @{ Case = 'a suppression without target'; Body = "@{ Suppressions = @(@{ Check = 'SEC001'; Reason = 'r'; Expires = '2099-01-01' }) }"; Expected = '*Fingerprint or a ResourceId*' }
+        @{ Case = 'a suppression with both Fingerprint and ResourceId'; Body = "@{ Suppressions = @(@{ Check = 'SEC001'; Fingerprint = 'f'; ResourceId = 'x'; Reason = 'r'; Expires = '2099-01-01' }) }"; Expected = '*either Fingerprint or ResourceId*' }
         @{ Case = 'a non-ISO expiry'; Body = "@{ Suppressions = @(@{ Check = 'SEC001'; ResourceId = 'x'; Reason = 'r'; Expires = '31/12/2099' }) }"; Expected = "*yyyy-MM-dd*" }
         @{ Case = 'negative days'; Body = '@{ Checks = @{ Parameters = @{ HYG001 = @{ days = -30 } } } }'; Expected = "*HYG001.days has invalid value '-30': expected a whole number >= 1*" }
         @{ Case = 'days as text'; Body = "@{ Checks = @{ Parameters = @{ HYG001 = @{ days = '30' } } } }"; Expected = '*HYG001.days*whole number*' }

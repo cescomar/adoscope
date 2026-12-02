@@ -8,6 +8,42 @@ versions follow [Semantic Versioning](https://semver.org/).
 ### Changed
 
 - `templates/azure-pipelines.yml` pinned to the commit of release v0.5.0.
+- **HTML report redesigned in the visual language of Azure DevOps** (Fluent 2 type ramp,
+  neutrals and spacing; Azure blue for navigation; Azure DevOps status colors): warnings
+  for incomplete coverage and for data more than 7 days older than the report, KPI tiles,
+  severity and coverage bar charts, a category x severity matrix with stacked bars, an index
+  of checks, then one collapsible block per check (Critical and High open) with why it
+  matters and how to fix stated once (the rationale was never shown before; the remediation
+  was repeated on every row) and the affected resources with their status (New, In
+  baseline, Suppressed with its reason). Severities have a distinct icon shape and statuses
+  an icon, so no information depends on color; all text meets WCAG AA (the former gray
+  zero counts were 2.5:1). The filter bar shows how many checks and findings are visible;
+  printing opens every block and states the active filters. Coverage lists disabled
+  checks; suppressions show expiry, reason and match count.
+- Console: findings grouped by check with the fix printed once, collection date as
+  `yyyy-MM-dd HH:mm UTC`, disabled checks counted in the summary, stale suppressions listed
+  under "Suppressions to review" with their reason.
+
+### Fixed
+
+- A severity override in the wrong case (`critical`) was accepted, then compared
+  case-sensitively: the CI gate never failed on those findings, and the HTML report sorted
+  them last, uncolored, and dropped them from the severity filter. Severities are now
+  validated case-sensitively (config and check files).
+- A suppression with both `Fingerprint` and `ResourceId` suppressed every finding matching
+  either, while the report showed only the fingerprint as its target. It is now rejected.
+- Baseline: a finding without a project (AGT001 pools are built from project data) counted
+  as Resolved after a run with fewer projects. It is now Unverified unless every project of
+  the baseline is still in scope.
+- Credential redaction turned the license name "Basic + Test Plans" into
+  "[REDACTED] Test Plans" on the console (CST001): an Authorization header value now needs
+  at least 8 characters.
+- Baseline `Existing` counted suppressed findings while `New` did not, so the two never added
+  up to the open findings shown next to them (46 + 0 against 45 open on the sample). Both
+  now count open findings only.
+- The HTML report failed (StrictMode) when every check was disabled.
+- Baseline from a report of adoscope before 0.3.0 (no recorded project scope): a finding
+  without project that disappeared counted as Resolved; it is now Unverified.
 
 ## [0.5.0] - 2026-11-30
 

@@ -52,8 +52,9 @@ function Import-AdoScopeConfig {
         Assert-AdoScopeConfigKey -Table $config.Parameters[$id] -Allowed @($catalog[$id].Parameters.Keys) -Where "$where Checks.Parameters.$id"
         Assert-AdoScopeParameterValue -Check $catalog[$id] -Override $config.Parameters[$id] -Where "$where Checks.Parameters.$id"
     }
+    # Case-sensitive: report sorting, colors, filters and the CI gate compare severities exactly.
     foreach ($id in $config.Severity.Keys) {
-        if ($config.Severity[$id] -notin $script:Severities) { throw "$where has invalid severity '$($config.Severity[$id])' for $id." }
+        if ($config.Severity[$id] -cnotin $script:Severities) { throw "$where has invalid severity '$($config.Severity[$id])' for $id (expected $($script:Severities -join ', '))." }
     }
     $config.Suppressions = @($raw['Suppressions'] | Where-Object { $_ } | ForEach-Object {
             ConvertTo-AdoScopeSuppression -Entry $_ -Catalog $catalog -Where $where
@@ -76,6 +77,8 @@ function ConvertTo-AdoScopeSuppression {
     if (-not $Catalog.ContainsKey([string]$Entry['Check'])) { throw "$label references an unknown check." }
     if ([string]::IsNullOrWhiteSpace($Entry['Reason'])) { throw "$label needs a Reason." }
     if (-not ($Entry['Fingerprint'] -or $Entry['ResourceId'])) { throw "$label needs a Fingerprint or a ResourceId." }
+    # Both would match either one and hide more than the report shows as the target.
+    if ($Entry['Fingerprint'] -and ($Entry['ResourceId'] -or $Entry['Project'])) { throw "$label must use either Fingerprint or ResourceId (+ Project), not both." }
     $expires = [datetime]::MinValue
     $ok = [datetime]::TryParseExact([string]$Entry['Expires'], 'yyyy-MM-dd', [cultureinfo]::InvariantCulture, 'None', [ref]$expires)
     if (-not $ok) { throw "$label needs Expires as 'yyyy-MM-dd'." }

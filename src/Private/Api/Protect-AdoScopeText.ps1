@@ -12,7 +12,7 @@ function Protect-AdoScopeText {
 
     if (-not $Text) { return $Text }
     $patterns = @(
-        '(?i)\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]+'   # Authorization header values
+        '(?i)\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{8,}'   # Authorization header values (not prose like "Basic + Test Plans")
         '\beyJ[\w-]+\.[\w-]+\.[\w-]*'                   # JWT (Entra access tokens)
         '\b[A-Za-z0-9]{84}\b'                           # Azure DevOps PAT (current format)
         '\b[a-z2-7]{52}\b'                              # Azure DevOps PAT (legacy base32)

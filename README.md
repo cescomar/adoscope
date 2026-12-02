@@ -14,17 +14,20 @@ Every finding explains **why it matters** and **how to fix it**, and every secur
 check is mapped to the [OWASP Top 10 CI/CD Security Risks](https://owasp.org/www-project-top-10-ci-cd-security-risks/).
 
 ```
-adoscope 0.5.0 - organization 'fabrikam' - data collected 2026-11-28T09:12:44.3217720Z (Live), 12 project(s)
+adoscope 0.5.0 - organization 'fabrikam' - data collected 2026-11-28 09:12 UTC (Live), 12 project(s)
 
 Critical (1)
-  [SEC011] Credential stored as a plain-text variable in a pipeline definition: payments/deploy
-      Not marked secret: RegistryToken (value matches a credential format).
+  [SEC011] Credential stored as a plain-text variable in a pipeline definition (1)
+    - payments/deploy: Not marked secret: RegistryToken (value matches a credential format).
+    Fix: Revoke and rotate the credential now. Store the new one as a secret pipeline variable (lock icon), in a variable group linked to Azure Key Vault, or replace it with a service connection using workload identity federation.
 
 High (2)
-  [SEC001] Service connection authorized for all pipelines: payments/azure-prod
-      Service connection 'azure-prod' (type azurerm) is open to every pipeline in the project.
-  [IAM006] Personal access token with full access: jane@fabrikam.com/release-script
-      Token 'release-script' of jane@fabrikam.com has full access; valid until 2027-02-01.
+  [IAM006] Personal access token with full access (1)
+    - jane@fabrikam.com/release-script: Token 'release-script' of jane@fabrikam.com has full access; valid until 2027-02-01.
+    Fix: Revoke the token and create a replacement with only the scopes the use case needs (for example Code Read or Build Read & execute) and the shortest practical expiry. Prefer Microsoft Entra tokens or workload identity federation for automation, and enable the "Restrict creation of full-scoped PATs" policy where available.
+  [SEC001] Service connection authorized for all pipelines (1)
+    - payments/azure-prod: Service connection 'azure-prod' (type azurerm) is open to every pipeline in the project.
+    Fix: In Project settings > Service connections > Security, disable "Grant access permission to all pipelines" and authorize only the pipelines that need it. Add approvals and checks for production connections.
 
 Coverage gaps (1)
   [AGT001] NotEvaluated: Not configured: set Checks.Parameters.AGT001.trustGroups in the config, or disable AGT001.
@@ -102,8 +105,8 @@ Invoke-AdoScope -ContextPath ./context.json -ConfigPath ./adoscope.config.psd1
 
 | Output | For |
 |---|---|
-| Console | findings by severity, data not fully read, coverage gaps, summary |
-| HTML (`-HtmlPath`) | one self-contained file with filters by category and severity; shareable |
+| Console | findings by severity and check with the fix once, data not fully read, coverage gaps, summary |
+| HTML (`-HtmlPath`) | one self-contained file in the Azure DevOps visual style: KPI tiles and charts, findings per check with why/how to fix, coverage, suppressions; filters; prints to A4; shareable |
 | SARIF 2.1.0 (`-SarifPath`) | GitHub code scanning and other SARIF viewers; stable fingerprints, OWASP tags |
 | JSON (`-JsonPath`) | automation, and the baseline for the CI gate |
 

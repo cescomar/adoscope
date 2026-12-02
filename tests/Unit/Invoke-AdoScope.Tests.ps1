@@ -28,7 +28,7 @@ Describe 'Invoke-AdoScope' {
     It 'prints findings, coverage gaps and summary to the console' {
         $text = (Invoke-AdoScope @runArgs 6>&1 | Out-String)
 
-        $text | Should -Match '\[TST001\].*beta/beta'
+        $text | Should -Match '\[TST001\][^\n]*\n\s+- beta/beta: '
         $text | Should -Match 'Coverage gaps \(1\)'
         $text | Should -Match 'High: 1'
         $text | Should -Match 'checks: 1/2 fully evaluated'

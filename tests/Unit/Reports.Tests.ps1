@@ -33,6 +33,36 @@ Describe 'Report writers' {
         $html | Should -Not -Match 'https?://'
     }
 
+    It 'HTML marks findings new since the baseline and hides suppressed ones until asked' {
+        $fresh = Invoke-AdoScope @runArgs
+        $fresh.Baseline = [pscustomobject]@{ New = 1; Existing = 0; Resolved = 0; Unverified = 0 }
+        $render = { InModuleScope adoscope -Parameters @{ Report = $fresh } { param($Report) ConvertTo-AdoScopeHtmlReport -Report $Report } }
+        & $render | Should -Match "<tr data-suppressed='false'><td class='nowrap'>beta</td>.*<span class='tag new'>New</span>"
+        $fresh.Findings[0].Suppressed = $true
+        $fresh.Findings[0].SuppressionReason = 'Accepted test risk.'
+        $html = & $render
+        $html | Should -Match "<details class='check' id='TST001'[^>]* hidden>"   # nothing open: the whole check is hidden
+        $html | Should -Match "<tr data-index='TST001' hidden>"                    # and so is its index row
+        $html | Should -Match "<tr data-suppressed='true' class='suppressed' hidden>.*Suppressed</span> Accepted test risk\."
+    }
+
+    It 'HTML warns when the data is more than 7 days older than the report' {
+        $fresh = Invoke-AdoScope @runArgs
+        $render = { InModuleScope adoscope -Parameters @{ Report = $fresh } { param($Report) ConvertTo-AdoScopeHtmlReport -Report $Report } }
+        $fresh.GeneratedAt = ([datetime]$fresh.Scope.CollectedAt).ToUniversalTime().AddDays(7).ToString('o')
+        & $render | Should -Not -Match 'days old'
+        $fresh.GeneratedAt = ([datetime]$fresh.Scope.CollectedAt).ToUniversalTime().AddDays(8).ToString('o')
+        & $render | Should -Match 'Data is 8 days old'
+    }
+
+    It 'HTML renders a report in which every check is disabled' {
+        $config = Join-Path $TestDrive 'all-disabled.psd1'
+        Set-Content $config "@{ Checks = @{ Disabled = @('TST001', 'TST002') } }"
+        $path = Join-Path $TestDrive 'all-disabled.html'
+        Invoke-AdoScope @runArgs -ConfigPath $config -HtmlPath $path
+        Get-Content $path -Raw | Should -Match '<p>No findings\.</p>'
+    }
+
     It 'prints collected names without CI logging or workflow commands' {
         # A PAT display name is free text and lands in Resource and Detail; CI agents parse console lines.
         $report.Findings[0].Resource = 'alice/##vso[task.setvariable variable=X]1'

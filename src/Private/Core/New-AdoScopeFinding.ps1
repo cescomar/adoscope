@@ -37,8 +37,8 @@ function New-AdoScopeFinding {
 function Get-AdoScopeFingerprint {
     <#
     .SYNOPSIS
-        Stable identity of a finding: survives renames, distinguishes projects.
-        Used for suppressions and SARIF partialFingerprints.
+        Identity of a finding: check, project name and resource id. Survives a resource rename
+        (ids, not names), not a project rename. Used for suppressions, baselines and SARIF partialFingerprints.
     #>
     [CmdletBinding()]
     [OutputType([string])]

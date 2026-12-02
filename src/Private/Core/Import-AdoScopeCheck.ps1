@@ -46,7 +46,7 @@ function Assert-AdoScopeCheck {
     }
     if ($Check.Id -cnotmatch '^[A-Z]{3}\d{3}$') { throw "$where has invalid Id '$($Check.Id)' (expected e.g. SEC001)." }
     if ($Check.Id -ne $File.BaseName) { throw "$where declares Id '$($Check.Id)'; file name must match." }
-    if ($Check.Severity -notin $script:Severities) { throw "$where has invalid Severity '$($Check.Severity)'." }
+    if ($Check.Severity -cnotin $script:Severities) { throw "$where has invalid Severity '$($Check.Severity)' (expected $($script:Severities -join ', '))." }
     if ($Check.Test -isnot [scriptblock]) { throw "$where is missing scriptblock 'Test'." }
     if (@($Check.Requires).Count -eq 0 -or @($Check.Requires | Where-Object { $_ -isnot [string] })) {
         throw "$where must declare 'Requires' as one or more collection names."

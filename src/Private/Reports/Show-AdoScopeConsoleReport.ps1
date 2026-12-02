@@ -1,8 +1,8 @@
 function Show-AdoScopeConsoleReport {
     <#
     .SYNOPSIS
-        Human-readable report: findings grouped by severity (highest first),
-        then checks that could not be evaluated, then a summary.
+        Human-readable report: findings grouped by severity (highest first) and check, with
+        the fix once per check, then data and checks that could not be evaluated, then a summary.
     #>
     [CmdletBinding()]
     param(
@@ -12,18 +12,23 @@ function Show-AdoScopeConsoleReport {
     $colors = @{ Critical = 'Magenta'; High = 'Red'; Medium = 'Yellow'; Low = 'Cyan'; Info = 'Gray' }
     $active = @($Report.Findings | Where-Object { -not $_.Suppressed })
 
-    Show-AdoScopeConsoleLine "adoscope $($Report.Version) - organization '$($Report.Organization)' - data collected $($Report.Scope.CollectedAt) ($($Report.Scope.Mode)), $(@($Report.Scope.Projects).Count) project(s)"
+    $collected = ([datetime]$Report.Scope.CollectedAt).ToUniversalTime().ToString('yyyy-MM-dd HH:mm', [cultureinfo]::InvariantCulture)
+    Show-AdoScopeConsoleLine "adoscope $($Report.Version) - organization '$($Report.Organization)' - data collected $collected UTC ($($Report.Scope.Mode)), $(@($Report.Scope.Projects).Count) project(s)"
     for ($i = $script:Severities.Count - 1; $i -ge 0; $i--) {
         $severity = $script:Severities[$i]
         $group = @($active | Where-Object Severity -eq $severity | Sort-Object CheckId, Project, Resource)
         if (-not $group) { continue }
         Show-AdoScopeConsoleLine
         Show-AdoScopeConsoleLine "$severity ($($group.Count))" -Color $colors[$severity]
-        foreach ($f in $group) {
-            $target = if ($f.Project) { "$($f.Project)/$($f.Resource)" } else { $f.Resource }
-            $known = if ($f.InBaseline) { ' (baseline)' } else { '' }
-            Show-AdoScopeConsoleLine "  [$($f.CheckId)] $($f.Title): $target$known" -Color $colors[$severity]
-            Show-AdoScopeConsoleLine "      $($f.Detail)"
+        foreach ($check in $group | Group-Object CheckId) {
+            $first = $check.Group[0]
+            Show-AdoScopeConsoleLine "  [$($first.CheckId)] $($first.Title) ($($check.Count))" -Color $colors[$severity]
+            foreach ($f in $check.Group) {
+                $target = if ($f.Project) { "$($f.Project)/$($f.Resource)" } else { $f.Resource }
+                $known = if ($f.InBaseline) { ' (baseline)' } else { '' }
+                Show-AdoScopeConsoleLine "    - $target$known`: $($f.Detail)"
+            }
+            Show-AdoScopeConsoleLine "    Fix: $($first.Remediation)"
         }
     }
 
@@ -50,8 +55,8 @@ function Show-AdoScopeConsoleReport {
     $stale = @($Report.Suppressions | Where-Object Status -ne 'Active')
     if ($stale) {
         Show-AdoScopeConsoleLine
-        Show-AdoScopeConsoleLine "Configuration ($($stale.Count))" -Color Yellow
-        foreach ($s in $stale) { Show-AdoScopeConsoleLine "  [$($s.Check)] suppression $($s.Status) (expires $($s.Expires)): $($s.Target)" }
+        Show-AdoScopeConsoleLine "Suppressions to review ($($stale.Count))" -Color Yellow
+        foreach ($s in $stale) { Show-AdoScopeConsoleLine "  [$($s.Check)] $($s.Status) (valid through $($s.Expires)): $($s.Target) - $($s.Reason)" }
     }
 
     $counts = foreach ($severity in $script:Severities[($script:Severities.Count - 1)..0]) {
@@ -60,9 +65,10 @@ function Show-AdoScopeConsoleReport {
     $suppressed = @($Report.Findings | Where-Object Suppressed).Count
     $evaluated = @($Report.Checks | Where-Object Status -eq 'Evaluated').Count
     $enabled = @($Report.Checks | Where-Object Status -ne 'Disabled').Count
+    $disabled = @($Report.Checks).Count - $enabled
     Show-AdoScopeConsoleLine
-    $baseline = if ($Report.Baseline) { " | new: $($Report.Baseline.New), resolved since baseline: $($Report.Baseline.Resolved), gone but unverified: $($Report.Baseline.Unverified)" } else { '' }
-    Show-AdoScopeConsoleLine "Summary - $($counts -join ', ') | suppressed: $suppressed$baseline | checks: $evaluated/$enabled fully evaluated"
+    $baseline = if ($Report.Baseline) { " | new: $($Report.Baseline.New), in baseline: $($Report.Baseline.Existing), resolved: $($Report.Baseline.Resolved), gone but unverified: $($Report.Baseline.Unverified)" } else { '' }
+    Show-AdoScopeConsoleLine "Summary - $($counts -join ', ') | suppressed: $suppressed$baseline | checks: $evaluated/$enabled fully evaluated$(if ($disabled) { ", $disabled disabled" })"
 }
 
 function Show-AdoScopeConsoleLine {
