@@ -41,12 +41,19 @@ function Invoke-LabApi([string]$Method, [string]$Path, [string]$Version = '7.1',
 function Initialize-LabProject {
     [CmdletBinding(SupportsShouldProcess)]
     param()
+    $marker = 'adoscope test lab - safe to delete'
     $existing = @((Invoke-LabApi GET '_apis/projects').value | Where-Object name -eq $ProjectName)
-    if ($existing) { return Invoke-LabApi GET "_apis/projects/$($existing[0].id)" }
+    if ($existing) {
+        # The next steps weaken the project's pipeline settings and add credential-shaped data:
+        # only reuse a project this script created, never one that merely has the same name.
+        $description = $existing[0].PSObject.Properties['description']?.Value
+        if ($description -ne $marker) { throw "Project '$ProjectName' exists and is not an adoscope lab project (description '$description'). Use another -ProjectName." }
+        return Invoke-LabApi GET "_apis/projects/$($existing[0].id)"
+    }
     if (-not $PSCmdlet.ShouldProcess($ProjectName, 'Create project')) { return $null }
     $basicProcess = ((Invoke-LabApi GET '_apis/process/processes').value | Where-Object isDefault)[0].id
     $op = Invoke-LabApi POST '_apis/projects' -Body @{
-        name = $ProjectName; description = 'adoscope test lab - safe to delete'; visibility = 'private'
+        name = $ProjectName; description = $marker; visibility = 'private'
         capabilities = @{ versioncontrol = @{ sourceControlType = 'Git' }; processTemplate = @{ templateTypeId = $basicProcess } }
     }
     do { Start-Sleep -Seconds 2; $status = (Invoke-LabApi GET "_apis/operations/$($op.id)").status } while ($status -in 'notSet', 'queued', 'inProgress')

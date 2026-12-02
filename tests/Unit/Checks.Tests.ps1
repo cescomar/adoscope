@@ -15,7 +15,7 @@ Describe 'Built-in checks' {
         @{ Id = 'SEC002'; Expected = @('web-azure-legacy', 'web-azure-secret') }   # shared connection reported once
         @{ Id = 'SEC003'; Expected = @('api-gw', 'api-svc', 'web-lib') }           # not blocking / self-approval / other project's policy
         @{ Id = 'SEC004'; Expected = @('data') }
-        @{ Id = 'SEC005'; Expected = @('Pipeline settings') }
+        @{ Id = 'SEC005'; Expected = @('Pipeline settings', 'Pipeline settings') }   # api; web only has release pipelines unscoped
         @{ Id = 'SEC006'; Expected = @('api-never-old', 'web-ci') }              # ops-pr: project settings unreadable, so unknown, not exposed
         @{ Id = 'SEC007'; Expected = @('web-azure-cert') }
         @{ Id = 'SEC008'; Expected = @('api-kv', 'web-secrets') }                 # open group without secrets is fine
@@ -49,10 +49,12 @@ Describe 'Built-in checks' {
         (@($result.Findings | Where-Object CheckId -eq $Id | ForEach-Object Resource | Sort-Object) -join ', ') | Should -Be ($Expected -join ', ')
     }
 
-    It 'SEC005 names the disabled settings and only the project that has them off' {
-        $f = $result.Findings | Where-Object CheckId -eq 'SEC005'
-        $f.Project | Should -Be 'api'
-        $f.Detail | Should -Be 'Disabled: enforceJobAuthScope, enforceSettableVar.'
+    It 'SEC005 names the disabled settings and only the projects that have them off' {
+        $f = @($result.Findings | Where-Object CheckId -eq 'SEC005' | Sort-Object Project)
+        $f.Project | Should -Be 'api', 'web'   # data: settings unreadable, so unknown, not disabled
+        $f[0].Detail | Should -Be 'Disabled: enforceJobAuthScope, enforceSettableVar.'
+        # enforceJobAuthScope covers non-release pipelines only: classic releases need their own switch.
+        $f[1].Detail | Should -Be 'Disabled: enforceJobAuthScopeForReleases.'
     }
 
     It 'identity details name the evidence: <Id>' -ForEach @(

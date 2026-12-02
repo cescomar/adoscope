@@ -147,6 +147,23 @@ Describe 'Get-AdoPersonalAccessToken' {
         ($collection.Items | Where-Object user -eq 'a@contoso.example').allOrganizations | Should -BeTrue
         ($collection.Items | Where-Object user -eq 'b@contoso.example')._error | Should -Match 'HTTP 403'
     }
+
+    It 'marks the collection Forbidden, not Partial, when no user''s tokens can be read' {
+        # An identity that is not an organization administrator gets 403 for every user.
+        Mock Get-AdoProject -ModuleName adoscope { @() }
+        Mock Invoke-AdoScopeListRequest -ModuleName adoscope {
+            if ($Uri.AbsolutePath -like '*userentitlements*') {
+                @{ user = @{ principalName = 'a@contoso.example'; descriptor = 'aad.a' } }
+                @{ user = @{ principalName = 'b@contoso.example'; descriptor = 'aad.b' } }
+            }
+            else { throw [System.Net.Http.HttpRequestException]::new('HTTP 403', $null, [System.Net.HttpStatusCode]::Forbidden) }
+        }
+        $collection = InModuleScope adoscope {
+            (Get-AdoScopeContext -Organization 'o' -Auth ([pscustomobject]@{}) -Collection 'PersonalAccessTokens' -WarningAction SilentlyContinue).Collections.PersonalAccessTokens
+        }
+        $collection.Status | Should -Be 'Forbidden'
+        @($collection.Items).Count | Should -Be 0
+    }
 }
 
 Describe 'Get-AdoScopeContext organization-wide collections' {

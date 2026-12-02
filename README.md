@@ -136,7 +136,11 @@ collection), safe to share.
 | 0 | No unsuppressed finding at or above `-FailOn` (default `High`), full coverage |
 | 1 | Findings at or above `-FailOn` |
 | 2 | Some checks could not be evaluated: data unreadable, or a check not configured such as AGT001 without `trustGroups` (configure or disable it, or use `-AllowIncompleteCoverage`) |
-| 3 | The audit failed (authentication, configuration, network) |
+| 3 | The audit failed (authentication, configuration, network, module not loadable) |
+
+Invalid or conflicting parameters are rejected by PowerShell before the script runs, and
+`pwsh -File` then exits with 1: check the job log for a parameter error before reading a 1
+as a policy failure.
 
 **Adopting the gate on an organization with existing findings.** Save today's report
 once and use it as a baseline: the build fails only on findings that are *new*.

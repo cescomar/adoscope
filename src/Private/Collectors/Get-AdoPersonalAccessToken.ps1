@@ -4,7 +4,10 @@ function Get-AdoPersonalAccessToken {
         Personal access tokens of every licensed user (Token Admin API, vssps), reduced to
         metadata: name, scope, validity, target organizations. Token values are never kept;
         the API returned them empty when observed, and the allow-list keeps it that way.
-        A user whose tokens cannot be read is marked (_error), not dropped silently.
+        A user whose tokens cannot be read is marked (_error), not dropped silently. If no
+        user's tokens can be read (typically: the identity is not an organization
+        administrator), the first error is thrown, so the collection is Forbidden or Failed:
+        "Partial with one placeholder per user" would let IAM006-IAM008 look almost clean.
     #>
     [CmdletBinding()]
     [OutputType([hashtable])]
@@ -15,17 +18,21 @@ function Get-AdoPersonalAccessToken {
 
     $usersUri = Get-AdoScopeApiUri -Organization $Organization -Path '_apis/userentitlements' -Service vsaex `
         -ApiVersion $script:PreviewApiVersion.UserEntitlements
+    $users = 0; $failed = 0; $firstError = $null
     foreach ($entitlement in Invoke-AdoScopeListRequest -Uri $usersUri -Auth $Auth -ItemProperty 'members') {
         $descriptor = $entitlement['user']?['descriptor']
         if (-not $descriptor) { continue }
+        $users++
         $user = [string]($entitlement['user']?['principalName'] ?? $descriptor)
-        $holder = @{ name = $user }
-        Add-AdoScopeEnrichment -Item $holder -Key 'tokens' -What 'personal access tokens' -Value {
-            $uri = Get-AdoScopeApiUri -Organization $Organization -Path "_apis/tokenadmin/personalaccesstokens/$([uri]::EscapeDataString($descriptor))" -Service vssps
-            , @(Invoke-AdoScopeListRequest -Uri $uri -Auth $Auth)
+        $uri = Get-AdoScopeApiUri -Organization $Organization -Path "_apis/tokenadmin/personalaccesstokens/$([uri]::EscapeDataString($descriptor))" -Service vssps
+        try { $tokens = @(Invoke-AdoScopeListRequest -Uri $uri -Auth $Auth) }
+        catch {
+            $failed++
+            if (-not $firstError) { $firstError = $_ }
+            @{ user = $user; userDescriptor = $descriptor; _error = "personal access tokens of '$user': $(Protect-AdoScopeText $_.Exception.Message)" }
+            continue
         }
-        if ($holder['_error']) { @{ user = $user; userDescriptor = $descriptor; _error = $holder._error }; continue }
-        foreach ($t in $holder.tokens) {
+        foreach ($t in $tokens) {
             $targets = $t['targetAccounts']
             @{
                 user             = $user
@@ -41,4 +48,6 @@ function Get-AdoPersonalAccessToken {
             }
         }
     }
+    # The caller collects the output with @(...): the throw discards the placeholders above.
+    if ($users -and $failed -eq $users) { throw $firstError }
 }

@@ -371,7 +371,8 @@ the collector keeps an allow-list regardless. `allOrganizations` = no target acc
 and IAM008 reported live on test tokens (revoked afterwards). Microsoft retires these
 global tokens in Azure DevOps Services on 2027-01-27 (postponed from 2026-12-01); IAM008
 then only matters for Azure DevOps Server, which adoscope does not support. Needs Project
-Collection Administrator; a user whose tokens cannot be read makes the collection Partial.
+Collection Administrator; a user whose tokens cannot be read makes the collection Partial,
+and if no user's tokens can be read it is Forbidden (or Failed), not Partial.
 
 SEC014 (service connection not used for `days`) reads `ServiceConnectionUsage`: the endpoint
 list, then the execution history of each connection with `top=1` (Executionhistory - List,
@@ -488,7 +489,9 @@ File: `adoscope.config.psd1`, a PowerShell data file read with `Import-PowerShel
 - `adoscope.ps1` (CI wrapper, the only place that calls `exit`): `-FailOn
   <Severity|None>` (default High). Exit 0 ok; 1 unsuppressed, **not-in-baseline** findings
   at or above FailOn; 2 incomplete coverage (Partial/NotEvaluated/Error) unless
-  `-AllowIncompleteCoverage`; 3 terminating error (message redacted of credentials).
+  `-AllowIncompleteCoverage`; 3 terminating error, module not loadable included (message
+  redacted of credentials). `-FailOn` is case-insensitive. Invalid parameters are rejected
+  by PowerShell before the script runs and exit 1.
 - CI workflow: actions pinned to commit SHA, tools installed at exact versions,
   Dependabot proposes updates.
 

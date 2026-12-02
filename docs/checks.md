@@ -413,7 +413,7 @@ Standards: [OWASP Top 10 CI/CD Security Risks](https://owasp.org/www-project-top
 
 **Parameters** (defaults):
 
-- `required` = `@('enforceJobAuthScope', 'enforceReferencedRepoScopedToken', 'enforceSettableVar', 'enableShellTasksArgsSanitizing')`
+- `required` = `@('enforceJobAuthScope', 'enforceJobAuthScopeForReleases', 'enforceReferencedRepoScopedToken', 'enforceSettableVar', 'enableShellTasksArgsSanitizing')`
 
 ## SEC006
 

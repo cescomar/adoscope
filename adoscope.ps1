@@ -35,8 +35,12 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-Import-Module (Join-Path $PSScriptRoot 'adoscope.psd1') -Force
+$severities = @('Info', 'Low', 'Medium', 'High', 'Critical')
+# ValidateSet accepts 'high' but keeps that spelling; the threshold lookup below is ordinal.
+$FailOn = @($severities) + 'None' | Where-Object { $_ -eq $FailOn }
 try {
+    # Inside the try: a module that cannot load is an audit failure (3), not a finding (1).
+    Import-Module (Join-Path $PSScriptRoot 'adoscope.psd1') -Force
     $invoke = @{}
     foreach ($name in $PSBoundParameters.Keys) {
         if ($name -notin 'FailOn', 'AllowIncompleteCoverage', 'PassThru') { $invoke[$name] = $PSBoundParameters[$name] }
@@ -46,12 +50,12 @@ try {
 }
 catch {
     # Credentials are masked by the module's redaction; the rest of the message is needed to act on the failure.
-    $message = & (Get-Module adoscope) { param($Text) ConvertTo-AdoScopeLogText $Text } $_.Exception.Message
+    $module = Get-Module adoscope
+    $message = if ($module) { & $module { param($Text) ConvertTo-AdoScopeLogText $Text } $_.Exception.Message } else { $_.Exception.Message }
     [Console]::Error.WriteLine("adoscope failed: $message")
     exit 3
 }
 if ($PassThru) { $report }
-$severities = @('Info', 'Low', 'Medium', 'High', 'Critical')
 $threshold = [array]::IndexOf($severities, $FailOn)
 # Findings already in the baseline are accepted debt: only new ones fail the build.
 $failed = $FailOn -ne 'None' -and @($report.Findings | Where-Object {

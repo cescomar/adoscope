@@ -98,4 +98,10 @@ Describe 'adoscope CI wrapper exit codes' {
         & $pwsh @arguments 2>$null
         $LASTEXITCODE | Should -Be $Code
     }
+
+    It 'reads -FailOn case-insensitively' {
+        # 'critical' used to become threshold -1: any finding failed the build.
+        & $pwsh -NoProfile -File $wrapper -ContextPath $context -CheckPath $checks -Quiet -FailOn critical -AllowIncompleteCoverage 2>$null
+        $LASTEXITCODE | Should -Be 0   # the only finding is High
+    }
 }

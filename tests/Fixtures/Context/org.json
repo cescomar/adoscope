@@ -345,9 +345,9 @@
     "BuildGeneralSettings": {
       "Status": "Ok",
       "Items": [
-        { "enforceJobAuthScope": true, "enforceReferencedRepoScopedToken": true, "enforceSettableVar": true, "enableShellTasksArgsSanitizing": true,
+        { "enforceJobAuthScope": true, "enforceJobAuthScopeForReleases": false, "enforceReferencedRepoScopedToken": true, "enforceSettableVar": true, "enableShellTasksArgsSanitizing": true,
           "_project": { "id": "00000000-0000-0000-0000-0000000000a1", "name": "web" } },
-        { "enforceJobAuthScope": false, "enforceReferencedRepoScopedToken": true, "enforceSettableVar": false, "enableShellTasksArgsSanitizing": true,
+        { "enforceJobAuthScope": false, "enforceJobAuthScopeForReleases": true, "enforceReferencedRepoScopedToken": true, "enforceSettableVar": false, "enableShellTasksArgsSanitizing": true,
           "forkProtectionEnabled": true, "buildsEnabledForForks": true, "enforceNoAccessToSecretsFromForks": true, "enforceJobAuthScopeForForks": false,
           "_project": { "id": "00000000-0000-0000-0000-0000000000a2", "name": "api" } },
         { "forkProtectionEnabled": true, "buildsEnabledForForks": false,

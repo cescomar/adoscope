@@ -5,9 +5,25 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Security
+
+- `templates/azure-pipelines.yml` explains how to protect the audit identity: read
+  permissions per area rather than Project Collection Administrators, service connection
+  authorized for this pipeline only, Branch control on `refs/heads/main`, branch policies on
+  main, no Azure role beyond Reader. Without them anyone who can push a branch and queue the pipeline
+  runs code with the token. It also warns that the committed baseline lists full-access
+  token holders and inactive or guest administrators.
+- `lab/Initialize-AdoScopeLab.ps1` refuses to reuse an existing project that it did not
+  create (description is not the lab marker): it would have weakened that project's
+  pipeline settings and added credential-shaped test data to it.
+
 ### Changed
 
 - `templates/azure-pipelines.yml` pinned to the commit of release v0.5.0.
+- SEC005 also requires `enforceJobAuthScopeForReleases`: `enforceJobAuthScope` limits
+  non-release pipelines only, so a project with classic releases scoped to the whole
+  organization passed clean. Expect new SEC005 findings (or a longer detail) against an
+  existing baseline; contexts saved without the setting are unaffected (unknown, not off).
 - **HTML report redesigned in the visual language of Azure DevOps** (Fluent 2 type ramp,
   neutrals and spacing; Azure blue for navigation; Azure DevOps status colors): warnings
   for incomplete coverage and for data more than 7 days older than the report, KPI tiles,
@@ -44,6 +60,14 @@ versions follow [Semantic Versioning](https://semver.org/).
 - The HTML report failed (StrictMode) when every check was disabled.
 - Baseline from a report of adoscope before 0.3.0 (no recorded project scope): a finding
   without project that disappeared counted as Resolved; it is now Unverified.
+- `adoscope.ps1 -FailOn critical` (any casing other than the listed one) made every finding
+  fail the build: the threshold lookup was case-sensitive and returned -1.
+- `adoscope.ps1` exited 1 ("findings") when the module could not be loaded; it now exits 3
+  like any other audit failure. Parameter errors still exit 1 (PowerShell rejects them
+  before the script runs): the README says so.
+- PersonalAccessTokens was Partial, with one placeholder per user, when no user's tokens
+  could be read (identity not an organization administrator): IAM006-IAM008 looked almost
+  clean. The collection is now Forbidden (or Failed) and the checks NotEvaluated.
 
 ## [0.5.0] - 2026-11-30
 

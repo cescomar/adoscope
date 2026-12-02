@@ -7,8 +7,9 @@
     Rationale   = 'These settings limit what a pipeline job token can reach and what a queue-time user can inject. With them off, one compromised pipeline can read or change repositories and resources across the organization.'
     Remediation = 'Enable the listed settings in Organization settings > Pipelines > Settings (enforced for every project) or, if not enforced there, in Project settings > Pipelines > Settings.'
     # Effective values per project; org-level enforcement is already reflected by the API.
+    # enforceJobAuthScope covers non-release pipelines only; classic releases have their own switch.
     Parameters  = @{
-        required = @('enforceJobAuthScope', 'enforceReferencedRepoScopedToken', 'enforceSettableVar', 'enableShellTasksArgsSanitizing')
+        required = @('enforceJobAuthScope', 'enforceJobAuthScopeForReleases', 'enforceReferencedRepoScopedToken', 'enforceSettableVar', 'enableShellTasksArgsSanitizing')
     }
     Requires    = @('BuildGeneralSettings')
     Test        = {

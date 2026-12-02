@@ -6,12 +6,22 @@
 #
 # Identity (recommended, no stored secret): an Azure Resource Manager service connection
 # that uses workload identity federation. Add its service principal to the Azure DevOps
-# organization (Organization settings > Users) with read access to what you audit; for
-# full coverage make it a member of Project Collection Administrators or grant equivalent
-# read permissions. Missing permissions show up as coverage gaps, never as a clean result.
+# organization (Organization settings > Users) with read access to what you audit.
+# Prefer read permissions per area over Project Collection Administrators: missing
+# permissions show up as coverage gaps, never as a clean result. Its token can do whatever
+# the identity can, not only what adoscope does, so protect the service connection:
+#   - Security: authorize it for this pipeline only (no "all pipelines");
+#   - Approvals and checks: add Branch control allowing refs/heads/main only;
+#   - protect main with branch policies (required reviewers), and give the service
+#     principal no Azure role beyond Reader on the connection's subscription (the AzureCLI
+#     task selects that subscription when it signs in).
+# Without this, anyone who can push a branch and queue this pipeline runs code with the
+# token, and the config and baseline of that branch decide what the gate checks.
 #
 # Baseline: run once with failOn = None, download report.json from the artifact, commit it
 # as adoscope.baseline.json next to this file. From then on only NEW findings fail the run.
+# The file lists who holds full-access tokens and which administrators are inactive or
+# guests: keep this repository readable only by the people who own the audit.
 
 trigger: none
 pr: none
