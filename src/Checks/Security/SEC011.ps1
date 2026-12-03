@@ -15,10 +15,10 @@
     Test        = {
         param($Context, $Parameters)
         foreach ($definition in $Context.Collections.BuildDefinitions.Items) {
-            $exposed = @(Get-AdoScopeExposedVariable -Variable $definition['variables'] -NamePattern $Parameters.namePatterns -NameExclusion $Parameters.nameExclusions)
-            if (-not $exposed) { continue }
-            New-AdoScopeFinding -Project $definition['project']?['name'] -Resource $definition.name -ResourceId ([string]$definition.id) `
-                -Detail "Not marked secret: $($exposed -join '; ')."
+            foreach ($v in Get-AdoScopeExposedVariable -Variable $definition['variables'] -NamePattern $Parameters.namePatterns -NameExclusion $Parameters.nameExclusions) {
+                New-AdoScopeFinding -Project $definition['project']?['name'] -Resource $definition.name -ResourceId ([string]$definition.id) -Key $v.Name `
+                    -Detail "Variable '$($v.Name)' is not marked secret ($($v.Reason))."
+            }
         }
     }
 }

@@ -5,6 +5,49 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed (breaking: report schema 2)
+
+- **One finding per thing to fix.** SEC009, SEC011 and SEC012 report each plain-text
+  credential variable, SEC005 each disabled setting, with a `Key` naming it. Before, one
+  finding per resource meant that a second secret added to an accepted variable group, or
+  another setting switched off, was hidden by the baseline or a suppression.
+- **Fingerprints use the project id**, hashed as an unambiguous JSON array: renaming a
+  project no longer turns its findings into new ones. Findings keep the old one as
+  `LegacyFingerprint`; SARIF uses the key `adoscope/v2`. Report `SchemaVersion` is 2.
+  Migration: baselines of schema 0/1 and fingerprint suppressions still match, but for every
+  item of their resource, with a warning to regenerate them. GitHub code scanning shows the
+  findings of these four checks as new alerts once.
+
+### Added
+
+- `-BaselineOutPath`: a baseline file with fingerprints, scope and check parameters only,
+  project and item names but no details, resource or user names, to commit instead of a full
+  report after review (the template now does so).
+- `BaselineExpires` in the config: accepted baseline debt counts as new again after that
+  day; 14 days before, a warning. Console, HTML and the `Baseline` object show it.
+- `New-AdoScopeUnknown` for check authors: a check that cannot interpret part of its data
+  becomes Partial with the reason instead of Evaluated and clean. SEC005 uses it for
+  pipeline settings without any of the expected fields.
+
+### Fixed (scope and robustness)
+
+- Scoped runs (`-Project`): AGT001 is Partial when a trust-group project was not collected
+  (it used to look clean); IAM003, IAM004 and IAM005 ignore administrator groups of projects
+  outside the scope. These four checks now also require the Projects collection.
+- A list response without its item list (or with a non-list value) fails the collection
+  instead of reading as empty; a project whose parallel collection returned nothing makes
+  its collections Partial or Failed instead of stopping the whole audit.
+- HTTP requests time out after 100 s; `Retry-After` pauses are capped at 60 s and pauses
+  above 3 s are warnings, not only verbose messages.
+- `lab/Test-AdoScopeLab.ps1` also fails when a check with expected findings is not
+  Evaluated. `build.ps1` checks PowerShell 7.2 syntax compatibility (PSUseCompatibleSyntax).
+
+### Fixed (baseline governance)
+
+- A finding that was suppressed when the baseline was written was accepted as permanent
+  debt: when the suppression expired it still did not fail the gate. It is now new.
+- A baseline of a newer report schema is rejected instead of being half understood.
+
 ### Security
 
 - `templates/azure-pipelines.yml` explains how to protect the audit identity: read

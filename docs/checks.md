@@ -51,7 +51,7 @@ Standards: [OWASP Top 10 CI/CD Security Risks](https://owasp.org/www-project-top
 
 **How to fix.** Give each trust group its own agent pool (or use ephemeral agents, e.g. scale-set agents with "tear down after each use"), and remove the pool from the projects of the other groups in Project settings > Agent pools.
 
-**Data.** AgentQueues (`{project}/_apis/distributedtask/queues`)
+**Data.** AgentQueues (`{project}/_apis/distributedtask/queues`); Projects (`_apis/projects`)
 
 **Standards.** OWASP Top 10 CI/CD: CICD-SEC-5
 
@@ -180,7 +180,7 @@ Standards: [OWASP Top 10 CI/CD Security Risks](https://owasp.org/www-project-top
 
 **How to fix.** Remove guest accounts from administrator groups. If an external partner needs elevated access, grant the narrowest project role, time-bound, and review it regularly; consider disabling "External guest access" in Organization settings > Policies.
 
-**Data.** AdminGroups (`vssps: _apis/graph/groups`, `graph/users`, `graph/Memberships` (admin groups, nested groups expanded))
+**Data.** AdminGroups (`vssps: _apis/graph/groups`, `graph/users`, `graph/Memberships` (admin groups, nested groups expanded)); Projects (`_apis/projects`)
 
 **Standards.** OWASP Top 10 CI/CD: CICD-SEC-2
 
@@ -192,7 +192,7 @@ Standards: [OWASP Top 10 CI/CD Security Risks](https://owasp.org/www-project-top
 
 **How to fix.** Reduce Project Administrators to the project owners. Grant contributors the narrower groups they need (Contributors, Build Administrators, Release Administrators), ideally through Entra ID groups with periodic access reviews.
 
-**Data.** AdminGroups (`vssps: _apis/graph/groups`, `graph/users`, `graph/Memberships` (admin groups, nested groups expanded))
+**Data.** AdminGroups (`vssps: _apis/graph/groups`, `graph/users`, `graph/Memberships` (admin groups, nested groups expanded)); Projects (`_apis/projects`)
 
 **Standards.** OWASP Top 10 CI/CD: CICD-SEC-2
 
@@ -208,7 +208,7 @@ Standards: [OWASP Top 10 CI/CD Security Risks](https://owasp.org/www-project-top
 
 **How to fix.** Connect the organization to your Microsoft Entra ID tenant (Organization settings > Microsoft Entra), map existing users to work accounts, then enforce MFA and conditional access in Entra ID.
 
-**Data.** AdminGroups (`vssps: _apis/graph/groups`, `graph/users`, `graph/Memberships` (admin groups, nested groups expanded))
+**Data.** AdminGroups (`vssps: _apis/graph/groups`, `graph/users`, `graph/Memberships` (admin groups, nested groups expanded)); Projects (`_apis/projects`)
 
 **Standards.** OWASP Top 10 CI/CD: CICD-SEC-2
 

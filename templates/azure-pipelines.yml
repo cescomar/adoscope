@@ -18,10 +18,12 @@
 # Without this, anyone who can push a branch and queue this pipeline runs code with the
 # token, and the config and baseline of that branch decide what the gate checks.
 #
-# Baseline: run once with failOn = None, download report.json from the artifact, commit it
-# as adoscope.baseline.json next to this file. From then on only NEW findings fail the run.
-# The file lists who holds full-access tokens and which administrators are inactive or
-# guests: keep this repository readable only by the people who own the audit.
+# Baseline: run once with failOn = None (coverage gaps still exit 2: fix or disable those
+# checks first), review report.html, then download baseline.json from the artifact and
+# commit it as adoscope.baseline.json next to this file. From then on only NEW findings fail
+# the run. baseline.json holds fingerprints, project names, variable or setting names (Key)
+# and check parameters, no details or user names: review it before committing. Set
+# BaselineExpires in adoscope.config.psd1 so accepted debt is reviewed again on a date you choose.
 
 trigger: none
 pr: none
@@ -77,6 +79,7 @@ steps:
             JsonPath     = "$out/report.json"
             SarifPath    = "$out/report.sarif"
             HtmlPath     = "$out/report.html"
+            BaselineOutPath = "$out/baseline.json"   # today's findings, to commit as the next baseline after review
             # No console report: findings carry names anyone in the organization can choose, and
             # this log is parsed for logging commands. Read the published reports instead.
             Quiet        = $true

@@ -19,9 +19,13 @@ function Resolve-AdoScopeSuppression {
         if ($Today -le $s.Expires) {
             $matched = @($Finding | Where-Object {
                     $_.CheckId -eq $s.Check -and (
-                        ($s['Fingerprint'] -and $_.Fingerprint -eq $s['Fingerprint']) -or
+                        ($s['Fingerprint'] -and $s['Fingerprint'] -in $_.Fingerprint, $_.LegacyFingerprint) -or
                         ($s['ResourceId'] -and $_.ResourceId -eq $s['ResourceId'] -and (-not $s['Project'] -or $_.Project -eq $s['Project'])))
                 })
+            # A report schema 1 fingerprint names a whole resource: it suppresses every item of it.
+            if ($s['Fingerprint'] -and @($matched | Where-Object { $_.Fingerprint -ne $s['Fingerprint'] }).Count) {
+                Write-Warning "Suppression for $($s.Check) uses a fingerprint from report schema 1: it suppresses all $($matched.Count) item(s) of the resource. Replace it with the fingerprint of each finding you accept."
+            }
             foreach ($f in $matched) {
                 $f.Suppressed = $true
                 $f.SuppressionReason = $s.Reason

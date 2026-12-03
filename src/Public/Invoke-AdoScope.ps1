@@ -25,9 +25,16 @@ function Invoke-AdoScope {
         is honored per request, so raising it trades speed for a higher chance of being slowed down.
 
     .PARAMETER BaselinePath
-        Previous adoscope JSON report (from -JsonPath). Findings already in it are marked
-        InBaseline; the report counts new and resolved findings, and adoscope.ps1 -FailOn
-        blocks only new ones. Lets a team adopt the gate without fixing all existing debt first.
+        Previous adoscope JSON report (-JsonPath) or baseline file (-BaselineOutPath). Findings
+        already in it are marked InBaseline; the report counts new and resolved findings, and
+        adoscope.ps1 -FailOn blocks only new ones. Lets a team adopt the gate without fixing all
+        existing debt first. Findings suppressed in it are not accepted debt, and BaselineExpires
+        in the config ends the acceptance on a given day.
+
+    .PARAMETER BaselineOutPath
+        Writes a baseline file for -BaselinePath: fingerprints, scope, check parameters, project
+        and item (Key) names; no titles, details, resource or user names. Review it, then commit
+        this one, not a full report.
 
     .EXAMPLE
         Invoke-AdoScope -Organization fabrikam
@@ -48,6 +55,11 @@ function Invoke-AdoScope {
         Invoke-AdoScope -Organization fabrikam -BaselinePath ./baseline.json -JsonPath ./report.json
 
         Compares with an earlier report: shows what is new and what was fixed since then.
+
+    .EXAMPLE
+        Invoke-AdoScope -Organization fabrikam -BaselineOutPath ./adoscope.baseline.json -Quiet
+
+        Writes a baseline of today's findings to commit next to the pipeline, after reviewing them.
     #>
     [CmdletBinding(DefaultParameterSetName = 'Live')]
     [OutputType([pscustomobject])]
@@ -65,16 +77,17 @@ function Invoke-AdoScope {
         [string]$JsonPath,
         [string]$SarifPath,
         [string]$HtmlPath,
+        [string]$BaselineOutPath,
         [switch]$Quiet,
         [switch]$PassThru
     )
 
     $auditParameters = @{}
     foreach ($name in $PSBoundParameters.Keys) {
-        if ($name -notin 'JsonPath', 'SarifPath', 'HtmlPath', 'Quiet', 'PassThru') { $auditParameters[$name] = $PSBoundParameters[$name] }
+        if ($name -notin 'JsonPath', 'SarifPath', 'HtmlPath', 'BaselineOutPath', 'Quiet', 'PassThru') { $auditParameters[$name] = $PSBoundParameters[$name] }
     }
     $report = Invoke-AdoScopeAudit @auditParameters
-    Write-AdoScopeReportOutput -Report $report -JsonPath $JsonPath -SarifPath $SarifPath -HtmlPath $HtmlPath -Quiet:$Quiet
+    Write-AdoScopeReportOutput -Report $report -JsonPath $JsonPath -SarifPath $SarifPath -HtmlPath $HtmlPath -BaselineOutPath $BaselineOutPath -Quiet:$Quiet
     if ($PassThru) { $report }
 }
 
@@ -168,7 +181,7 @@ function New-AdoScopeReport {
         Suppressions = @(Resolve-AdoScopeSuppression -Finding $Result.Findings -Suppression $Config.Suppressions)
         Baseline     = $null
     }
-    if ($BaselinePath) { $report.Baseline = Resolve-AdoScopeBaseline -Report $report -Path $BaselinePath }
+    if ($BaselinePath) { $report.Baseline = Resolve-AdoScopeBaseline -Report $report -Path $BaselinePath -Expires $Config.BaselineExpires }
     $report
 }
 
@@ -185,10 +198,11 @@ function New-AdoScopeReportRule {
 
 function Write-AdoScopeReportOutput {
     [CmdletBinding()]
-    param([Parameter(Mandatory)][pscustomobject]$Report, [string]$JsonPath, [string]$SarifPath, [string]$HtmlPath, [switch]$Quiet)
+    param([Parameter(Mandatory)][pscustomobject]$Report, [string]$JsonPath, [string]$SarifPath, [string]$HtmlPath, [string]$BaselineOutPath, [switch]$Quiet)
 
     if ($JsonPath) { Set-Content -LiteralPath $JsonPath -Value (ConvertTo-AdoScopeJsonReport -Report $Report) -Encoding utf8NoBOM }
     if ($SarifPath) { Set-Content -LiteralPath $SarifPath -Value (ConvertTo-AdoScopeSarifReport -Report $Report) -Encoding utf8NoBOM }
     if ($HtmlPath) { Set-Content -LiteralPath $HtmlPath -Value (ConvertTo-AdoScopeHtmlReport -Report $Report) -Encoding utf8NoBOM }
+    if ($BaselineOutPath) { Set-Content -LiteralPath $BaselineOutPath -Value (ConvertTo-AdoScopeBaselineJson -Report $Report) -Encoding utf8NoBOM }
     if (-not $Quiet) { Show-AdoScopeConsoleReport -Report $Report }
 }

@@ -1,8 +1,8 @@
 function Resolve-AdoScopeBaseline {
     <#
     .SYNOPSIS
-        Marks findings already present in a previous adoscope JSON report (matched by
-        Fingerprint) with InBaseline = $true and returns a summary:
+        Marks findings already present in a previous adoscope JSON report or baseline file
+        (-BaselineOutPath) with InBaseline = $true and returns a summary:
           New         findings not in the baseline (what a CI gate should block)
           Existing    open findings already in the baseline (accepted debt); with New, adds up to
                       the open findings (suppressed ones are in neither)
@@ -12,45 +12,54 @@ function Resolve-AdoScopeBaseline {
           Unverified  baseline findings gone without that proof (check NotEvaluated, Partial,
                       Error or disabled; project out of scope; parameters changed). Never
                       counted as fixed: a 403 or a narrower scope is not a remediation.
+          Expires / Expired  BaselineExpires from the config: after that day (UTC, valid through
+                      it like suppressions) nothing counts as accepted debt any more.
+        Findings that were suppressed in the baseline are not accepted debt: they were accepted
+        only until their suppression expires.
     #>
     [CmdletBinding()]
     [OutputType([pscustomobject])]
     param(
         [Parameter(Mandatory)][pscustomobject]$Report,
-        [Parameter(Mandatory)][string]$Path
+        [Parameter(Mandatory)][string]$Path,
+        [AllowNull()][Nullable[datetime]]$Expires,
+        [datetime]$Today = [datetime]::UtcNow.Date
     )
 
-    $previous = Get-Content -LiteralPath $Path -Raw | ConvertFrom-Json -AsHashtable -Depth 100
-    if ($previous -isnot [hashtable] -or $previous['Tool'] -ne 'adoscope' -or -not $previous.ContainsKey('Findings')) {
-        throw "Baseline '$Path' is not an adoscope JSON report (create one with -JsonPath)."
-    }
-    # A baseline of another organization would silently turn every finding into "new".
-    if ($previous['Organization'] -ne $Report.Organization) {
-        throw "Baseline '$Path' belongs to organization '$($previous['Organization'])', not '$($Report.Organization)'."
-    }
-
-    $known = @{}
-    foreach ($old in @($previous.Findings)) { if ($old -is [hashtable] -and $old['Fingerprint']) { $known[$old.Fingerprint] = $old } }
+    $previous = Read-AdoScopeBaseline -Path $Path -Organization $Report.Organization
+    # Schema 0/1 fingerprints identify a whole resource, schema 2 one item of it.
+    $field = if ($previous.Schema -lt 2) { 'LegacyFingerprint' } else { 'Fingerprint' }
+    $known = $previous.Known
     $current = [System.Collections.Generic.HashSet[string]]::new()
     foreach ($f in @($Report.Findings)) {
-        $null = $current.Add($f.Fingerprint)
-        $f.InBaseline = $known.ContainsKey($f.Fingerprint)
+        $null = $current.Add($f.$field)
+        $f.InBaseline = $known.ContainsKey($f.$field)
     }
     $status = @{}; foreach ($c in @($Report.Checks)) { $status[$c.CheckId] = $c.Status }
     $now = @{}; foreach ($r in @($Report.Rules)) { $now[$r.Id] = ConvertTo-AdoScopeComparable $r.Parameters }
-    $then = @{}; foreach ($r in @($previous['Rules'])) { if ($r -is [hashtable]) { $then[$r['Id']] = ConvertTo-AdoScopeComparable $r['Parameters'] } }
+    $then = @{}; foreach ($r in @($previous.Data['Rules'])) { if ($r -is [hashtable]) { $then[$r['Id']] = ConvertTo-AdoScopeComparable $r['Parameters'] } }
 
     # A finding without a project can still come from project data (AGT001 pools): only a scope
     # that covers every previously scanned project proves it gone. Reports before 0.3.0 have no
     # Scope: they did not record their projects, so they prove nothing here.
-    $scopeKnown = $previous['Scope'] -is [System.Collections.IDictionary]
-    $dropped = @($previous['Scope']?['Projects'] | Where-Object { $_ -notin $Report.Scope.Projects })
+    $scopeKnown = $previous.Data['Scope'] -is [System.Collections.IDictionary]
+    $dropped = @($previous.Data['Scope']?['Projects'] | Where-Object { $_ -notin $Report.Scope.Projects })
     $resolved = 0; $unverified = 0
     foreach ($old in $known.Values | Where-Object { -not $current.Contains($_.Fingerprint) }) {
         $id = $old['CheckId']
         $inScope = if ($old['Project']) { $old['Project'] -in $Report.Scope.Projects } else { $scopeKnown -and $dropped.Count -eq 0 }
         $proven = $status[$id] -eq 'Evaluated' -and $inScope -and $then.ContainsKey($id) -and $then[$id] -eq $now[$id]
         if ($proven) { $resolved++ } else { $unverified++ }
+    }
+    # PowerShell unwraps [Nullable[datetime]]: $Expires is a DateTime or $null.
+    $until = if ($null -ne $Expires) { $Expires.ToString('yyyy-MM-dd', [cultureinfo]::InvariantCulture) } else { $null }
+    $expired = $null -ne $Expires -and $Today -gt $Expires.Date
+    if ($expired) {
+        foreach ($f in @($Report.Findings)) { $f.InBaseline = $false }
+        Write-Warning "Baseline '$Path' expired on $until (BaselineExpires): the findings it accepted count as new again. Review them, then write a new baseline with -BaselineOutPath."
+    }
+    elseif ($null -ne $Expires -and ($Expires.Date - $Today).TotalDays -le 14) {
+        Write-Warning "Baseline '$Path' expires on $until (BaselineExpires): after that its findings count as new."
     }
     [pscustomobject]@{
         Path       = $Path
@@ -60,7 +69,49 @@ function Resolve-AdoScopeBaseline {
         Existing   = @($Report.Findings | Where-Object { $_.InBaseline -and -not $_.Suppressed }).Count
         Resolved   = $resolved
         Unverified = $unverified
+        Expires    = $until
+        Expired    = $expired
     }
+}
+
+function Read-AdoScopeBaseline {
+    <#
+    .SYNOPSIS
+        Loads a baseline (full JSON report or -BaselineOutPath file), checks tool, organization
+        and schema, and returns its accepted findings by fingerprint. Findings that were
+        suppressed in it are left out: a suppression ends, accepted debt should not outlive it.
+    #>
+    [CmdletBinding()]
+    [OutputType([pscustomobject])]
+    param([Parameter(Mandatory)][string]$Path, [Parameter(Mandatory)][string]$Organization)
+
+    $data = Get-Content -LiteralPath $Path -Raw | ConvertFrom-Json -AsHashtable -Depth 100
+    if ($data -isnot [hashtable] -or $data['Tool'] -ne 'adoscope' -or -not $data.ContainsKey('Findings')) {
+        throw "Baseline '$Path' is not an adoscope JSON report or baseline (create one with -JsonPath or -BaselineOutPath)."
+    }
+    # A baseline of another organization would silently turn every finding into "new".
+    if ($data['Organization'] -ne $Organization) {
+        throw "Baseline '$Path' belongs to organization '$($data['Organization'])', not '$Organization'."
+    }
+    # Whole numbers only: '1.6' must not round into a schema it is not.
+    $schema = if ($data.ContainsKey('SchemaVersion')) { if ($data.SchemaVersion -is [long] -or $data.SchemaVersion -is [int]) { [int]$data.SchemaVersion } else { $null } } else { 0 }
+    if ($null -eq $schema -or $schema -notin 0..$script:ReportSchemaVersion) {
+        throw "Baseline '$Path' has report SchemaVersion '$($data['SchemaVersion'])'; this adoscope reads 0 to $($script:ReportSchemaVersion). Update adoscope."
+    }
+    if ($schema -lt 2) {
+        Write-Warning "Baseline '$Path' was written before report schema 2: it accepts whole resources, so a new variable or setting on a resource it lists is accepted too. Review the findings, then write a new baseline with -BaselineOutPath."
+    }
+    $known = @{}; $suppressed = 0
+    # The gate decides on these rows: a malformed one is an error, not something to skip.
+    foreach ($old in @($data.Findings)) {
+        if ($old -isnot [hashtable] -or -not $old['Fingerprint'] -or -not $old['CheckId']) {
+            throw "Baseline '$Path' has a finding without Fingerprint or CheckId; regenerate it with -BaselineOutPath."
+        }
+        if ($old['Suppressed'] -eq $true) { $suppressed++; continue }
+        $known[[string]$old.Fingerprint] = $old
+    }
+    if ($suppressed) { Write-Verbose "Baseline '$Path': $suppressed suppressed finding(s) not accepted as debt; they are new when their suppression ends." }
+    [pscustomobject]@{ Data = $data; Schema = $schema; Known = $known }
 }
 
 function ConvertTo-AdoScopeComparable {

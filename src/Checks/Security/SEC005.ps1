@@ -15,12 +15,17 @@
     Test        = {
         param($Context, $Parameters)
         foreach ($settings in $Context.Collections.BuildGeneralSettings.Items) {
-            # Missing keys are unknown, not disabled.
-            $off = @($Parameters.required | Where-Object { $settings.ContainsKey($_) -and $settings[$_] -ne $true })
-            if (-not $off) { continue }
-            New-AdoScopeFinding -Project $settings['_project']?['name'] -Resource 'Pipeline settings' `
-                -ResourceId "$($settings['_project']?['id'])/generalsettings" `
-                -Detail "Disabled: $($off -join ', ')."
+            $project = $settings['_project']?['name']
+            # A missing key is unknown, not disabled; none of them means the response is not what we expect.
+            if (-not @($Parameters.required | Where-Object { $settings.ContainsKey($_) })) {
+                New-AdoScopeUnknown -Reason "pipeline settings of project '$project' have none of the expected fields"
+                continue
+            }
+            # One finding per setting: turning another one off later is a new finding.
+            foreach ($name in $Parameters.required | Where-Object { $settings.ContainsKey($_) -and $settings[$_] -ne $true }) {
+                New-AdoScopeFinding -Project $project -Resource 'Pipeline settings' -ResourceId "$($settings['_project']?['id'])/generalsettings" -Key $name `
+                    -Detail "Setting '$name' is disabled."
+            }
         }
     }
 }

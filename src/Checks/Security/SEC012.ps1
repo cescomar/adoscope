@@ -14,14 +14,16 @@
     Test        = {
         param($Context, $Parameters)
         foreach ($definition in $Context.Collections.ReleaseDefinitions.Items) {
-            $exposed = @(Get-AdoScopeExposedVariable -Variable $definition['variables'] -NamePattern $Parameters.namePatterns -NameExclusion $Parameters.nameExclusions)
-            foreach ($stage in @($definition['environments']) | Where-Object { $_ -is [hashtable] }) {
-                $exposed += @(Get-AdoScopeExposedVariable -Variable $stage['variables'] -NamePattern $Parameters.namePatterns -NameExclusion $Parameters.nameExclusions |
-                        ForEach-Object { "$_ in stage '$($stage['name'])'" })
+            $new = { param($Key, $Text) New-AdoScopeFinding -Project $definition['project']?['name'] -Resource $definition.name -ResourceId ([string]$definition.id) -Key $Key -Detail $Text }
+            foreach ($v in Get-AdoScopeExposedVariable -Variable $definition['variables'] -NamePattern $Parameters.namePatterns -NameExclusion $Parameters.nameExclusions) {
+                & $new $v.Name "Variable '$($v.Name)' is not marked secret ($($v.Reason))."
             }
-            if (-not $exposed) { continue }
-            New-AdoScopeFinding -Project $definition['project']?['name'] -Resource $definition.name -ResourceId ([string]$definition.id) `
-                -Detail "Not marked secret: $($exposed -join '; ')."
+            foreach ($stage in @($definition['environments']) | Where-Object { $_ -is [hashtable] }) {
+                foreach ($v in Get-AdoScopeExposedVariable -Variable $stage['variables'] -NamePattern $Parameters.namePatterns -NameExclusion $Parameters.nameExclusions) {
+                    # Stage id, not name: renaming a stage keeps the identity; 'stage:' keeps it apart from a release variable.
+                    & $new "stage:$($stage['id'])/$($v.Name)" "Variable '$($v.Name)' of stage '$($stage['name'])' is not marked secret ($($v.Reason))."
+                }
+            }
         }
     }
 }

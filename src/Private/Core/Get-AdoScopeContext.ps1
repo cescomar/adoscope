@@ -90,7 +90,15 @@ function Get-AdoScopeContext {
         }
         Write-Progress -Activity 'adoscope: collecting' -Completed
         foreach ($name in $names) {
-            $data = @($projects | ForEach-Object { $byProject[$_.name][$name] })
+            $data = @($projects | ForEach-Object {
+                    if ($byProject.ContainsKey($_.name)) { $byProject[$_.name][$name] }
+                    else {
+                        @{ Items = @(); Errors = @([pscustomobject]@{
+                                Project = $_.name
+                                Exception = [System.Exception]::new('Project collector returned no outcome.')
+                            }) }
+                    }
+                })
             $context.Collections[$name] = ConvertTo-AdoScopeCollection -Name $name -Item @($data | ForEach-Object { $_.Items }) -Failure @($data | ForEach-Object { $_.Errors })
         }
     }

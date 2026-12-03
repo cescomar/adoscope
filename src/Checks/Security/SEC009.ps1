@@ -16,10 +16,11 @@
     Test        = {
         param($Context, $Parameters)
         foreach ($group in $Context.Collections.VariableGroups.Items) {
-            $exposed = @(Get-AdoScopeExposedVariable -Variable $group['variables'] -NamePattern $Parameters.namePatterns -NameExclusion $Parameters.nameExclusions)
-            if (-not $exposed) { continue }
-            New-AdoScopeFinding -Project $group['_project']?['name'] -Resource $group.name -ResourceId ([string]$group.id) `
-                -Detail "Not marked secret: $($exposed -join '; ')."
+            # One finding per variable: a credential added later is new, not hidden by an older one.
+            foreach ($v in Get-AdoScopeExposedVariable -Variable $group['variables'] -NamePattern $Parameters.namePatterns -NameExclusion $Parameters.nameExclusions) {
+                New-AdoScopeFinding -Project $group['_project']?['name'] -Resource $group.name -ResourceId ([string]$group.id) -Key $v.Name `
+                    -Detail "Variable '$($v.Name)' is not marked secret ($($v.Reason))."
+            }
         }
     }
 }

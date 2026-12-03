@@ -5,7 +5,8 @@ $script:CollectionStatuses = @('Ok', 'Partial', 'Failed', 'Forbidden')
 $script:CheckRoot = Join-Path $PSScriptRoot 'src/Checks'
 # Bump when a saved context or JSON report changes shape incompatibly.
 $script:ContextSchemaVersion = 1
-$script:ReportSchemaVersion = 1
+# Report 2: item-level fingerprints by project id (Key, LegacyFingerprint).
+$script:ReportSchemaVersion = 2
 
 $functionFiles = @(
     Get-ChildItem -Path (Join-Path $PSScriptRoot 'src/Private') -Filter '*.ps1' -Recurse

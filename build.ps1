@@ -10,7 +10,11 @@ $ErrorActionPreference = 'Stop'
 Import-Module PSScriptAnalyzer
 Import-Module Pester -MinimumVersion 5.5 -MaximumVersion 5.99.99
 
-$issues = @(Invoke-ScriptAnalyzer -Path $PSScriptRoot -Recurse)
+$analyzerSettings = @{
+    IncludeDefaultRules = $true
+    Rules = @{ PSUseCompatibleSyntax = @{ Enable = $true; TargetVersions = @('7.2') } }
+}
+$issues = @(Invoke-ScriptAnalyzer -Path $PSScriptRoot -Recurse -Settings $analyzerSettings)
 if ($issues) {
     $issues | Format-Table RuleName, Severity, ScriptName, Line, Message -AutoSize -Wrap | Out-String | Write-Output
     throw "PSScriptAnalyzer reported $($issues.Count) issue(s)."

@@ -244,16 +244,24 @@ saved contexts contain real org data and are git-ignored.
     Detail      = 'Human-readable specifics'
     Rationale   = 'Why this matters'
     Remediation = 'What to do'
-    Fingerprint = 'sha256(lower(CheckId|Project|ResourceId))'
+    Key         = 'DbPassword'   # the item inside the resource (variable, setting); $null if the resource is the item
+    Fingerprint = 'sha256(lower(json ["v2", CheckId, ProjectId, ResourceId, Key]))'   # report schema 2
+    LegacyFingerprint = 'sha256(lower(CheckId|ProjectName|ResourceId))'               # report schema 1
     Suppressed  = $false
-    InBaseline  = $false   # same Fingerprint present in the -BaselinePath report
+    InBaseline  = $false   # present in the -BaselinePath report or baseline file
     SuppressionReason = $null
 }
 ```
 
-Checks create findings with `New-AdoScopeFinding -Resource -ResourceId -Detail [-Project]`;
-the runner fills check metadata and `Fingerprint`. The Fingerprint is the key for
-suppressions and SARIF `partialFingerprints`.
+Checks create findings with `New-AdoScopeFinding -Resource -ResourceId -Detail [-Project] [-Key]`;
+the runner fills check metadata and both fingerprints. One finding is one thing to fix: a
+resource with several (variables of a group, settings of a project) gets one finding per
+item with `-Key`, so a new item is never hidden by an accepted one. The fingerprint uses the
+project id (from the Projects collection), so renaming a project or resource keeps it (when the
+project is in the collected Projects; otherwise its name is used); it is
+the key for suppressions, baselines and SARIF `partialFingerprints` (`adoscope/v2`). A check
+that cannot interpret part of its data emits `New-AdoScopeUnknown -Reason`: the check becomes
+`Partial`, never clean.
 
 ### Check status
 
@@ -417,8 +425,10 @@ File: `adoscope.config.psd1`, a PowerShell data file read with `Import-PowerShel
     }
     Suppressions = @(
         # Fingerprint (from a report) or ResourceId (+ optional Project); Reason and Expires required.
+        # A schema 1 fingerprint still matches, for every item of its resource (with a warning).
         @{ Check = 'SEC001'; Fingerprint = '<sha256>'; Reason = '...'; Expires = '2026-12-31' }
     )
+    BaselineExpires = '2027-03-31'   # optional: -BaselinePath accepts debt through this day only
 }
 ```
 
@@ -474,7 +484,7 @@ File: `adoscope.config.psd1`, a PowerShell data file read with `Import-PowerShel
 - Invoke-AdoScope: console unless `-Quiet`; `-JsonPath`, `-SarifPath`, `-HtmlPath`
   in any combination; `-PassThru` returns the report (adds `Rules`: effective
   metadata of enabled checks).
-- `-BaselinePath <previous JSON report>`: findings with a fingerprint already in it get
+- `-BaselinePath <JSON report or baseline file>`: findings already in it get
   `InBaseline = $true`; the report gains `Baseline { New; Existing; Resolved; Unverified }`
   (`New` and `Existing` count open findings only: together they equal the unsuppressed findings).
   A baseline finding that is gone counts as **Resolved** only if the run could have seen
@@ -485,7 +495,17 @@ File: `adoscope.config.psd1`, a PowerShell data file read with `Import-PowerShel
   effective parameters equal those in the baseline's `Rules`. Otherwise it is
   **Unverified** (403, partial data, disabled check, narrower scope, changed threshold):
   not proof of a fix. The console and HTML mark known findings and count new/resolved/unverified,
-  SARIF sets `baselineState` (`new`/`unchanged`). A baseline of another organization is rejected.
+  SARIF sets `baselineState` (`new`/`unchanged`). A baseline of another organization or of a
+  newer report schema is rejected. A schema 0/1 baseline is compared on `LegacyFingerprint`
+  (whole resources, with a warning to regenerate it), schema 2 on `Fingerprint`. Findings
+  that were suppressed in the baseline are not accepted debt. With `BaselineExpires` in the
+  config, after that day (UTC, valid through it) nothing is accepted: findings are New again,
+  `Baseline.Expired` is true, a warning and the HTML say so (14 days before, a warning).
+- `-BaselineOutPath <file>`: baseline file with `Kind = 'Baseline'`: tool, schema, version,
+  organization, time, `Scope`, `Rules` (Id, Parameters) and findings (CheckId, Project, Key,
+  Fingerprint, Suppressed) only: project and item names stay, titles, details, resource and
+  user names do not. Review it before committing. The template
+  commits it instead of a full report.
 - `adoscope.ps1` (CI wrapper, the only place that calls `exit`): `-FailOn
   <Severity|None>` (default High). Exit 0 ok; 1 unsuppressed, **not-in-baseline** findings
   at or above FailOn; 2 incomplete coverage (Partial/NotEvaluated/Error) unless

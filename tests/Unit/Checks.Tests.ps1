@@ -15,14 +15,14 @@ Describe 'Built-in checks' {
         @{ Id = 'SEC002'; Expected = @('web-azure-legacy', 'web-azure-secret') }   # shared connection reported once
         @{ Id = 'SEC003'; Expected = @('api-gw', 'api-svc', 'web-lib') }           # not blocking / self-approval / other project's policy
         @{ Id = 'SEC004'; Expected = @('data') }
-        @{ Id = 'SEC005'; Expected = @('Pipeline settings', 'Pipeline settings') }   # api; web only has release pipelines unscoped
+        @{ Id = 'SEC005'; Expected = @('Pipeline settings', 'Pipeline settings', 'Pipeline settings') }   # one per disabled setting: api x2, web x1
         @{ Id = 'SEC006'; Expected = @('api-never-old', 'web-ci') }              # ops-pr: project settings unreadable, so unknown, not exposed
         @{ Id = 'SEC007'; Expected = @('web-azure-cert') }
         @{ Id = 'SEC008'; Expected = @('api-kv', 'web-secrets') }                 # open group without secrets is fine
-        @{ Id = 'SEC009'; Expected = @('api-config') }
+        @{ Id = 'SEC009'; Expected = @('api-config', 'api-config') }               # one finding per exposed variable
         @{ Id = 'SEC010'; Expected = @('signing.pfx') }
         @{ Id = 'SEC011'; Expected = @('api-never-new', 'web-ci') }              # secret NugetKey and plain BuildConfig not flagged
-        @{ Id = 'SEC012'; Expected = @('web-release') }                          # definition and stage variables; secret and TokenUrl skipped
+        @{ Id = 'SEC012'; Expected = @('web-release', 'web-release') }           # definition and stage variables; secret and TokenUrl skipped
         @{ Id = 'SEC013'; Expected = @('Api Proxy', 'Auto Merge', 'Extension Admin') }   # extension_manage and user_impersonation count; read-only, data-store, disabled, built-in and trusted skipped
         @{ Id = 'SEC014'; Expected = @('api-generic', 'web-azure-cert', 'web-azure-legacy') }   # exactly 90 days counts; used 10 days ago and no usage data skipped
         @{ Id = 'PIP001'; Expected = @('live', 'production') }                  # disabled check does not count; unreadable checks (prod-unreadable) are not "missing"
@@ -49,12 +49,37 @@ Describe 'Built-in checks' {
         (@($result.Findings | Where-Object CheckId -eq $Id | ForEach-Object Resource | Sort-Object) -join ', ') | Should -Be ($Expected -join ', ')
     }
 
-    It 'SEC005 names the disabled settings and only the projects that have them off' {
-        $f = @($result.Findings | Where-Object CheckId -eq 'SEC005' | Sort-Object Project)
-        $f.Project | Should -Be 'api', 'web'   # data: settings unreadable, so unknown, not disabled
-        $f[0].Detail | Should -Be 'Disabled: enforceJobAuthScope, enforceSettableVar.'
-        # enforceJobAuthScope covers non-release pipelines only: classic releases need their own switch.
-        $f[1].Detail | Should -Be 'Disabled: enforceJobAuthScopeForReleases.'
+    It 'SEC005 reports each disabled setting, and only in the projects that have it off' {
+        $f = @($result.Findings | Where-Object CheckId -eq 'SEC005' | Sort-Object Project, Key)
+        ($f | ForEach-Object { "$($_.Project):$($_.Key)" }) | Should -Be 'api:enforceJobAuthScope', 'api:enforceSettableVar', 'web:enforceJobAuthScopeForReleases'
+        $f[0].Detail | Should -Be "Setting 'enforceJobAuthScope' is disabled."
+    }
+
+    It 'one finding per exposed variable: <Id> <Key>' -ForEach @(
+        @{ Id = 'SEC009'; Key = 'ApiToken'; Detail = "Variable 'ApiToken' is not marked secret (name suggests a credential)." }
+        @{ Id = 'SEC009'; Key = 'Endpoint'; Detail = "Variable 'Endpoint' is not marked secret (value matches a credential format)." }
+        @{ Id = 'SEC012'; Key = 'DeployPassword'; Detail = "Variable 'DeployPassword' is not marked secret (name suggests a credential)." }
+    ) {
+        ($result.Findings | Where-Object { $_.CheckId -eq $Id -and $_.Key -eq $Key }).Detail | Should -Be $Detail
+    }
+
+    It 'SEC012 keys a stage variable by stage id, apart from a release variable of the same name' {
+        $stage = @($result.Findings | Where-Object { $_.CheckId -eq 'SEC012' -and $_.Key -like 'stage:*' })
+        $stage.Key | Should -Match '^stage:[^/]+/Endpoint$'
+        $stage.Detail | Should -Be "Variable 'Endpoint' of stage 'Production' is not marked secret (value matches a credential format)."
+    }
+
+    It 'a check that cannot interpret its data is Partial, not Evaluated and clean' {
+        # SEC005: settings without any of the expected fields (an API change, an unexpected payload).
+        $r = InModuleScope adoscope -Parameters @{ Root = (Join-Path $PSScriptRoot '../..') } {
+            param($Root)
+            $context = Import-AdoScopeContext -Path (Join-Path $Root 'tests/Fixtures/Context/org.json')
+            $context.Collections.BuildGeneralSettings.Items += @{ somethingElse = $true; _project = @{ id = 'p9'; name = 'odd' } }
+            Invoke-AdoScopeCheck -Check @(Import-AdoScopeCheck -Path (Join-Path $Root 'src/Checks') | Where-Object Id -eq 'SEC005') -Context $context
+        }
+        $r.Checks[0].Status | Should -Be 'Partial'
+        $r.Checks[0].Message | Should -Match "project 'odd'"
+        @($r.Findings).Count | Should -Be 3   # the readable projects are still reported
     }
 
     It 'identity details name the evidence: <Id>' -ForEach @(
@@ -75,8 +100,6 @@ Describe 'Built-in checks' {
 
     It 'details explain the decision: <Id>' -ForEach @(
         @{ Id = 'SEC006'; Resource = 'api-never-old'; Detail = 'Fork pull request builds receive: full-access token.' }   # secrets enforced off at project level
-        @{ Id = 'SEC012'; Resource = 'web-release'; Detail = "Not marked secret: DeployPassword (name suggests a credential); Endpoint (value matches a credential format) in stage 'Production'." }
-        @{ Id = 'SEC009'; Resource = 'api-config'; Detail = 'Not marked secret: ApiToken (name suggests a credential); Endpoint (value matches a credential format).' }
         @{ Id = 'REL001'; Resource = 'web-ci'; Detail = '3 of the last 5 runs failed (60%); threshold 30%.' }                 # canceled ignored
         @{ Id = 'CST001'; Resource = 'carol@contoso.example'; Detail = 'Never signed in; license assigned 137 days ago. License: Basic + Test Plans; threshold 90 days.' }
         @{ Id = 'AGT003'; Resource = 'shared-linux/linux-02'; Detail = "Agent 'linux-02' in pool 'shared-linux' has been offline for 92 days; threshold 30." }
@@ -169,6 +192,6 @@ Describe 'Credential detection in variables (SEC009, SEC011)' {
         $found = InModuleScope adoscope -Parameters @{ V = $variables; P = $check.Parameters } {
             param($V, $P) Get-AdoScopeExposedVariable -Variable $V -NamePattern $P.namePatterns -NameExclusion $P.nameExclusions
         }
-        $found | Should -Be $Expected
+        ($found | ForEach-Object { "$($_.Name) ($($_.Reason))" }) | Should -Be $Expected
     }
 }

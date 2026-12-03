@@ -46,4 +46,48 @@ Describe 'Get-AdoScopeContext' {
         $context.Collections.ServiceConnections.Status | Should -Be $Expected
         $context.Collections.ServiceConnections.Error | Should -Match 'alpha: HTTP'
     }
+
+    It 'records a missing project outcome as <Expected>' -ForEach @(
+        @{ WithItem = $true; Expected = 'Partial' }
+        @{ WithItem = $false; Expected = 'Failed' }
+    ) {
+        $script:withItem = $WithItem
+        Mock Invoke-AdoScopeProjectBatch -ModuleName adoscope {
+            $items = if ($script:withItem) { @(@{ id = 1 }) } else { @() }
+            [pscustomobject]@{ Project = 'alpha'; Data = @{ BuildDefinitions = @{ Items = $items; Errors = @() } } }
+        }
+        $context = InModuleScope adoscope {
+            Get-AdoScopeContext -Organization o -Auth ([pscustomobject]@{}) -Collection BuildDefinitions -ThrottleLimit 2 -WarningAction SilentlyContinue
+        }
+        $context.Collections.BuildDefinitions.Status | Should -Be $Expected
+        $context.Collections.BuildDefinitions.Error | Should -Match 'beta: Project collector returned no outcome'
+    }
+
+    It 'marks malformed list responses Failed rather than clean and empty' {
+        Mock Invoke-AdoScopeRequest -ModuleName adoscope {
+            [pscustomobject]@{ Content = @{ message = 'not a list' }; ContinuationToken = $null }
+        }
+        $context = InModuleScope adoscope {
+            Get-AdoScopeContext -Organization o -Auth ([pscustomobject]@{}) -Collection Repositories -WarningAction SilentlyContinue
+        }
+        $context.Collections.Repositories.Status | Should -Be Failed
+        $context.Collections.Repositories.Error | Should -Match 'invalid list'
+    }
+
+    It 'runs parallel project workers without network and returns per-project failures' {
+        # An unknown collector fails before any HTTP request, inside each real child runspace.
+        $outcomes = @(InModuleScope adoscope {
+                $auth = [pscustomobject]@{ Scheme = 'Basic'; Source = 'test'; Secret = (ConvertTo-AdoScopeSecureString 'synthetic') }
+                Invoke-AdoScopeProjectBatch -Organization o -Auth $auth -Project @(
+                    @{ id = 'p1'; name = 'alpha' }, @{ id = 'p2'; name = 'beta' }
+                ) -Collection NonexistentCollector -ThrottleLimit 2
+            })
+        $outcomes.Count | Should -Be 2
+        @($outcomes.Project | Sort-Object) | Should -Be @('alpha', 'beta')
+        foreach ($outcome in $outcomes) {
+            $outcome.Data.NonexistentCollector.Items.Count | Should -Be 0
+            $outcome.Data.NonexistentCollector.Errors.Count | Should -Be 1
+            $outcome.Data.NonexistentCollector.Errors[0].Project | Should -Be $outcome.Project
+        }
+    }
 }

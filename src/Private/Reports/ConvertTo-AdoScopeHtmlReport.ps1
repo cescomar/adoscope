@@ -64,6 +64,9 @@ function ConvertTo-AdoScopeHtmlMessage {
     if ($age -gt 7) {
         & $bar "<b>Data is $([int][math]::Floor($age)) days old.</b> This report describes the organization as collected on $(& $Encode (& $When $Report.Scope.CollectedAt)), not as it is today."
     }
+    if ($Report.Baseline -and $Report.Baseline.PSObject.Properties['Expired'] -and $Report.Baseline.Expired) {
+        & $bar "<b>Baseline expired on $(& $Encode $Report.Baseline.Expires).</b> The findings it accepted count as new again: review them, then write a new baseline."
+    }
 }
 
 function ConvertTo-AdoScopeHtmlTile {
@@ -92,7 +95,8 @@ function ConvertTo-AdoScopeHtmlTile {
     $tiles += & $tile 'Suppressed findings' (@($Report.Findings).Count - $open.Count) $(if ($stale) { "$stale suppression(s) to review" } else { 'no suppression to review' })
     if ($Report.Baseline) {
         $b = $Report.Baseline
-        $tiles += & $tile 'Since baseline' "$($b.New) new" "$($b.Existing) in baseline &middot; $($b.Resolved) resolved &middot; $($b.Unverified) gone, not verifiable"
+        $expiry = if ($b.PSObject.Properties['Expires'] -and $b.Expires) { " &middot; $(if ($b.Expired) { 'expired' } else { 'valid through' }) $(& $Encode $b.Expires)" } else { '' }
+        $tiles += & $tile 'Since baseline' "$($b.New) new" "$($b.Existing) in baseline &middot; $($b.Resolved) resolved &middot; $($b.Unverified) gone, not verifiable$expiry"
     }
     "<div class='kpis'>$($tiles -join '')</div>"
 }

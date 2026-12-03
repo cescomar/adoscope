@@ -1,8 +1,10 @@
 function New-AdoScopeFinding {
     <#
     .SYNOPSIS
-        Creates a finding. Called from a check's Test block; the runner fills in
-        the check metadata (CheckId, Title, Severity, ...) and the Fingerprint.
+        Creates a finding. Called from a check's Test block; the runner fills in the check
+        metadata (CheckId, Title, Severity, ...) and the fingerprints. One finding is one thing
+        to fix: when a resource holds several (variables of a group, settings of a project),
+        each gets its own finding with -Key naming it, so a new one is never hidden by an old one.
     #>
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '',
         Justification = 'Creates an in-memory object only; no system state changes.')]
@@ -12,7 +14,8 @@ function New-AdoScopeFinding {
         [Parameter(Mandatory)][string]$Resource,
         [Parameter(Mandatory)][string]$ResourceId,
         [Parameter(Mandatory)][string]$Detail,
-        [string]$Project
+        [string]$Project,
+        [string]$Key
     )
 
     [pscustomobject]@{
@@ -24,31 +27,55 @@ function New-AdoScopeFinding {
         Project           = if ($Project) { $Project } else { $null }
         Resource          = $Resource
         ResourceId        = $ResourceId
+        Key               = if ($Key) { $Key } else { $null }
         Detail            = $Detail
         Rationale         = $null
         Remediation       = $null
-        Fingerprint       = $null
+        Fingerprint       = $null   # report schema 2: check, project id, resource id, key
+        LegacyFingerprint = $null   # report schema 1: check, project name, resource id
         Suppressed        = $false
         SuppressionReason = $null
-        InBaseline        = $false   # $true when the same Fingerprint is in the -BaselinePath report
+        InBaseline        = $false   # $true when the finding is in the -BaselinePath report
     }
+}
+
+function New-AdoScopeUnknown {
+    <#
+    .SYNOPSIS
+        Emitted by a check's Test block when it cannot interpret part of the data (a scoped run
+        hides projects the check needs, a response has none of the expected fields). The runner
+        makes the check Partial with this reason: missing data is never reported as clean.
+    #>
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '',
+        Justification = 'Creates an in-memory object only; no system state changes.')]
+    [CmdletBinding()]
+    [OutputType([pscustomobject])]
+    param([Parameter(Mandatory)][string]$Reason)
+
+    [pscustomobject]@{ PSTypeName = 'AdoScope.Unknown'; Reason = $Reason }
 }
 
 function Get-AdoScopeFingerprint {
     <#
     .SYNOPSIS
-        Identity of a finding: check, project name and resource id. Survives a resource rename
-        (ids, not names), not a project rename. Used for suppressions, baselines and SARIF partialFingerprints.
+        Stable identity of a finding, for suppressions, baselines and SARIF partialFingerprints.
+        Schema 2 (default): check | project id | resource id | key. Ids, not names: renaming a
+        project or a resource keeps the identity; the key separates items of one resource.
+        -Legacy: schema 1 (check | project name | resource id), to match baselines and
+        suppressions written before report schema 2.
     #>
     [CmdletBinding()]
     [OutputType([string])]
     param(
         [Parameter(Mandatory)][string]$CheckId,
         [Parameter(Mandatory)][string]$ResourceId,
-        [string]$Project
+        [string]$Project,
+        [string]$Key,
+        [switch]$Legacy
     )
 
-    $key = ('{0}|{1}|{2}' -f $CheckId, $Project, $ResourceId).ToLowerInvariant()
-    $hash = [System.Security.Cryptography.SHA256]::HashData([System.Text.Encoding]::UTF8.GetBytes($key))
+    # Schema 2 hashes a JSON array: no delimiter inside a name or key can make two identities collide.
+    $text = if ($Legacy) { '{0}|{1}|{2}' -f $CheckId, $Project, $ResourceId } else { ConvertTo-Json -Compress -InputObject @('v2', $CheckId, "$Project", $ResourceId, "$Key") }
+    $hash = [System.Security.Cryptography.SHA256]::HashData([System.Text.Encoding]::UTF8.GetBytes($text.ToLowerInvariant()))
     [System.Convert]::ToHexString($hash).ToLowerInvariant()
 }

@@ -350,7 +350,8 @@
         { "enforceJobAuthScope": false, "enforceJobAuthScopeForReleases": true, "enforceReferencedRepoScopedToken": true, "enforceSettableVar": false, "enableShellTasksArgsSanitizing": true,
           "forkProtectionEnabled": true, "buildsEnabledForForks": true, "enforceNoAccessToSecretsFromForks": true, "enforceJobAuthScopeForForks": false,
           "_project": { "id": "00000000-0000-0000-0000-0000000000a2", "name": "api" } },
-        { "forkProtectionEnabled": true, "buildsEnabledForForks": false,
+        { "enforceJobAuthScope": true, "enforceJobAuthScopeForReleases": true, "enforceReferencedRepoScopedToken": true, "enforceSettableVar": true, "enableShellTasksArgsSanitizing": true,
+          "forkProtectionEnabled": true, "buildsEnabledForForks": false,
           "_project": { "id": "00000000-0000-0000-0000-0000000000a3", "name": "data" } }
       ]
     }

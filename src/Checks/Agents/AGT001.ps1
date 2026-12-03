@@ -22,12 +22,18 @@
             }
         }
     }
-    Requires    = @('AgentQueues')
+    Requires    = @('AgentQueues', 'Projects')   # trust-group projects outside the scope make it Partial
     Test        = {
         param($Context, $Parameters)
         $groupOf = @{}
         foreach ($group in $Parameters.trustGroups.Keys) {
             foreach ($project in @($Parameters.trustGroups[$group])) { $groupOf[[string]$project] = $group }
+        }
+        $collectedProjects = @($Context.Collections.Projects.Items | ForEach-Object { $_['name'] })
+        foreach ($project in $groupOf.Keys | Sort-Object) {
+            if ($project -notin $collectedProjects) {
+                New-AdoScopeUnknown -Reason "Trust-group project '$project' is outside the collected project scope."
+            }
         }
         # An empty pool (pool.size = 0, seen live on the built-in 'Default' pool) runs nothing, so it carries no cross-project risk.
         $selfHosted = $Context.Collections.AgentQueues.Items | Where-Object {

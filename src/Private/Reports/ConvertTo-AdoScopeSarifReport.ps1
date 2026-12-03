@@ -52,7 +52,8 @@ function ConvertTo-AdoScopeSarifResult {
         ruleIndex           = $index
         level               = ConvertTo-AdoScopeSarifLevel -Severity $Finding.Severity
         message             = @{ text = $Finding.Detail }
-        partialFingerprints = @{ 'adoscope/v1' = $Finding.Fingerprint }
+        # Report schema 2 identity (one item of a resource): a new key, so viewers do not mix it with v1 alerts.
+        partialFingerprints = @{ 'adoscope/v2' = $Finding.Fingerprint }
         locations           = @(@{ physicalLocation = @{ artifactLocation = @{ uri = $uri } }; logicalLocations = @(@{ name = $Finding.Resource; fullyQualifiedName = "$project/$($Finding.Resource)"; kind = 'resource' }) })
     }
     if ($Finding.Suppressed) { $result['suppressions'] = @(@{ kind = 'external'; status = 'accepted'; justification = $Finding.SuppressionReason }) }

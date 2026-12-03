@@ -9,6 +9,9 @@
     A missing finding means a check stopped detecting something (often an Azure DevOps API
     change); an unexpected one means a false positive or a changed lab. Both fail.
     Only findings of the lab project are compared; organization-wide findings are ignored.
+    Every check represented in expected-findings.json must also be Evaluated (not Partial).
+    Checks without a seeded finding are not coverage assertions: organization-wide checks
+    and disabled time-dependent/cross-project checks are outside this single-project lab.
 
     Exit codes: 0 match; 1 difference; 3 the audit itself failed.
 
@@ -37,14 +40,20 @@ $expected = @(Get-Content -LiteralPath $ExpectedPath -Raw | ConvertFrom-Json | S
 $actual = @($report.Findings | Where-Object Project -eq $ProjectName | ForEach-Object { "$($_.CheckId) $($_.Resource)" } | Sort-Object -Unique)
 $missing = @($expected | Where-Object { $_ -notin $actual })
 $unexpected = @($actual | Where-Object { $_ -notin $expected })
+$expectedChecks = @($expected | ForEach-Object { ($_ -split ' ', 2)[0] } | Sort-Object -Unique)
+$unevaluated = @($expectedChecks | Where-Object {
+        $result = @($report.Checks | Where-Object CheckId -eq $_)
+        $result.Count -ne 1 -or $result[0].Status -ne 'Evaluated'
+    })
 
 foreach ($check in $report.Checks | Where-Object Status -notin 'Evaluated', 'Disabled') {
     Write-Output "coverage: [$($check.CheckId)] $($check.Status): $($check.Message)"
 }
 foreach ($line in $missing) { Write-Output "MISSING    $line" }
 foreach ($line in $unexpected) { Write-Output "UNEXPECTED $line" }
-if ($missing -or $unexpected) {
-    Write-Output "lab drift: $($missing.Count) missing, $($unexpected.Count) unexpected (expected $($expected.Count))."
+foreach ($id in $unevaluated) { Write-Output "UNEVALUATED $id (expected Evaluated)" }
+if ($missing -or $unexpected -or $unevaluated) {
+    Write-Output "lab drift: $($missing.Count) missing, $($unexpected.Count) unexpected, $($unevaluated.Count) unevaluated (expected $($expected.Count))."
     exit 1
 }
 Write-Output "lab ok: all $($expected.Count) expected findings, nothing else."

@@ -40,7 +40,7 @@ Describe 'Invoke-AdoScopeRequest' {
         InModuleScope adoscope -Parameters @{ U = $uri; A = $auth } { param($U, $A) Invoke-AdoScopeRequest -Uri $U -Auth $A } | Out-Null
         $expected = 'Basic ' + [Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes(':synthetic-pat'))
         Should -Invoke Invoke-WebRequest -ModuleName adoscope -Times 1 -ParameterFilter {
-            $Headers.Authorization -eq $expected -and $MaximumRedirection -eq 0 -and $Method -eq 'Get'
+            $Headers.Authorization -eq $expected -and $MaximumRedirection -eq 0 -and $Method -eq 'Get' -and $TimeoutSec -eq 100
         }
     }
 
@@ -96,6 +96,26 @@ Describe 'Invoke-AdoScopeRequest' {
             Should -Throw '*HTTP 503*'
         Should -Invoke Invoke-WebRequest -ModuleName adoscope -Times 5 -Exactly
         Should -Invoke Start-Sleep -ModuleName adoscope -Times 1 -Exactly -ParameterFilter { $Seconds -eq 16 }
+    }
+
+    It 'caps long Retry-After waits and warns for HTTP <Status>' -ForEach @(@{ Status = 200 }, @{ Status = 429 }) {
+        $script:waitStatus = $Status
+        Mock Start-Sleep -ModuleName adoscope {}
+        Mock Write-Warning -ModuleName adoscope {}
+        Mock Invoke-WebRequest -ModuleName adoscope { New-Response $script:waitStatus '{"value":[]}' @{ 'Retry-After' = '86400' } }
+        if ($Status -eq 429) {
+            { InModuleScope adoscope -Parameters @{ U = $uri; A = $auth } {
+                    param($U, $A) Invoke-AdoScopeRequest -Uri $U -Auth $A
+                } } | Should -Throw '*HTTP 429*'
+        }
+        else {
+            InModuleScope adoscope -Parameters @{ U = $uri; A = $auth } {
+                param($U, $A) Invoke-AdoScopeRequest -Uri $U -Auth $A
+            } | Out-Null
+        }
+        $waits = if ($Status -eq 429) { 4 } else { 1 }
+        Should -Invoke Start-Sleep -ModuleName adoscope -Times $waits -Exactly -ParameterFilter { $Seconds -eq 60 }
+        Should -Invoke Write-Warning -ModuleName adoscope -Times $waits -Exactly
     }
 
     It 'maps <Case> to an authentication failure' -ForEach @(
@@ -154,6 +174,26 @@ Describe 'Invoke-AdoScopeListRequest' {
         Mock Invoke-AdoScopeRequest -ModuleName adoscope { [pscustomobject]@{ Content = @{ value = @() }; ContinuationToken = 'same' } }
         { InModuleScope adoscope { Invoke-AdoScopeListRequest -Uri 'https://dev.azure.com/o/_apis/x' -Auth ([pscustomobject]@{}) } } |
             Should -Throw '*Paging loop*'
+    }
+
+    It 'rejects a missing list property for <Case>' -ForEach @(
+        @{ Case = 'unrelated object'; Content = @{ message = 'unexpected' } }
+        @{ Case = 'positive count'; Content = @{ count = 2 } }
+        @{ Case = 'null body'; Content = $null }
+        @{ Case = 'null list with a positive count'; Content = @{ count = 2; value = $null } }
+        @{ Case = 'an object instead of a list'; Content = @{ value = @{ id = 1 } } }
+    ) {
+        $script:listContent = $Content
+        Mock Invoke-AdoScopeRequest -ModuleName adoscope { [pscustomobject]@{ Content = $script:listContent; ContinuationToken = $null } }
+        { InModuleScope adoscope { Invoke-AdoScopeListRequest -Uri 'https://dev.azure.com/o/_apis/x' -Auth ([pscustomobject]@{}) } } |
+            Should -Throw '*invalid list*'
+    }
+
+    It 'accepts an explicitly empty page or a custom item property' {
+        Mock Invoke-AdoScopeRequest -ModuleName adoscope { [pscustomobject]@{ Content = @{ count = 0 }; ContinuationToken = $null } }
+        @(InModuleScope adoscope { Invoke-AdoScopeListRequest -Uri 'https://dev.azure.com/o/_apis/x' -Auth ([pscustomobject]@{}) }).Count | Should -Be 0
+        Mock Invoke-AdoScopeRequest -ModuleName adoscope { [pscustomobject]@{ Content = @{ members = @(@{ id = 4 }) }; ContinuationToken = $null } }
+        (InModuleScope adoscope { Invoke-AdoScopeListRequest -Uri 'https://dev.azure.com/o/_apis/x' -Auth ([pscustomobject]@{}) -ItemProperty members }).id | Should -Be 4
     }
 }
 

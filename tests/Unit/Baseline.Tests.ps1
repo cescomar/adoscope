@@ -4,8 +4,8 @@ BeforeAll {
     $script:contextPath = Join-Path $root 'tests/Fixtures/Context/org.json'
     $script:pwsh = (Get-Process -Id $PID).Path
 
-    # Baseline = today's report minus the SEC009 finding, plus one finding that no longer exists
-    # (an SEC001 resource, no project) and one of a project outside today's scope.
+    # Baseline = today's report minus the SEC009 findings (two variables), plus one finding that no
+    # longer exists (an SEC001 resource, no project) and one of a project outside today's scope.
     $script:fullPath = Join-Path $TestDrive 'full.json'
     Invoke-AdoScope -ContextPath $contextPath -JsonPath $fullPath -Quiet
     $baseline = Get-Content $fullPath -Raw | ConvertFrom-Json -AsHashtable
@@ -18,19 +18,19 @@ BeforeAll {
 Describe 'Invoke-AdoScope -BaselinePath' {
     It 'marks known findings, counts new and resolved ones' {
         $report = Invoke-AdoScope -ContextPath $contextPath -BaselinePath $baselinePath -Quiet -PassThru
-        @($report.Findings | Where-Object { -not $_.InBaseline }).CheckId | Should -Be 'SEC009'
-        $report.Baseline.New | Should -Be 1
+        @($report.Findings | Where-Object { -not $_.InBaseline }).CheckId | Should -Be 'SEC009', 'SEC009'
+        $report.Baseline.New | Should -Be 2
         $report.Baseline.Resolved | Should -Be 1
         $report.Baseline.Unverified | Should -Be 1   # project 'archived' is not in scope: not proof of a fix
-        $report.Baseline.Existing | Should -Be (@($report.Findings).Count - 1)
+        $report.Baseline.Existing | Should -Be (@($report.Findings).Count - 2)
     }
 
     It 'writes SARIF baselineState' {
         $sarifPath = Join-Path $TestDrive 'b.sarif'
         Invoke-AdoScope -ContextPath $contextPath -BaselinePath $baselinePath -SarifPath $sarifPath -Quiet
         $results = (Get-Content $sarifPath -Raw | ConvertFrom-Json).runs[0].results
-        @($results | Where-Object baselineState -eq 'new').ruleId | Should -Be 'SEC009'
-        @($results | Where-Object baselineState -eq 'unchanged').Count | Should -Be ($results.Count - 1)
+        @($results | Where-Object baselineState -eq 'new').ruleId | Should -Be 'SEC009', 'SEC009'
+        @($results | Where-Object baselineState -eq 'unchanged').Count | Should -Be ($results.Count - 2)
     }
 
     It 'rejects a baseline from another organization' {
@@ -90,13 +90,91 @@ Describe 'Invoke-AdoScope -BaselinePath' {
     }
 
     It 'does not count a finding without project as resolved against a baseline that did not record its projects' {
-        # Reports before 0.3.0 have no Scope; the projectless SEC001 entry is gone but not proven fixed.
+        # Reports before 0.3.0 have no Scope and no SchemaVersion; their fingerprints are the schema 1 ones.
         $baseline = Get-Content $baselinePath -Raw | ConvertFrom-Json -AsHashtable
         $baseline.Remove('Scope'); $baseline.Remove('SchemaVersion')
+        foreach ($f in $baseline.Findings) { if ($f['LegacyFingerprint']) { $f.Fingerprint = $f.LegacyFingerprint } }
         $path = Join-Path $TestDrive 'no-scope.json'
         $baseline | ConvertTo-Json -Depth 20 | Set-Content $path
         $report = Invoke-AdoScope -ContextPath $contextPath -BaselinePath $path -Quiet -PassThru -WarningAction SilentlyContinue
         $report.Baseline.Resolved | Should -Be 0
+    }
+}
+
+Describe 'Baseline governance (report schema 2)' {
+    BeforeAll {
+        function script:Write-Baseline([scriptblock]$Change, [string]$Name) {
+            $data = Get-Content $fullPath -Raw | ConvertFrom-Json -AsHashtable
+            & $Change $data
+            $path = Join-Path $TestDrive $Name
+            $data | ConvertTo-Json -Depth 20 | Set-Content $path
+            $path
+        }
+    }
+
+    It 'a schema 1 baseline accepts whole resources: a new variable on a listed resource is accepted too' {
+        # Schema 1 had one SEC009 finding for the group; today there is one per variable.
+        $path = Write-Baseline -Name 'v1.json' -Change {
+            param($d)
+            $d.SchemaVersion = 1
+            $d.Findings = @($d.Findings | Where-Object { -not ($_.CheckId -eq 'SEC009' -and $_.Key -eq 'Endpoint') })
+            foreach ($f in $d.Findings) { $f.Fingerprint = $f.LegacyFingerprint }
+        }
+        $report = Invoke-AdoScope -ContextPath $contextPath -BaselinePath $path -Quiet -PassThru -WarningVariable warnings -WarningAction SilentlyContinue
+        $report.Baseline.New | Should -Be 0
+        ($warnings -join ' ') | Should -Match 'accepts whole resources'
+    }
+
+    It 'a schema 2 baseline accepts single items: a new variable on a listed resource is new' {
+        $path = Write-Baseline -Name 'v2.json' -Change { param($d) $d.Findings = @($d.Findings | Where-Object { -not ($_.CheckId -eq 'SEC009' -and $_.Key -eq 'Endpoint') }) }
+        $report = Invoke-AdoScope -ContextPath $contextPath -BaselinePath $path -Quiet -PassThru
+        @($report.Findings | Where-Object { -not $_.InBaseline }).Key | Should -Be 'Endpoint'
+    }
+
+    It 'does not accept as debt a finding that was suppressed in the baseline' {
+        $path = Write-Baseline -Name 'suppressed.json' -Change { param($d) ($d.Findings | Where-Object CheckId -eq 'SEC004').Suppressed = $true }
+        $report = Invoke-AdoScope -ContextPath $contextPath -BaselinePath $path -Quiet -PassThru
+        @($report.Findings | Where-Object { -not $_.InBaseline }).CheckId | Should -Be 'SEC004'
+    }
+
+    It 'BaselineExpires: valid through its day, then nothing is accepted debt' {
+        $config = Join-Path $TestDrive 'expires.psd1'
+        Set-Content $config "@{ BaselineExpires = '2026-06-30' }"
+        foreach ($case in @(@{ Today = '2026-06-30'; New = 0; Expired = $false }, @{ Today = '2026-07-01'; New = 47; Expired = $true })) {
+            $result = InModuleScope adoscope -Parameters @{ C = $case; Ctx = $contextPath; B = $fullPath; Cfg = $config } {
+                param($C, $Ctx, $B, $Cfg)
+                $report = Invoke-AdoScope -ContextPath $Ctx -ConfigPath $Cfg -Quiet -PassThru -WarningAction SilentlyContinue
+                Resolve-AdoScopeBaseline -Report $report -Path $B -Expires ([datetime]'2026-06-30') -Today ([datetime]$C.Today) -WarningAction SilentlyContinue
+            }
+            $result.Expired | Should -Be $case.Expired
+            if ($case.Expired) { $result.Existing | Should -Be 0; $result.New | Should -BeGreaterThan 0 } else { $result.New | Should -Be 0 }
+        }
+    }
+
+    It '-BaselineOutPath keeps only the comparison fields, and works as a baseline' {
+        $path = Join-Path $TestDrive 'baseline-out.json'
+        Invoke-AdoScope -ContextPath $contextPath -BaselineOutPath $path -Quiet
+        $data = Get-Content $path -Raw | ConvertFrom-Json
+        $data.Kind | Should -Be 'Baseline'
+        @($data.PSObject.Properties.Name) | Should -Be 'Tool', 'SchemaVersion', 'Kind', 'Version', 'Organization', 'GeneratedAt', 'Scope', 'Rules', 'Findings'
+        @($data.Findings | ForEach-Object { $_.PSObject.Properties.Name } | Sort-Object -Unique) | Should -Be 'CheckId', 'Fingerprint', 'Key', 'Project', 'Suppressed'
+        $report = Invoke-AdoScope -ContextPath $contextPath -BaselinePath $path -Quiet -PassThru
+        $report.Baseline.New | Should -Be 0
+        $report.Baseline.Resolved + $report.Baseline.Unverified | Should -Be 0
+    }
+
+    It 'keeps finding identity when a project is renamed' {
+        $renamed = Join-Path $TestDrive 'renamed.json'
+        (Get-Content $contextPath -Raw) -replace '"name": "api"', '"name": "api-v2"' | Set-Content $renamed
+        $before = Invoke-AdoScope -ContextPath $contextPath -Quiet -PassThru -WarningAction SilentlyContinue
+        $after = Invoke-AdoScope -ContextPath $renamed -Quiet -PassThru -WarningAction SilentlyContinue
+        $id = { param($r) @($r.Findings | Where-Object CheckId -eq 'SEC009').Fingerprint | Sort-Object }
+        @(& $id $after) | Should -Be @(& $id $before)
+    }
+
+    It 'rejects a baseline of a newer report schema' {
+        $path = Write-Baseline -Name 'future.json' -Change { param($d) $d.SchemaVersion = 99 }
+        { Invoke-AdoScope -ContextPath $contextPath -BaselinePath $path -Quiet } | Should -Throw "*SchemaVersion '99'*"
     }
 }
 

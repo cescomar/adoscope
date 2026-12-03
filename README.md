@@ -142,17 +142,30 @@ Invalid or conflicting parameters are rejected by PowerShell before the script r
 `pwsh -File` then exits with 1: check the job log for a parameter error before reading a 1
 as a policy failure.
 
-**Adopting the gate on an organization with existing findings.** Save today's report
-once and use it as a baseline: the build fails only on findings that are *new*.
+**Adopting the gate on an organization with existing findings.** Write a baseline of today's
+findings once, review it, and the build fails only on findings that are *new*.
 
 ```powershell
-./adoscope.ps1 -Organization fabrikam -JsonPath ./baseline.json -FailOn None   # once
-./adoscope.ps1 -Organization fabrikam -BaselinePath ./baseline.json            # every run
+./adoscope.ps1 -Organization fabrikam -HtmlPath ./report.html -BaselineOutPath ./adoscope.baseline.json -FailOn None   # once
+./adoscope.ps1 -Organization fabrikam -BaselinePath ./adoscope.baseline.json                                           # every run
 ```
+
+The baseline file holds fingerprints with project and variable or setting names, but no details or user names, one per thing to fix: a
+second plain-text secret in an accepted variable group is a new finding. Accepted debt
+should not be forever: set `BaselineExpires = 'yyyy-MM-dd'` in the config, and after that
+day the accepted findings count as new again. A finding that was suppressed when the
+baseline was written is not accepted debt: it comes back when its suppression expires.
 
 A known finding counts as *resolved* only when the run could have seen it (check fully
 evaluated, project in scope, same parameters). One that vanished because of a 403, a
 narrower scope or a changed threshold is reported as *unverified*, never as fixed.
+
+**Upgrading from 0.5 or earlier.** Finding fingerprints changed (report schema 2): they use
+the project id instead of its name, and secrets and pipeline settings get one finding each.
+Old baselines and fingerprint suppressions keep working, but they accept a whole resource
+(adoscope warns): regenerate the baseline with `-BaselineOutPath` and replace fingerprint
+suppressions with the new fingerprints. In GitHub code scanning the alerts of SEC005, SEC009,
+SEC011 and SEC012 are new alerts once (one per item); close the old ones.
 
 **Azure Pipelines:** [templates/azure-pipelines.yml](templates/azure-pipelines.yml) runs a
 weekly audit with a workload identity federation service connection, fetches adoscope by

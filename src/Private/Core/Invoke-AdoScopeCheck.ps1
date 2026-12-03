@@ -11,6 +11,8 @@ function Invoke-AdoScopeCheck {
                          listed in RequiredParameters is empty (the check could find nothing).
                          Never reported as "clean": zero findings would be a lie.
           Error        - the check threw or emitted something that is not a finding.
+        A check that could not interpret part of its data emits New-AdoScopeUnknown: an
+        Evaluated check then becomes Partial with that reason.
     #>
     [CmdletBinding()]
     [OutputType([pscustomobject])]
@@ -23,6 +25,9 @@ function Invoke-AdoScopeCheck {
 
     $statuses = [System.Collections.Generic.List[object]]::new()
     $findings = [System.Collections.Generic.List[object]]::new()
+    # Fingerprints use project ids: a renamed project keeps its findings, suppressions and baseline.
+    $projectIds = @{}
+    foreach ($p in @($Context.Collections['Projects']?['Items'])) { if ($p -is [hashtable] -and $p['name']) { $projectIds[[string]$p['name']] = [string]$p['id'] } }
 
     foreach ($c in $Check) {
         $effective = $c.Parameters.Clone()
@@ -37,9 +42,12 @@ function Invoke-AdoScopeCheck {
 
         try {
             $output = @(& $c.Test $Context $effective)
+            $unknown = @($output | Where-Object { $_.PSObject.TypeNames -contains 'AdoScope.Unknown' })
+            $output = @($output | Where-Object { $_.PSObject.TypeNames -notcontains 'AdoScope.Unknown' })
             $bad = @($output | Where-Object { $_.PSObject.TypeNames -notcontains 'AdoScope.Finding' })
             if ($bad) { throw "Test emitted $($bad.Count) object(s) that are not findings; use New-AdoScopeFinding." }
-            foreach ($finding in $output) { $findings.Add((Complete-AdoScopeFinding -Finding $finding -Check $c)) }
+            foreach ($finding in $output) { $findings.Add((Complete-AdoScopeFinding -Finding $finding -Check $c -ProjectId $projectIds)) }
+            if ($unknown) { $state = Merge-AdoScopeUnknown -State $state -Reason @($unknown.Reason) }
             $statuses.Add([pscustomobject]@{ CheckId = $c.Id; Status = $state.Status; Message = $state.Message })
         }
         catch {
@@ -87,18 +95,36 @@ function Get-AdoScopeCheckReadiness {
     [pscustomobject]@{ Status = 'Evaluated'; Message = $null }
 }
 
+function Merge-AdoScopeUnknown {
+    <# Partial status for a check that could not interpret part of its data: at most three distinct reasons, then a count. #>
+    [CmdletBinding()]
+    [OutputType([pscustomobject])]
+    param([Parameter(Mandatory)][pscustomobject]$State, [Parameter(Mandatory)][string[]]$Reason)
+
+    $distinct = @($Reason | Select-Object -Unique)
+    $shown = ($distinct | Select-Object -First 3) -join '; '
+    if ($distinct.Count -gt 3) { $shown += "; +$($distinct.Count - 3) more" }
+    $text = "Could not evaluate everything: $shown; findings may be missing."
+    $message = if ($State.Message) { "$($State.Message) $text" } else { $text }
+    [pscustomobject]@{ Status = 'Partial'; Message = $message }
+}
+
 function Complete-AdoScopeFinding {
     [CmdletBinding()]
     [OutputType([pscustomobject])]
     param(
         [Parameter(Mandatory)][pscustomobject]$Finding,
-        [Parameter(Mandatory)][hashtable]$Check
+        [Parameter(Mandatory)][hashtable]$Check,
+        # Project name -> id, from the Projects collection.
+        [hashtable]$ProjectId = @{}
     )
 
     foreach ($key in 'Title', 'Category', 'Severity', 'Rationale', 'Remediation') {
         $Finding.$key = $Check[$key]
     }
     $Finding.CheckId = $Check.Id
-    $Finding.Fingerprint = Get-AdoScopeFingerprint -CheckId $Check.Id -ResourceId $Finding.ResourceId -Project $Finding.Project
+    $project = if ($Finding.Project -and $ProjectId.ContainsKey($Finding.Project)) { $ProjectId[$Finding.Project] } else { $Finding.Project }
+    $Finding.Fingerprint = Get-AdoScopeFingerprint -CheckId $Check.Id -ResourceId $Finding.ResourceId -Project $project -Key $Finding.Key
+    $Finding.LegacyFingerprint = Get-AdoScopeFingerprint -CheckId $Check.Id -ResourceId $Finding.ResourceId -Project $Finding.Project -Legacy
     $Finding
 }

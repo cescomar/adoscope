@@ -67,7 +67,12 @@ function Show-AdoScopeConsoleReport {
     $enabled = @($Report.Checks | Where-Object Status -ne 'Disabled').Count
     $disabled = @($Report.Checks).Count - $enabled
     Show-AdoScopeConsoleLine
-    $baseline = if ($Report.Baseline) { " | new: $($Report.Baseline.New), in baseline: $($Report.Baseline.Existing), resolved: $($Report.Baseline.Resolved), gone but unverified: $($Report.Baseline.Unverified)" } else { '' }
+    $baseline = if ($Report.Baseline) {
+        $b = $Report.Baseline
+        $expiry = if ($b.PSObject.Properties['Expires'] -and $b.Expires) { ", baseline $(if ($b.Expired) { 'expired' } else { 'valid through' }) $($b.Expires)" } else { '' }
+        " | new: $($b.New), in baseline: $($b.Existing), resolved: $($b.Resolved), gone but unverified: $($b.Unverified)$expiry"
+    }
+    else { '' }
     Show-AdoScopeConsoleLine "Summary - $($counts -join ', ') | suppressed: $suppressed$baseline | checks: $evaluated/$enabled fully evaluated$(if ($disabled) { ", $disabled disabled" })"
 }
 

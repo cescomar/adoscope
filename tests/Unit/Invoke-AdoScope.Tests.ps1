@@ -15,7 +15,7 @@ Describe 'Invoke-AdoScope' {
 
         $report.Tool | Should -Be 'adoscope'
         $report.Organization | Should -Be 'fabrikam-sample'
-        $report.SchemaVersion | Should -Be 1
+        $report.SchemaVersion | Should -Be 2
         $report.Scope.Mode | Should -Be 'Offline'
         # The data's date, not the report's: an old context must not look like a fresh audit.
         ([datetime]$report.Scope.CollectedAt).ToUniversalTime() | Should -Be ([datetime]((Get-Content $runArgs.ContextPath -Raw | ConvertFrom-Json -AsHashtable).CollectedAt)).ToUniversalTime()

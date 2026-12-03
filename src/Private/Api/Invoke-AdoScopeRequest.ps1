@@ -38,14 +38,15 @@ function Invoke-AdoScopeRequest {
         # Network failures are terminating and propagate. A blocked redirect (invalid PAT ->
         # sign-in page) only writes a non-terminating error and still returns the 302 response.
         $response = Invoke-WebRequest -Uri $Uri -Method Get -Headers $headers -SkipHttpErrorCheck -MaximumRedirection 0 `
-            -ErrorAction SilentlyContinue
+            -TimeoutSec 100 -ErrorAction SilentlyContinue
         $script:RequestStats.Requests++
         if ($null -eq $response) { throw "GET $($Uri.AbsolutePath) returned no response." }
         $status = [int]$response.StatusCode
         if ($status -in 429, 503 -and $attempt -lt $script:MaxAttempts) {
             $retryAfter = Get-AdoScopeHeader -Response $response -Name 'Retry-After'
-            $delay = if ($retryAfter -as [int]) { [int]$retryAfter } else { [math]::Pow(2, $attempt) }
-            Write-Verbose "HTTP $status on $($Uri.AbsolutePath); retry $attempt in ${delay}s."
+            $delay = if (($retryAfter -as [long]) -gt 0) { [math]::Min(60, [long]$retryAfter) } else { [math]::Pow(2, $attempt) }
+            $message = "HTTP $status on $($Uri.AbsolutePath); retry $attempt in ${delay}s."
+            if ($delay -gt 3) { Write-Warning $message } else { Write-Verbose $message }
             $script:RequestStats.Retries++
             $script:RequestStats.ThrottleSeconds += $delay
             Start-Sleep -Seconds $delay
@@ -67,10 +68,11 @@ function Invoke-AdoScopeRequest {
         $result = ConvertFrom-AdoScopeResponse -Response $response -Uri $Uri
         # Azure DevOps announces throttling on successful responses before it starts rejecting:
         # pausing here keeps large audits from being blocked.
-        $wait = (Get-AdoScopeHeader -Response $response -Name 'Retry-After') -as [int]
+        $wait = [math]::Min(60, ((Get-AdoScopeHeader -Response $response -Name 'Retry-After') -as [long]))
         if ($wait -gt 0) {
             $remaining = Get-AdoScopeHeader -Response $response -Name 'X-RateLimit-Remaining'
-            Write-Verbose "Azure DevOps is throttling (X-RateLimit-Remaining: $remaining); pausing ${wait}s."
+            $message = "Azure DevOps is throttling (X-RateLimit-Remaining: $remaining); pausing ${wait}s."
+            if ($wait -gt 3) { Write-Warning $message } else { Write-Verbose $message }
             $script:RequestStats.ThrottlePauses++
             $script:RequestStats.ThrottleSeconds += $wait
             Start-Sleep -Seconds $wait
@@ -124,7 +126,15 @@ function Invoke-AdoScopeListRequest {
     while ($true) {
         $page = Invoke-AdoScopeRequest -Uri $pageUri -Auth $Auth
         $content = $page.Content
-        if ($content -is [hashtable]) { foreach ($item in @($content[$ItemProperty])) { if ($null -ne $item) { $item } } }
+        # A list page is { <ItemProperty>: [...] } (or a count-only zero); anything else is an API
+        # change or an error page, and must fail the collection instead of reading as empty.
+        # Read the list without a pipeline (an if-expression would unroll a one-item array).
+        $isTable = $content -is [hashtable]
+        $count = $null; $items = $null; $has = $false
+        if ($isTable) { $has = $content.ContainsKey($ItemProperty); $items = $content[$ItemProperty]; if ($content['count'] -is [ValueType]) { $count = $content['count'] } }
+        $valid = $isTable -and (($has -and ($items -is [System.Collections.IList] -or ($null -eq $items -and -not ($count -gt 0)))) -or (-not $has -and $count -eq 0))
+        if (-not $valid) { throw "GET $($Uri.AbsolutePath) returned an invalid list: '$ItemProperty' is missing or not a list." }
+        foreach ($item in @($items)) { if ($null -ne $item) { $item } }
 
         $token = $page.ContinuationToken
         if (-not $token -and $content -is [hashtable]) { $token = $content['continuationToken'] }

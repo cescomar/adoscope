@@ -17,6 +17,7 @@ function Import-AdoScopeConfig {
                 @{ Check = 'SEC001'; Project = 'web'; ResourceId = '<id>'; Reason = '...'; Expires = '2026-12-31' }
                 @{ Check = 'SEC002'; Fingerprint = '<sha256>'; Reason = '...'; Expires = '2026-12-31' }
             )
+            BaselineExpires = '2027-03-31'   # -BaselinePath stops counting as accepted debt after this day
         }
         Typos are errors: unknown keys, check IDs or parameter names would otherwise be ignored silently.
     #>
@@ -29,7 +30,7 @@ function Import-AdoScopeConfig {
 
     $raw = if ($Path) { Import-PowerShellDataFile -LiteralPath $Path } else { @{} }
     $where = "Config '$Path'"
-    Assert-AdoScopeConfigKey -Table $raw -Allowed 'Organization', 'Projects', 'Checks', 'Suppressions' -Where $where
+    Assert-AdoScopeConfigKey -Table $raw -Allowed 'Organization', 'Projects', 'Checks', 'Suppressions', 'BaselineExpires' -Where $where
     $checks = if ($raw['Checks']) { $raw.Checks } else { @{} }
     Assert-AdoScopeConfigKey -Table $checks -Allowed 'Disabled', 'Parameters', 'Severity' -Where "$where Checks"
 
@@ -42,6 +43,12 @@ function Import-AdoScopeConfig {
         Parameters   = if ($checks['Parameters']) { $checks.Parameters } else { @{} }
         Severity     = if ($checks['Severity']) { $checks.Severity } else { @{} }
         Suppressions = @()
+        BaselineExpires = $null
+    }
+    if ($raw.ContainsKey('BaselineExpires')) {
+        $expires = [datetime]::MinValue
+        if (-not [datetime]::TryParseExact([string]$raw.BaselineExpires, 'yyyy-MM-dd', [cultureinfo]::InvariantCulture, 'None', [ref]$expires)) { throw "$where needs BaselineExpires as 'yyyy-MM-dd'." }
+        $config.BaselineExpires = $expires
     }
 
     foreach ($id in @($config.Disabled) + @($config.Parameters.Keys) + @($config.Severity.Keys)) {

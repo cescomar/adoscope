@@ -24,3 +24,18 @@ function Get-AdoScopeOversizedAdminGroup {
         }
     }
 }
+
+function Get-AdoScopeScopedAdminGroup {
+    <#
+    .SYNOPSIS
+        Keeps organization groups and project groups inside the collected project scope.
+    #>
+    [CmdletBinding()]
+    [OutputType([hashtable])]
+    param([Parameter(Mandatory)][hashtable]$Context)
+
+    $projects = @($Context.Collections.Projects.Items | ForEach-Object { $_['name'] })
+    $Context.Collections.AdminGroups.Items | Where-Object {
+        $_ -is [hashtable] -and ($_['scope'] -ne 'project' -or $_['project'] -in $projects)
+    }
+}

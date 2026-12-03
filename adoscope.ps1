@@ -28,6 +28,7 @@ param(
     [string]$JsonPath,
     [string]$SarifPath,
     [string]$HtmlPath,
+    [string]$BaselineOutPath,
     [switch]$Quiet,
     [switch]$PassThru,
     [ValidateSet('Critical', 'High', 'Medium', 'Low', 'Info', 'None')][string]$FailOn = 'High',

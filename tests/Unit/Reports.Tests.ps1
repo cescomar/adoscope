@@ -14,7 +14,7 @@ Describe 'Report writers' {
         $sarif.runs.Count | Should -Be 1
         $sarif.runs[0].tool.driver.rules.Count | Should -Be 2
         $sarif.runs[0].results[0].level | Should -Be 'error'
-        $sarif.runs[0].results[0].partialFingerprints.'adoscope/v1' | Should -Be $report.Findings[0].Fingerprint
+        $sarif.runs[0].results[0].partialFingerprints.'adoscope/v2' | Should -Be $report.Findings[0].Fingerprint
     }
 
     It 'represents suppressions and incomplete checks in SARIF' {
