@@ -306,10 +306,22 @@
         { "id": "00000000-0000-0000-0000-0000000000u4", "user": { "principalName": "dave@contoso.example" },
           "accessLevel": { "accountLicenseType": "express", "licensingSource": "msdn" },
           "lastAccessedDate": "2025-01-01T00:00:00Z" },
-        { "id": "00000000-0000-0000-0000-0000000000u5", "user": { "principalName": "erin@contoso.example" },
+        { "id": "00000000-0000-0000-0000-0000000000u5", "user": { "principalName": "eve@contoso.example" },
           "accessLevel": { "accountLicenseType": "stakeholder", "licensingSource": "account" },
           "lastAccessedDate": "2025-01-01T00:00:00Z" },
-        { "id": "00000000-0000-0000-0000-0000000000u6" }
+        { "id": "00000000-0000-0000-0000-0000000000u6" },
+        { "id": "00000000-0000-0000-0000-0000000000u7", "user": { "principalName": "erin@contoso.example", "descriptor": "aad.erin" },
+          "accessLevel": { "accountLicenseType": "express", "licensingSource": "account" }, "lastAccessedDate": "2026-05-28T00:00:00Z", "dateCreated": "2025-01-01T00:00:00Z" },
+        { "id": "00000000-0000-0000-0000-0000000000u8", "user": { "principalName": "dan@partner.example", "descriptor": "aad.dan" },
+          "accessLevel": { "accountLicenseType": "stakeholder", "licensingSource": "account" }, "lastAccessedDate": "2026-05-28T00:00:00Z", "dateCreated": "2025-01-01T00:00:00Z" },
+        { "id": "00000000-0000-0000-0000-0000000000u9", "user": { "principalName": "frank@outlook.example", "descriptor": "msa.frank" },
+          "accessLevel": { "accountLicenseType": "stakeholder", "licensingSource": "account" }, "lastAccessedDate": "2026-05-28T00:00:00Z", "dateCreated": "2025-01-01T00:00:00Z" },
+        { "id": "00000000-0000-0000-0000-0000000000ua", "user": { "principalName": "gina@contoso.example", "descriptor": "aad.gina" },
+          "accessLevel": { "accountLicenseType": "stakeholder", "licensingSource": "account" }, "lastAccessedDate": "2026-05-28T00:00:00Z", "dateCreated": "2025-01-01T00:00:00Z" },
+        { "id": "00000000-0000-0000-0000-0000000000ub", "user": { "principalName": "hank@contoso.example", "descriptor": "aad.hank" },
+          "accessLevel": { "accountLicenseType": "stakeholder", "licensingSource": "account" }, "lastAccessedDate": "2026-05-28T00:00:00Z", "dateCreated": "2025-01-01T00:00:00Z" },
+        { "id": "00000000-0000-0000-0000-0000000000uc", "user": { "principalName": "ivan@contoso.example", "descriptor": "aad.ivan" },
+          "accessLevel": { "accountLicenseType": "stakeholder", "licensingSource": "account" }, "lastAccessedDate": "2026-05-28T00:00:00Z", "dateCreated": "2025-01-01T00:00:00Z" }
       ]
     },
     "AdminGroups": {

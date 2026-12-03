@@ -37,7 +37,7 @@ Describe 'Built-in checks' {
         @{ Id = 'CST001'; Expected = @('bob@contoso.example', 'carol@contoso.example') }   # msdn and stakeholder skipped
         @{ Id = 'REL001'; Expected = @('web-ci') }
         @{ Id = 'IAM001'; Expected = @('[contoso-sample]\Project Collection Administrators') }   # 6 > 5, nested member counted
-        @{ Id = 'IAM002'; Expected = @('bob@contoso.example', 'carol@contoso.example') }        # service principal without license record skipped
+        @{ Id = 'IAM002'; Expected = @('bob@contoso.example', 'carol@contoso.example') }        # service principal out of scope; active admins skipped
         @{ Id = 'IAM003'; Expected = @('dan@partner.example') }                                 # one finding across two groups
         @{ Id = 'IAM004'; Expected = @('[api]\Project Administrators') }
         @{ Id = 'IAM005'; Expected = @('contoso-sample') }
@@ -80,6 +80,21 @@ Describe 'Built-in checks' {
         $r.Checks[0].Status | Should -Be 'Partial'
         $r.Checks[0].Message | Should -Match "project 'odd'"
         @($r.Findings).Count | Should -Be 3   # the readable projects are still reported
+    }
+
+    It 'IAM002 is Partial, not clean, for an administrator whose activity cannot be read' {
+        # A person without a license record is unknown; the service principal of the fixture stays out of scope.
+        $r = InModuleScope adoscope -Parameters @{ Root = (Join-Path $PSScriptRoot '../..') } {
+            param($Root)
+            $context = Import-AdoScopeContext -Path (Join-Path $Root 'tests/Fixtures/Context/org.json')
+            $pca = $context.Collections.AdminGroups.Items | Where-Object { $_['principalName'] -like '*Project Collection Administrators' }
+            $pca.members += @{ descriptor = 'aad.zoe'; principalName = 'zoe@contoso.example'; subjectKind = 'user'; via = 'direct' }
+            Invoke-AdoScopeCheck -Check @(Import-AdoScopeCheck -Path (Join-Path $Root 'src/Checks') | Where-Object Id -eq 'IAM002') -Context $context
+        }
+        $r.Checks[0].Status | Should -Be 'Partial'
+        $r.Checks[0].Message | Should -Match "zoe@contoso\.example"
+        $r.Checks[0].Message | Should -Not -Match 'aadsp'
+        @($r.Findings).Resource | Should -Be 'bob@contoso.example', 'carol@contoso.example'
     }
 
     It 'identity details name the evidence: <Id>' -ForEach @(

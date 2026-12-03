@@ -25,6 +25,7 @@ function New-AdoScopeFinding {
         Category          = $null
         Severity          = $null
         Project           = if ($Project) { $Project } else { $null }
+        ProjectId         = $null   # filled by the runner from the Projects collection; $null if unknown
         Resource          = $Resource
         ResourceId        = $ResourceId
         Key               = if ($Key) { $Key } else { $null }

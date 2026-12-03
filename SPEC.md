@@ -245,6 +245,7 @@ saved contexts contain real org data and are git-ignored.
     Rationale   = 'Why this matters'
     Remediation = 'What to do'
     Key         = 'DbPassword'   # the item inside the resource (variable, setting); $null if the resource is the item
+    ProjectId   = '<guid>'       # from the Projects collection; $null for organization findings or an unknown project
     Fingerprint = 'sha256(lower(json ["v2", CheckId, ProjectId, ResourceId, Key]))'   # report schema 2
     LegacyFingerprint = 'sha256(lower(CheckId|ProjectName|ResourceId))'               # report schema 1
     Suppressed  = $false
@@ -351,7 +352,9 @@ cycles terminate). **Observed:** Graph lists built-in service identities as user
 (`origin = vsts`, domains `Build` / `AgentPool`; 137 of 138 "users" in a 7-project org);
 they are dropped, otherwise every organization would show a hundred administrators.
 Entitlement `user.descriptor` equals the Graph descriptor (verified), which joins "is an
-administrator" with "last access" for IAM002. IAM005 relies on `origin = msa` (personal
+administrator" with "last access" for IAM002. Service principals in admin groups are out of
+IAM002's scope (no sign-in record); a person without a license record or access date makes
+IAM002 Partial, never clean. IAM005 relies on `origin = msa` (personal
 Microsoft account), which only exists in organizations not backed by Entra ID.
 
 Classic release checks (PIP004, PIP005, SEC012) read `ReleaseDefinitions` from
@@ -455,13 +458,16 @@ File: `adoscope.config.psd1`, a PowerShell data file read with `Import-PowerShel
   fix once), colored, data not fully read, coverage gaps, stale suppressions, summary with
   suppressed and disabled counts. Suppressed findings are not listed.
 - **Json**: tool, `SchemaVersion`, version, timestamp, organization, `Scope`
-  (`CollectedAt`, `Mode` Live/Offline, analyzed `Projects`), collections, check statuses,
+  (`CollectedAt`, `Mode` Live/Offline, analyzed `Projects` and `ProjectIds`), collections, check statuses,
   suppressions, findings (suppressed ones flagged). Console and HTML show the collection
   date and mode too; an offline context older than 7 days prints a warning. A report from
   old data must not read as a fresh audit.
 - **Sarif**: valid SARIF 2.1.0; one rule per check, one result per finding,
-  `partialFingerprints` from Fingerprint, `logicalLocations` plus a synthetic
-  `ado://{organization}/{project or _org}/{resourceId}` artifact URI (code scanning requires a location).
+  `partialFingerprints` (`adoscope/v2`) from Fingerprint, `logicalLocations` with project and
+  resource names, plus a synthetic `ado://{organization}/{project id or _org}/{resourceId}`
+  artifact URI (code scanning requires a location; ids keep it stable across renames).
+  `executionSuccessful` is false only when a check is in `Error`; coverage gaps are warning
+  notifications, not tool failures.
 - **Html**: single self-contained file (CSP `default-src 'none'`, no external resources:
   inline CSS, SVG and script only), every value HTML-encoded (resource names are
   attacker-controlled). Visual language of Azure DevOps: Fluent 2 type ramp, neutrals,
@@ -488,8 +494,10 @@ File: `adoscope.config.psd1`, a PowerShell data file read with `Import-PowerShel
   `InBaseline = $true`; the report gains `Baseline { New; Existing; Resolved; Unverified }`
   (`New` and `Existing` count open findings only: together they equal the unsuppressed findings).
   A baseline finding that is gone counts as **Resolved** only if the run could have seen
-  it: its check is `Evaluated` now, its project is in `Scope.Projects` (a finding without a
-  project: no project of the baseline's `Scope.Projects` is missing, since project data can
+  it: its check is `Evaluated` now, its project is in scope (compared by `ProjectId` against
+  `Scope.ProjectIds` when both reports have them, otherwise by name: a renamed project is the
+  same project, a new project with a deleted one's name is not; a finding without a
+  project: no project of the baseline's scope is missing, since project data can
   produce it, e.g. AGT001 pools; a baseline written before 0.3.0 has no `Scope` and never
   proves it), and the check's
   effective parameters equal those in the baseline's `Rules`. Otherwise it is
@@ -502,8 +510,8 @@ File: `adoscope.config.psd1`, a PowerShell data file read with `Import-PowerShel
   config, after that day (UTC, valid through it) nothing is accepted: findings are New again,
   `Baseline.Expired` is true, a warning and the HTML say so (14 days before, a warning).
 - `-BaselineOutPath <file>`: baseline file with `Kind = 'Baseline'`: tool, schema, version,
-  organization, time, `Scope`, `Rules` (Id, Parameters) and findings (CheckId, Project, Key,
-  Fingerprint, Suppressed) only: project and item names stay, titles, details, resource and
+  organization, time, `Scope` (with `ProjectIds`), `Rules` (Id, Parameters) and findings
+  (CheckId, Project, ProjectId, Key, Fingerprint, Suppressed) only: project and item names stay, titles, details, resource and
   user names do not. Review it before committing. The template
   commits it instead of a full report.
 - `adoscope.ps1` (CI wrapper, the only place that calls `exit`): `-FailOn

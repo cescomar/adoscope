@@ -30,7 +30,7 @@ function ConvertTo-AdoScopeBaselineJson {
         Scope         = $Report.Scope
         Rules         = @($Report.Rules | ForEach-Object { [ordered]@{ Id = $_.Id; Parameters = $_.Parameters } })
         Findings      = @($Report.Findings | Sort-Object CheckId, Fingerprint | ForEach-Object {
-                [ordered]@{ CheckId = $_.CheckId; Project = $_.Project; Key = $_.Key; Fingerprint = $_.Fingerprint; Suppressed = $_.Suppressed }
+                [ordered]@{ CheckId = $_.CheckId; Project = $_.Project; ProjectId = $_.ProjectId; Key = $_.Key; Fingerprint = $_.Fingerprint; Suppressed = $_.Suppressed }
             })
     } | ConvertTo-Json -Depth 10
 }

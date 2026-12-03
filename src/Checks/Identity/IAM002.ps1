@@ -25,16 +25,19 @@
             }
         }
         foreach ($descriptor in $admins.Keys) {
-            $entitlement = $entitlementByDescriptor[$descriptor]
-            if (-not $entitlement) { continue }   # no license record (for example a service principal): last access unknown
-            $last = $entitlement['lastAccessedDate'] -as [datetime]
-            $never = -not $last -or $last.Year -le 1
-            $since = if ($never) { $entitlement['dateCreated'] -as [datetime] } else { $last }
-            if (-not $since) { continue }
-            $days = [int]($now - $since.ToUniversalTime()).TotalDays
-            if ($days -lt $Parameters.days) { continue }
             $member = $admins[$descriptor].Member
             $label = if ($member['principalName']) { $member.principalName } else { $descriptor }
+            # Service principals and managed identities have no sign-in record here: out of scope, not unknown.
+            if ($member['subjectKind'] -eq 'servicePrincipal') { continue }
+            $entitlement = $entitlementByDescriptor[$descriptor]
+            # ${...}: in '$entitlement?' the '?' would be part of the variable name.
+            $last = ${entitlement}?['lastAccessedDate'] -as [datetime]
+            $never = -not $last -or $last.Year -le 1
+            $since = if ($never) { ${entitlement}?['dateCreated'] -as [datetime] } else { $last }
+            # A person whose activity cannot be read is not "active": the check is Partial, never clean.
+            if (-not $since) { New-AdoScopeUnknown -Reason "no license record or access date for administrator '$label'"; continue }
+            $days = [int]($now - $since.ToUniversalTime()).TotalDays
+            if ($days -lt $Parameters.days) { continue }
             $when = if ($never) { "Never signed in (added $days days ago)" } else { "Last access $days days ago" }
             New-AdoScopeFinding -Resource $label -ResourceId $descriptor `
                 -Detail "$when; threshold $($Parameters.days) days. Administrator in: $(($admins[$descriptor].Groups | Sort-Object) -join ', ')."

@@ -157,7 +157,7 @@ Describe 'Baseline governance (report schema 2)' {
         $data = Get-Content $path -Raw | ConvertFrom-Json
         $data.Kind | Should -Be 'Baseline'
         @($data.PSObject.Properties.Name) | Should -Be 'Tool', 'SchemaVersion', 'Kind', 'Version', 'Organization', 'GeneratedAt', 'Scope', 'Rules', 'Findings'
-        @($data.Findings | ForEach-Object { $_.PSObject.Properties.Name } | Sort-Object -Unique) | Should -Be 'CheckId', 'Fingerprint', 'Key', 'Project', 'Suppressed'
+        @($data.Findings | ForEach-Object { $_.PSObject.Properties.Name } | Sort-Object -Unique) | Should -Be 'CheckId', 'Fingerprint', 'Key', 'Project', 'ProjectId', 'Suppressed'
         $report = Invoke-AdoScope -ContextPath $contextPath -BaselinePath $path -Quiet -PassThru
         $report.Baseline.New | Should -Be 0
         $report.Baseline.Resolved + $report.Baseline.Unverified | Should -Be 0
@@ -170,6 +170,21 @@ Describe 'Baseline governance (report schema 2)' {
         $after = Invoke-AdoScope -ContextPath $renamed -Quiet -PassThru -WarningAction SilentlyContinue
         $id = { param($r) @($r.Findings | Where-Object CheckId -eq 'SEC009').Fingerprint | Sort-Object }
         @(& $id $after) | Should -Be @(& $id $before)
+    }
+
+    It 'resolves by project id: a renamed project proves a fix, a new project with the old name does not' {
+        # A gone SEC009 finding of project 'api' (id ...a2); SEC009 is Evaluated in every run below.
+        $path = Write-Baseline -Name 'with-gone.json' -Change {
+            param($d) $d.Findings += @{ CheckId = 'SEC009'; Project = 'api'; ProjectId = '00000000-0000-0000-0000-0000000000a2'; Fingerprint = 'd' * 64 }
+        }
+        $renamed = Join-Path $TestDrive 'renamed2.json'
+        (Get-Content $contextPath -Raw) -replace '"name": "api"', '"name": "api-v2"' | Set-Content $renamed
+        # Compare with the same run without the injected row: only that row may change the count.
+        $resolved = { param($Context, $Baseline) (Invoke-AdoScope -ContextPath $Context -BaselinePath $Baseline -Quiet -PassThru -WarningAction SilentlyContinue).Baseline.Resolved }
+        (& $resolved $renamed $path) - (& $resolved $renamed $fullPath) | Should -Be 1
+        $reused = Join-Path $TestDrive 'reused.json'
+        (Get-Content $contextPath -Raw) -replace '0000000000a2', '0000000000b2' | Set-Content $reused   # same name 'api', new project
+        (& $resolved $reused $path) - (& $resolved $reused $fullPath) | Should -Be 0
     }
 
     It 'rejects a baseline of a newer report schema' {

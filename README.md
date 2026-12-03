@@ -14,7 +14,7 @@ Every finding explains **why it matters** and **how to fix it**, and every secur
 check is mapped to the [OWASP Top 10 CI/CD Security Risks](https://owasp.org/www-project-top-10-ci-cd-security-risks/).
 
 ```
-adoscope 0.5.0 - organization 'fabrikam' - data collected 2026-11-28 09:12 UTC (Live), 12 project(s)
+adoscope 0.6.0 - organization 'fabrikam' - data collected 2026-11-28 09:12 UTC (Live), 12 project(s)
 
 Critical (1)
   [SEC011] Credential stored as a plain-text variable in a pipeline definition (1)
@@ -85,9 +85,9 @@ Requires PowerShell 7.2+ on Windows, Linux or macOS (use a [supported release](h
 7.2 is out of support). No other dependencies.
 
 ```powershell
-Install-PSResource adoscope -Version 0.5.0     # or: Install-Module adoscope -RequiredVersion 0.5.0
+Install-PSResource adoscope -Version 0.6.0     # or: Install-Module adoscope -RequiredVersion 0.6.0
 Import-Module adoscope
-# Without the Gallery: git clone --branch v0.5.0 --depth 1 https://github.com/cescomar/adoscope.git
+# Without the Gallery: git clone --branch v0.6.0 --depth 1 https://github.com/cescomar/adoscope.git
 #                      Import-Module ./adoscope/adoscope.psd1
 
 # Credentials, first match wins: -AccessToken, -Pat, $env:AZURE_DEVOPS_EXT_PAT,
@@ -150,6 +150,10 @@ findings once, review it, and the build fails only on findings that are *new*.
 ./adoscope.ps1 -Organization fabrikam -BaselinePath ./adoscope.baseline.json                                           # every run
 ```
 
+A baseline does not waive coverage: with `-FailOn None` the run still exits 2 if a check
+could not be evaluated (AGT001 without `trustGroups`, data unreadable). Configure or disable
+those checks first, or pass `-AllowIncompleteCoverage` knowingly.
+
 The baseline file holds fingerprints with project and variable or setting names, but no details or user names, one per thing to fix: a
 second plain-text secret in an accepted variable group is a new finding. Accepted debt
 should not be forever: set `BaselineExpires = 'yyyy-MM-dd'` in the config, and after that
@@ -160,12 +164,29 @@ A known finding counts as *resolved* only when the run could have seen it (check
 evaluated, project in scope, same parameters). One that vanished because of a 403, a
 narrower scope or a changed threshold is reported as *unverified*, never as fixed.
 
-**Upgrading from 0.5 or earlier.** Finding fingerprints changed (report schema 2): they use
-the project id instead of its name, and secrets and pipeline settings get one finding each.
-Old baselines and fingerprint suppressions keep working, but they accept a whole resource
-(adoscope warns): regenerate the baseline with `-BaselineOutPath` and replace fingerprint
-suppressions with the new fingerprints. In GitHub code scanning the alerts of SEC005, SEC009,
-SEC011 and SEC012 are new alerts once (one per item); close the old ones.
+**Upgrading from 0.5 or earlier** (report schema 2):
+
+- *Findings are split*: SEC005, SEC009, SEC011 and SEC012 report one finding per setting or
+  variable, so counts go up. SEC005 also checks `enforceJobAuthScopeForReleases`: an
+  unchanged organization can get a new SEC005 finding; review it before accepting it.
+- *Every fingerprint changed* (project id instead of name, one per item). Old baselines and
+  fingerprint suppressions keep working but accept a whole resource, and adoscope warns.
+  In GitHub code scanning the alerts may be recreated once (fingerprint key `adoscope/v2`):
+  after the first upload, review and close the old ones that remain open.
+- *Migrate suppressions*: take the new fingerprints from a JSON report, keep only the
+  items you accept, then regenerate the baseline:
+
+```powershell
+./adoscope.ps1 -Organization fabrikam -ConfigPath ./adoscope.config.psd1 -JsonPath ./report.json -FailOn None -AllowIncompleteCoverage
+(Get-Content ./report.json -Raw | ConvertFrom-Json).Findings |
+    Where-Object CheckId -eq 'SEC009' | Format-List CheckId, Project, Resource, Key, Fingerprint, Suppressed
+# Replace each old Fingerprint entry in adoscope.config.psd1 with one entry per accepted item, then:
+./adoscope.ps1 -Organization fabrikam -ConfigPath ./adoscope.config.psd1 -BaselineOutPath ./adoscope.baseline.json -FailOn None
+```
+
+IAM002 can now be *Partial*: a person in an administrator group without a license record or
+access date cannot be assessed (typically someone who got access through a group and never
+signed in). Remove them from the group, or accept the gap with `-AllowIncompleteCoverage`.
 
 **Azure Pipelines:** [templates/azure-pipelines.yml](templates/azure-pipelines.yml) runs a
 weekly audit with a workload identity federation service connection, fetches adoscope by

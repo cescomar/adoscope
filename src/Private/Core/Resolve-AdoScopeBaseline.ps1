@@ -41,13 +41,21 @@ function Resolve-AdoScopeBaseline {
 
     # A finding without a project can still come from project data (AGT001 pools): only a scope
     # that covers every previously scanned project proves it gone. Reports before 0.3.0 have no
-    # Scope: they did not record their projects, so they prove nothing here.
+    # Scope: they did not record their projects, so they prove nothing here. Project ids (0.6.0+)
+    # are compared when both sides have them: a renamed project is the same project, a new
+    # project reusing a deleted one's name is not.
     $scopeKnown = $previous.Data['Scope'] -is [System.Collections.IDictionary]
-    $dropped = @($previous.Data['Scope']?['Projects'] | Where-Object { $_ -notin $Report.Scope.Projects })
+    $currentIds = if ($Report.Scope -is [System.Collections.IDictionary]) { $Report.Scope['ProjectIds'] } elseif ($Report.Scope.PSObject.Properties['ProjectIds']) { $Report.Scope.ProjectIds } else { $null }
+    $byId = $scopeKnown -and $previous.Data.Scope.ContainsKey('ProjectIds') -and $null -ne $currentIds
+    # @(): an if-expression unrolls a one-element array to a scalar.
+    $dropped = @(if ($byId) { $previous.Data.Scope['ProjectIds'] | Where-Object { $_ -notin $currentIds } }
+        else { $previous.Data['Scope']?['Projects'] | Where-Object { $_ -notin $Report.Scope.Projects } })
     $resolved = 0; $unverified = 0
     foreach ($old in $known.Values | Where-Object { -not $current.Contains($_.Fingerprint) }) {
         $id = $old['CheckId']
-        $inScope = if ($old['Project']) { $old['Project'] -in $Report.Scope.Projects } else { $scopeKnown -and $dropped.Count -eq 0 }
+        $inScope = if ($old['ProjectId'] -and $byId) { $old['ProjectId'] -in $currentIds }
+        elseif ($old['Project']) { $old['Project'] -in $Report.Scope.Projects }
+        else { $scopeKnown -and $dropped.Count -eq 0 }
         $proven = $status[$id] -eq 'Evaluated' -and $inScope -and $then.ContainsKey($id) -and $then[$id] -eq $now[$id]
         if ($proven) { $resolved++ } else { $unverified++ }
     }

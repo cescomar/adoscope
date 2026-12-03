@@ -123,7 +123,8 @@ function Complete-AdoScopeFinding {
         $Finding.$key = $Check[$key]
     }
     $Finding.CheckId = $Check.Id
-    $project = if ($Finding.Project -and $ProjectId.ContainsKey($Finding.Project)) { $ProjectId[$Finding.Project] } else { $Finding.Project }
+    if ($Finding.Project -and $ProjectId.ContainsKey($Finding.Project)) { $Finding.ProjectId = $ProjectId[$Finding.Project] }
+    $project = if ($Finding.ProjectId) { $Finding.ProjectId } else { $Finding.Project }
     $Finding.Fingerprint = Get-AdoScopeFingerprint -CheckId $Check.Id -ResourceId $Finding.ResourceId -Project $project -Key $Finding.Key
     $Finding.LegacyFingerprint = Get-AdoScopeFingerprint -CheckId $Check.Id -ResourceId $Finding.ResourceId -Project $Finding.Project -Legacy
     $Finding

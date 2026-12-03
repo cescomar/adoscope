@@ -5,6 +5,11 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-03
+
+Verified on the live lab before release: all 19 expected findings, nothing else, every
+check with expected findings Evaluated (`lab/Test-AdoScopeLab.ps1`).
+
 ### Changed (breaking: report schema 2)
 
 - **One finding per thing to fix.** SEC009, SEC011 and SEC012 report each plain-text
@@ -15,8 +20,15 @@ versions follow [Semantic Versioning](https://semver.org/).
   project no longer turns its findings into new ones. Findings keep the old one as
   `LegacyFingerprint`; SARIF uses the key `adoscope/v2`. Report `SchemaVersion` is 2.
   Migration: baselines of schema 0/1 and fingerprint suppressions still match, but for every
-  item of their resource, with a warning to regenerate them. GitHub code scanning shows the
-  findings of these four checks as new alerts once.
+  item of their resource, with a warning to regenerate them. Every fingerprint changes, so
+  GitHub code scanning may recreate the alerts once; review and close the old ones.
+- Findings carry `ProjectId` and the report `Scope.ProjectIds`; the baseline compares
+  projects by id when both sides have them, so a fix in a renamed project counts as
+  Resolved and a new project reusing a deleted one's name proves nothing. The SARIF location
+  URI uses the project id (names stay in the logical location).
+- SEC009, SEC011 and SEC012 no longer tell to revoke a credential that may not be one: a
+  match on the name alone needs a look at the value first (the remediation says how to
+  exclude the name). Severity is unchanged.
 
 ### Added
 
@@ -41,6 +53,12 @@ versions follow [Semantic Versioning](https://semver.org/).
   above 3 s are warnings, not only verbose messages.
 - `lab/Test-AdoScopeLab.ps1` also fails when a check with expected findings is not
   Evaluated. `build.ps1` checks PowerShell 7.2 syntax compatibility (PSUseCompatibleSyntax).
+- IAM002 skipped every administrator without a license record and still reported Evaluated:
+  a person whose activity could not be read looked active. Service principals are now
+  skipped explicitly (out of scope), and a person without a license record or access date
+  makes IAM002 Partial.
+- SARIF reported `executionSuccessful = true` even when a check failed with an error; it is
+  false then (coverage gaps stay warning notifications).
 
 ### Fixed (baseline governance)
 
@@ -60,7 +78,7 @@ versions follow [Semantic Versioning](https://semver.org/).
   create (description is not the lab marker): it would have weakened that project's
   pipeline settings and added credential-shaped test data to it.
 
-### Changed
+### Changed (reports, checks, template)
 
 - `templates/azure-pipelines.yml` pinned to the commit of release v0.5.0.
 - SEC005 also requires `enforceJobAuthScopeForReleases`: `enforceJobAuthScope` limits
@@ -83,7 +101,7 @@ versions follow [Semantic Versioning](https://semver.org/).
   `yyyy-MM-dd HH:mm UTC`, disabled checks counted in the summary, stale suppressions listed
   under "Suppressions to review" with their reason.
 
-### Fixed
+### Fixed (reports, CI gate, coverage)
 
 - A severity override in the wrong case (`critical`) was accepted, then compared
   case-sensitively: the CI gate never failed on those findings, and the HTML report sorted
@@ -309,7 +327,8 @@ coverage (NotEvaluated / Partial), console, JSON, SARIF 2.1.0 and HTML reports, 
 with exit codes, configuration with expiring suppressions, baseline gate, parallel
 collection, nightly lab verification.
 
-[Unreleased]: https://github.com/cescomar/adoscope/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/cescomar/adoscope/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/cescomar/adoscope/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/cescomar/adoscope/compare/v0.4.1...v0.5.0
 [0.4.1]: https://github.com/cescomar/adoscope/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/cescomar/adoscope/compare/v0.3.1...v0.4.0

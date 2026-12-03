@@ -168,8 +168,12 @@ function New-AdoScopeReport {
     $report = [pscustomobject]@{
         PSTypeName   = 'AdoScope.Report'; Tool = 'adoscope'; SchemaVersion = $script:ReportSchemaVersion; Version = $MyInvocation.MyCommand.Module.Version.ToString()
         Organization = $Context.Organization; GeneratedAt = [datetime]::UtcNow.ToString('o')
-        # Provenance: when the data was read, how, and which projects it covers.
-        Scope        = [pscustomobject]@{ CollectedAt = $collectedAt.ToString('o'); Mode = $Mode; Projects = @($Context.Collections['Projects']?['Items'] | Where-Object { $_ } | ForEach-Object { [string]$_['name'] } | Sort-Object) }
+        # Provenance: when the data was read, how, and which projects it covers (names for people, ids for comparisons).
+        Scope        = [pscustomobject]@{
+            CollectedAt = $collectedAt.ToString('o'); Mode = $Mode
+            Projects    = @($Context.Collections['Projects']?['Items'] | Where-Object { $_ } | ForEach-Object { [string]$_['name'] } | Sort-Object)
+            ProjectIds  = @($Context.Collections['Projects']?['Items'] | Where-Object { $_ -and $_['id'] } | ForEach-Object { [string]$_['id'] } | Sort-Object)
+        }
         # What could not be read, from where, and which enabled checks it weakens.
         Collections  = @($Context.Collections.Keys | Sort-Object | ForEach-Object {
                 $name = $_; $collection = $Context.Collections[$name]

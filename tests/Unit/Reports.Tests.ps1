@@ -23,6 +23,18 @@ Describe 'Report writers' {
         $sarif = InModuleScope adoscope -Parameters @{ Report = $report } { param($Report) ConvertTo-AdoScopeSarifReport -Report $Report | ConvertFrom-Json -Depth 20 }
         $sarif.runs[0].results[0].suppressions[0].status | Should -Be 'accepted'
         $sarif.runs[0].invocations[0].toolExecutionNotifications[0].descriptor.id | Should -Be 'TST002'
+        # NotEvaluated is a coverage gap, not a tool failure.
+        $sarif.runs[0].invocations[0].executionSuccessful | Should -BeTrue
+    }
+
+    It 'SARIF marks the run failed when a check errored, and locates findings by project id' {
+        $fresh = Invoke-AdoScope @runArgs
+        $fresh.Checks = @($fresh.Checks) + [pscustomobject]@{ CheckId = 'TST009'; Status = 'Error'; Message = 'Check TST009 failed: boom' }
+        $sarif = InModuleScope adoscope -Parameters @{ Report = $fresh } { param($Report) ConvertTo-AdoScopeSarifReport -Report $Report | ConvertFrom-Json -Depth 20 }
+        $sarif.runs[0].invocations[0].executionSuccessful | Should -BeFalse
+        $f = $fresh.Findings[0]
+        $sarif.runs[0].results[0].locations[0].physicalLocation.artifactLocation.uri | Should -Match "/$([regex]::Escape($f.ProjectId))/"
+        $sarif.runs[0].results[0].locations[0].logicalLocations[0].fullyQualifiedName | Should -Be "$($f.Project)/$($f.Resource)"
     }
 
     It 'HTML-encodes finding values and has no external references' {

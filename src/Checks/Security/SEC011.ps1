@@ -4,8 +4,8 @@
     Category    = 'Security'
     Standards   = @('CICD-SEC-6')
     Severity    = 'Critical'
-    Rationale   = 'A pipeline variable not marked as secret is visible in the pipeline editor, returned by the REST API to anyone who can read the pipeline, and printed unmasked in logs. A credential stored this way must be considered leaked.'
-    Remediation = 'Revoke and rotate the credential now. Store the new one as a secret pipeline variable (lock icon), in a variable group linked to Azure Key Vault, or replace it with a service connection using workload identity federation.'
+    Rationale   = 'A pipeline variable not marked as secret is visible in the pipeline editor, returned by the REST API to anyone who can read the pipeline, and printed unmasked in logs. If it holds a credential, that credential must be considered leaked. A finding based on the name alone ("name suggests a credential") needs a look at the value first.'
+    Remediation = 'If the value is a credential: revoke and rotate it now, then store the new one as a secret pipeline variable (lock icon), in a variable group linked to Azure Key Vault, or replace it with a service connection using workload identity federation. If it is not (a name-only match such as a lifetime or a setting), add the name to nameExclusions in the config or suppress the finding with a reason.'
     # Only variables defined in the pipeline settings (UI); variables written in the YAML file itself are not read.
     Parameters  = @{
         namePatterns   = @('*pat', '*pat_*', '*password*', '*passwd*', '*pwd*', '*secret*', '*token*', '*apikey*', '*api_key*', '*connectionstring*', '*privatekey*')

@@ -11,7 +11,9 @@ function ConvertTo-AdoScopeSarifReport {
     $run = [ordered]@{
         tool        = @{ driver = @{ name = 'adoscope'; semanticVersion = $Report.Version; rules = $rules } }
         results     = $results
-        invocations = @(@{ executionSuccessful = $true; toolExecutionNotifications = $notifications })
+        # A check that threw is a tool failure (SARIF: error notification, executionSuccessful false);
+        # findings, NotEvaluated and Partial checks are not.
+        invocations = @(@{ executionSuccessful = -not @($Report.Checks | Where-Object Status -eq 'Error').Count; toolExecutionNotifications = $notifications })
     }
     [ordered]@{ '$schema' = 'https://json.schemastore.org/sarif-2.1.0.json'; version = '2.1.0'; runs = @($run) } |
         ConvertTo-Json -Depth 20
@@ -45,8 +47,10 @@ function ConvertTo-AdoScopeSarifResult {
     )
 
     $index = [array]::FindIndex($Rule, [Predicate[object]]{ param($item) $item.Id -eq $Finding.CheckId })
-    $project = if ($Finding.Project) { $Finding.Project } else { '_org' }
-    $uri = 'ado://{0}/{1}/{2}' -f (ConvertTo-AdoScopeUriSegment $Organization), (ConvertTo-AdoScopeUriSegment $project), (ConvertTo-AdoScopeUriSegment $Finding.ResourceId)
+    # The URI uses ids (stable across renames); names stay in the logical location for people.
+    $projectName = if ($Finding.Project) { $Finding.Project } else { '_org' }
+    $projectId = if ($Finding.PSObject.Properties['ProjectId'] -and $Finding.ProjectId) { $Finding.ProjectId } else { $projectName }
+    $uri = 'ado://{0}/{1}/{2}' -f (ConvertTo-AdoScopeUriSegment $Organization), (ConvertTo-AdoScopeUriSegment $projectId), (ConvertTo-AdoScopeUriSegment $Finding.ResourceId)
     $result = [ordered]@{
         ruleId              = $Finding.CheckId
         ruleIndex           = $index
@@ -54,7 +58,7 @@ function ConvertTo-AdoScopeSarifResult {
         message             = @{ text = $Finding.Detail }
         # Report schema 2 identity (one item of a resource): a new key, so viewers do not mix it with v1 alerts.
         partialFingerprints = @{ 'adoscope/v2' = $Finding.Fingerprint }
-        locations           = @(@{ physicalLocation = @{ artifactLocation = @{ uri = $uri } }; logicalLocations = @(@{ name = $Finding.Resource; fullyQualifiedName = "$project/$($Finding.Resource)"; kind = 'resource' }) })
+        locations           = @(@{ physicalLocation = @{ artifactLocation = @{ uri = $uri } }; logicalLocations = @(@{ name = $Finding.Resource; fullyQualifiedName = "$projectName/$($Finding.Resource)"; kind = 'resource' }) })
     }
     if ($Finding.Suppressed) { $result['suppressions'] = @(@{ kind = 'external'; status = 'accepted'; justification = $Finding.SuppressionReason }) }
     if ($HasBaseline) { $result['baselineState'] = if ($Finding.InBaseline) { 'unchanged' } else { 'new' } }

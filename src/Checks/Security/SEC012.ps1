@@ -4,8 +4,8 @@
     Category    = 'Security'
     Standards   = @('CICD-SEC-6')
     Severity    = 'Critical'
-    Rationale   = 'A release or stage variable not marked as secret is visible in the release editor, returned by the REST API to anyone who can read the release, and printed unmasked in deployment logs. A credential stored this way must be considered leaked.'
-    Remediation = 'Revoke and rotate the credential now. Store the new one as a secret variable (lock icon), in a variable group linked to Azure Key Vault, or replace it with a service connection using workload identity federation.'
+    Rationale   = 'A release or stage variable not marked as secret is visible in the release editor, returned by the REST API to anyone who can read the release, and printed unmasked in deployment logs. If it holds a credential, that credential must be considered leaked. A finding based on the name alone ("name suggests a credential") needs a look at the value first.'
+    Remediation = 'If the value is a credential: revoke and rotate it now, then store the new one as a secret variable (lock icon), in a variable group linked to Azure Key Vault, or replace it with a service connection using workload identity federation. If it is not (a name-only match such as a lifetime or a setting), add the name to nameExclusions in the config or suppress the finding with a reason.'
     Parameters  = @{
         namePatterns   = @('*pat', '*pat_*', '*password*', '*passwd*', '*pwd*', '*secret*', '*token*', '*apikey*', '*api_key*', '*connectionstring*', '*privatekey*')
         nameExclusions = @('*url', '*uri', '*endpoint', '*id', '*name', '*path', '*type', '*scope', '*expiry', '*expiration', '*length', '*header', '*audience', '*issuer')

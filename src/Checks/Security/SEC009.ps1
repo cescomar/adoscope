@@ -4,8 +4,8 @@
     Category    = 'Security'
     Standards   = @('CICD-SEC-6')
     Severity    = 'Critical'
-    Rationale   = 'A variable not marked as secret is shown in clear text in the UI, returned by the REST API to anyone who can read the variable group, and printed unmasked in pipeline logs. A credential stored this way must be considered leaked.'
-    Remediation = 'Revoke and rotate the credential now. Store the new one as a secret variable (lock icon) or, better, in Azure Key Vault linked to the variable group; prefer workload identity federation where the target supports it.'
+    Rationale   = 'A variable not marked as secret is shown in clear text in the UI, returned by the REST API to anyone who can read the variable group, and printed unmasked in pipeline logs. If it holds a credential, that credential must be considered leaked. A finding based on the name alone ("name suggests a credential") needs a look at the value first.'
+    Remediation = 'If the value is a credential: revoke and rotate it now, then store the new one as a secret variable (lock icon) or, better, in Azure Key Vault linked to the variable group; prefer workload identity federation where the target supports it. If it is not (a name-only match such as a lifetime or a setting), add the name to nameExclusions in the config or suppress the finding with a reason.'
     # Name hints catch credentials whose value pattern is unknown; values are never stored by the collector.
     # Exclusions drop names that point to a credential rather than hold it (TokenEndpoint, PasswordPolicyUrl).
     Parameters  = @{
