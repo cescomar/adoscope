@@ -51,14 +51,14 @@ Summary - Critical: 1, High: 2, Medium: 0, Low: 0, Info: 0 | suppressed: 0 | che
 
 ## What it checks
 
-34 checks. Full list with rationale, remediation, data source, OWASP mapping and
+36 checks. Full list with rationale, remediation, data source, OWASP mapping and
 parameters: **[docs/checks.md](docs/checks.md)**.
 
 | Area | Examples |
 |---|---|
 | Credentials | plain-text secrets in variable groups, pipeline and classic release variables; service connections, secret variable groups and secure files open to every pipeline; client secrets instead of workload identity federation; service connections unused for months |
 | Pipelines | production environments and classic release stages without approvals; release creators approving their own deployments; required template missing; fork PR builds with secrets; weakened pipeline security settings; classic pipelines |
-| Code and extensions | default branches without required reviewers; public projects; third-party extensions with write or execute scopes |
+| Code and extensions | default branches without required reviewers; users or groups allowed to bypass branch policies; build service identities that can force-push, bypass policies or change repository permissions; public projects; third-party extensions with write or execute scopes |
 | Identity | too many collection or project administrators; inactive administrators; guest administrators; organization not connected to Microsoft Entra ID; personal access tokens with full access, long lifetimes or valid in all organizations |
 | Agents | self-hosted pools shared across trust groups; outdated or long-offline agents |
 | Hygiene, cost, reliability | pipelines and repositories unused for months; paid licenses of inactive users; pipelines that fail too often |
@@ -279,9 +279,12 @@ Install-Module PSScriptAnalyzer -Scope CurrentUser
 - Azure DevOps Services only (not Azure DevOps Server).
 - Configuration audit, not a penetration test; it does not scan repository content
   for secrets.
-- 31 of 34 checks have been seen reporting on a live organization; SEC004, SEC006 and
+- 31 of 36 checks have been seen reporting on a live organization; SEC004, SEC006 and
   IAM003 are covered by offline tests only (SEC006 needs a GitHub or Bitbucket pipeline:
-  Azure Repos pipelines have no fork settings).
+  Azure Repos pipelines have no fork settings). SEC015 and SEC016 are seeded in the lab and
+  wait for its next run.
+- SEC016 sees permissions granted to the build service identity directly, not those it gets
+  through a group it was added to.
 - IAM008 (token valid in all organizations) has nothing left to find in Azure DevOps
   Services after 2027-01-27, when Microsoft
   [stops supporting those tokens](https://devblogs.microsoft.com/devops/retirement-of-global-personal-access-tokens-in-azure-devops/).

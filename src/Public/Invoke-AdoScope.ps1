@@ -177,7 +177,8 @@ function New-AdoScopeReport {
         # What could not be read, from where, and which enabled checks it weakens.
         Collections  = @($Context.Collections.Keys | Sort-Object | ForEach-Object {
                 $name = $_; $collection = $Context.Collections[$name]
-                $affected = if ($collection.Status -ne 'Ok') { @($Check | Where-Object { $name -in $_.Requires } | ForEach-Object Id | Sort-Object) } else { @() }
+                # @(): an if-expression unrolls a one-element array (JSON would get a string, or null for none).
+                $affected = @(if ($collection.Status -ne 'Ok') { $Check | Where-Object { $name -in $_.Requires } | ForEach-Object Id | Sort-Object })
                 [pscustomobject]@{ Name = $name; Status = $collection.Status; Count = @($collection.Items).Count; Error = $collection.Error; Source = ($script:CollectionSource[$name] -replace '`'); AffectedChecks = $affected }
             })
         Rules        = @($Check | ForEach-Object { New-AdoScopeReportRule -Check $_ -Override $Config.Parameters[$_.Id] })

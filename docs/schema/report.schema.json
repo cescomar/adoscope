@@ -1,0 +1,402 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "adoscope schema 2 report",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "Tool",
+    "SchemaVersion",
+    "Version",
+    "Organization",
+    "GeneratedAt",
+    "Scope",
+    "Collections",
+    "Rules",
+    "Checks",
+    "Suppressions",
+    "Baseline",
+    "Findings"
+  ],
+  "properties": {
+    "Tool": {
+      "const": "adoscope",
+      "enum": ["adoscope"]
+    },
+    "SchemaVersion": {
+      "const": 2,
+      "enum": [2]
+    },
+    "Version": {
+      "type": "string"
+    },
+    "Organization": {
+      "type": "string"
+    },
+    "GeneratedAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "Scope": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "CollectedAt",
+        "Mode",
+        "Projects",
+        "ProjectIds"
+      ],
+      "properties": {
+        "CollectedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "Mode": {
+          "enum": [
+            "Live",
+            "Offline"
+          ]
+        },
+        "Projects": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "ProjectIds": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "Collections": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "Name",
+          "Status",
+          "Count",
+          "Error",
+          "Source",
+          "AffectedChecks"
+        ],
+        "properties": {
+          "Name": {
+            "type": "string"
+          },
+          "Status": {
+            "enum": [
+              "Ok",
+              "Partial",
+              "Failed",
+              "Forbidden"
+            ]
+          },
+          "Count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "Error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "Source": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "AffectedChecks": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "Rules": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "Id",
+          "Title",
+          "Category",
+          "Severity",
+          "Rationale",
+          "Remediation",
+          "Standards",
+          "Parameters"
+        ],
+        "properties": {
+          "Id": {
+            "type": "string"
+          },
+          "Title": {
+            "type": "string"
+          },
+          "Category": {
+            "type": "string"
+          },
+          "Severity": {
+            "enum": [
+              "Info",
+              "Low",
+              "Medium",
+              "High",
+              "Critical"
+            ]
+          },
+          "Rationale": {
+            "type": "string"
+          },
+          "Remediation": {
+            "type": "string"
+          },
+          "Standards": {
+            "type": "array",
+            "items": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "Parameters": {
+            "type": "object"
+          }
+        }
+      }
+    },
+    "Checks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "CheckId",
+          "Status",
+          "Message"
+        ],
+        "properties": {
+          "CheckId": {
+            "type": "string"
+          },
+          "Status": {
+            "enum": [
+              "Evaluated",
+              "Partial",
+              "NotEvaluated",
+              "Error",
+              "Disabled"
+            ]
+          },
+          "Message": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      }
+    },
+    "Suppressions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "Check",
+          "Target",
+          "Reason",
+          "Expires",
+          "Status",
+          "Matched"
+        ],
+        "properties": {
+          "Check": {
+            "type": "string"
+          },
+          "Target": {
+            "type": "string"
+          },
+          "Reason": {
+            "type": "string"
+          },
+          "Expires": {
+            "type": "string",
+            "format": "date"
+          },
+          "Status": {
+            "enum": [
+              "Active",
+              "Expired",
+              "Unmatched"
+            ]
+          },
+          "Matched": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      }
+    },
+    "Baseline": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "Path",
+            "New",
+            "Existing",
+            "Resolved",
+            "Unverified",
+            "Expires",
+            "Expired"
+          ],
+          "properties": {
+            "Path": {
+              "type": "string"
+            },
+            "New": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "Existing": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "Resolved": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "Unverified": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "Expires": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "date"
+            },
+            "Expired": {
+              "type": "boolean"
+            }
+          }
+        }
+      ]
+    },
+    "Findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "CheckId",
+          "Project",
+          "ProjectId",
+          "Key",
+          "Fingerprint",
+          "Suppressed",
+          "Title",
+          "Category",
+          "Severity",
+          "Resource",
+          "ResourceId",
+          "Detail",
+          "Rationale",
+          "Remediation",
+          "LegacyFingerprint",
+          "SuppressionReason",
+          "InBaseline"
+        ],
+        "properties": {
+          "CheckId": {
+            "type": "string"
+          },
+          "Project": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ProjectId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "Key": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "Fingerprint": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "Suppressed": {
+            "type": "boolean"
+          },
+          "Title": {
+            "type": "string"
+          },
+          "Category": {
+            "type": "string"
+          },
+          "Severity": {
+            "enum": [
+              "Info",
+              "Low",
+              "Medium",
+              "High",
+              "Critical"
+            ]
+          },
+          "Resource": {
+            "type": "string"
+          },
+          "ResourceId": {
+            "type": "string"
+          },
+          "Detail": {
+            "type": "string"
+          },
+          "Rationale": {
+            "type": "string"
+          },
+          "Remediation": {
+            "type": "string"
+          },
+          "LegacyFingerprint": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "SuppressionReason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "InBaseline": {
+            "type": "boolean"
+          }
+        }
+      }
+    }
+  }
+}

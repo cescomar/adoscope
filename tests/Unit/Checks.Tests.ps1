@@ -25,6 +25,8 @@ Describe 'Built-in checks' {
         @{ Id = 'SEC012'; Expected = @('web-release', 'web-release') }           # definition and stage variables; secret and TokenUrl skipped
         @{ Id = 'SEC013'; Expected = @('Api Proxy', 'Auto Merge', 'Extension Admin') }   # extension_manage and user_impersonation count; read-only, data-store, disabled, built-in and trusted skipped
         @{ Id = 'SEC014'; Expected = @('api-generic', 'web-azure-cert', 'web-azure-legacy') }   # exactly 90 days counts; used 10 days ago and no usage data skipped
+        # Organization scope kept; denied, other-project and plain Contribute entries skipped; unresolved principal kept by descriptor.
+        @{ Id = 'SEC015'; Expected = @('(all projects) :: [contoso-sample]\Break Glass', 'api-svc :: Alice Example', 'web-lib :: Microsoft.TeamFoundation.Identity;S-1-9-1-unknown') }
         @{ Id = 'PIP001'; Expected = @('live', 'production') }                  # disabled check does not count; unreadable checks (prod-unreadable) are not "missing"
         @{ Id = 'PIP002'; Expected = @('live', 'prod-eu', 'production') }
         @{ Id = 'PIP003'; Expected = @('web-classic') }
@@ -53,6 +55,16 @@ Describe 'Built-in checks' {
         $f = @($result.Findings | Where-Object CheckId -eq 'SEC005' | Sort-Object Project, Key)
         ($f | ForEach-Object { "$($_.Project):$($_.Key)" }) | Should -Be 'api:enforceJobAuthScope', 'api:enforceSettableVar', 'web:enforceJobAuthScopeForReleases'
         $f[0].Detail | Should -Be "Setting 'enforceJobAuthScope' is disabled."
+    }
+
+    It 'SEC016 reports direct grants to build identities and is Partial when a principal has no name' {
+        # ForcePush and ManagePermissions on the project, one finding each, recognized by the provider name under a custom
+        # display name; the branch-scope grant (creator default) is skipped; the nameless principal could be a build service.
+        $check = $result.Checks | Where-Object CheckId -eq 'SEC016'
+        $check.Status | Should -Be 'Partial'
+        $check.Message | Should -Match 'could not be read'
+        @($result.Findings | Where-Object CheckId -eq 'SEC016' | ForEach-Object { "$($_.Resource) $($_.Key -replace '^.*\|')" } | Sort-Object) |
+            Should -Be '(all repositories) :: Release Bot ForcePush', '(all repositories) :: Release Bot ManagePermissions'
     }
 
     It 'one finding per exposed variable: <Id> <Key>' -ForEach @(

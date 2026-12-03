@@ -403,6 +403,31 @@ an empty list (200, not 404). `lab-generic-used` is called by `lab-usage`, an ag
 **Not yet observed:** whether history is per project for a shared connection, and how long
 Azure DevOps keeps it.
 
+SEC015 and SEC016 read `GitPermissions` (organization collection, one request): the access
+control lists of the Git Repositories security namespace (`2e9eb7ed-3c0a-47d4-87c1-0ffdd275fd87`)
+for token `repoV2` with `recurse=true&includeExtendedInfo=true` (organization, project,
+repository and branch scopes), then names from `vssps: _apis/identities?descriptors=`
+(legacy descriptors, 20 per request): `name` (custom display name if set, shown) and
+`providerName` (classified). An identity not returned keeps its descriptor; a failed batch
+marks its entries (`_error`, collection Partial) and keeps them. One item per
+entry: token, project and repository ids, branch (decoded from hex UTF-16LE), allow, deny,
+`effectiveAllow`/`effectiveDeny` (own bits when extended info is missing; omitted zero fields
+read as 0). Entries of projects outside the scope are ignored. Bits: ForcePush 8,
+PolicyExempt 128 (bypass when pushing), ManagePermissions 8192, PullRequestBypassPolicy 32768
+(bypass when completing pull requests). SEC015: any principal with either bypass allowed and
+not denied, at any scope; no default group has them (Microsoft Learn, default Git
+permissions), so nothing is exempted by name. SEC016: identities whose display or provider
+name is `* Build Service (*)` (a custom display name cannot hide one), with ForcePush, either
+bypass or ManagePermissions at organization, project or repository scope; a grant of these at
+those scopes to a principal without a name makes it Partial (it could be a build service);
+branch scopes are skipped (branch creators receive ForcePush and ManagePermissions on
+their branch). Findings: Resource `<repository | (all repositories) | (all projects)>[/branch]
+:: <principal>`, ResourceId the token, Key `<descriptor>|<permission>`. **Not evaluated:**
+group membership (a build identity added to a privileged group; a member of a bypass group
+denied elsewhere: SEC015 reports the group grant itself, not each member). **Not yet observed live:** ACL response shape and
+paging, identity names of groups (`[project]\Contributors` expected), the PAT scope needed;
+the lab seeds one grant of each and its next run confirms them.
+
 Standards: every Security, Identity, Pipelines and Agents check carries `Standards` with
 OWASP Top 10 CI/CD Security Risks ids (CICD-SEC-1..10), mapped from the official risk
 descriptions; a test enforces it. Hygiene, cost and reliability checks map to none. CIS was

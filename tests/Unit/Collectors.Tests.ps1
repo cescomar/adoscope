@@ -123,6 +123,47 @@ Describe 'Get-AdoReleaseDefinition' {
     }
 }
 
+Describe 'Get-AdoGitPermission' {
+    It 'flattens access control entries, decodes branch tokens and names principals' {
+        Mock Invoke-AdoScopeListRequest -ModuleName adoscope {
+            if ($Uri.AbsolutePath -like '*accesscontrollists*') {
+                $Uri.Query | Should -Match 'token=repoV2'
+                $Uri.Query | Should -Match 'recurse=true'
+                @{ token = 'repoV2/p1/r1/refs/heads/6d00610069006e00/'; acesDictionary = @{
+                        'd;group' = @{ descriptor = 'd;group'; allow = 32768; deny = 0; extendedInfo = @{ effectiveAllow = 32768 } } } }
+                @{ token = 'repoV2/p1'; acesDictionary = @{
+                        'd;nobody' = @{ descriptor = 'd;nobody'; allow = 128; deny = 0 } } }   # no extendedInfo: own bits
+            }
+            else {
+                $Uri.Host | Should -Be 'vssps.dev.azure.com'
+                @{ descriptor = 'd;group'; providerDisplayName = '[p]\Contributors'; isContainer = $true }
+            }
+        }
+        $items = @(InModuleScope adoscope { Get-AdoGitPermission -Organization 'o' -Auth ([pscustomobject]@{}) })
+        $branch = $items | Where-Object descriptor -eq 'd;group'
+        $branch.branch | Should -Be 'refs/heads/main'
+        $branch.repositoryId | Should -Be 'r1'
+        $branch.identity.name | Should -Be '[p]\Contributors'
+        $branch.effectiveDeny | Should -Be 0                      # omitted zero field
+        ($items | Where-Object descriptor -eq 'd;nobody').effectiveAllow | Should -Be 128
+        ($items | Where-Object descriptor -eq 'd;nobody').identity | Should -BeNullOrEmpty   # unresolved stays unnamed
+    }
+
+    It 'keeps the entries, marked, when principal names cannot be read' {
+        Mock Invoke-AdoScopeListRequest -ModuleName adoscope {
+            if ($Uri.AbsolutePath -like '*accesscontrollists*') {
+                @{ token = 'repoV2'; acesDictionary = @{ 'd;g' = @{ descriptor = 'd;g'; allow = 32768; deny = 0 } } }
+            }
+            else { throw 'HTTP 403 Forbidden' }
+        }
+        $items = @(InModuleScope adoscope { Get-AdoGitPermission -Organization 'o' -Auth ([pscustomobject]@{}) })
+        $items.Count | Should -Be 1
+        $items[0].effectiveAllow | Should -Be 32768
+        $items[0].identity | Should -BeNullOrEmpty
+        $items[0]._error | Should -Match 'HTTP 403'
+    }
+}
+
 Describe 'Get-AdoPersonalAccessToken' {
     It 'keeps metadata only, and turns an unreadable user into a Partial collection' {
         # Synthetic credential-shaped value (legacy PAT format), not a real token.

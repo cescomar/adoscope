@@ -5,9 +5,35 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- **SEC015** (High, CICD-SEC-1): a user or group allowed to bypass branch policies, when
+  pushing or when completing pull requests, at organization, project, repository or branch
+  scope. One finding per scope, principal and permission.
+- **SEC016** (High, CICD-SEC-5): a build service identity allowed to force-push, bypass
+  branch policies or manage permissions on repositories (organization, project or repository
+  scope; branch scopes, where branch creators get these by default, are skipped). Direct
+  grants only: permissions through group membership are not evaluated yet.
+- Both read the new `GitPermissions` collection: the Git security namespace ACLs
+  (`_apis/accesscontrollists`, one request) and principal names (`vssps: _apis/identities`).
+  Not yet observed on a live organization: the lab seeds one grant of each (run
+  `lab/Initialize-AdoScopeLab.ps1` again) and its next run confirms them. Expect new
+  findings against an existing baseline.
+- JSON Schemas for the report (schema 2) and the baseline file: `docs/schema/`, validated
+  against generated output on PowerShell 7.2 and 7.4.
+- HTML report: each finding shows its Key and its fingerprint, ready to copy into a
+  suppression.
+
 ### Changed
 
 - `templates/azure-pipelines.yml` pinned to the commit of release v0.6.0.
+- The `lab` workflow fails on the upstream repository when the lab is not configured,
+  instead of being skipped (a skipped nightly check looks like a passing one).
+
+### Fixed
+
+- Report `Collections[].AffectedChecks` was `null` for none and a string for one check in
+  JSON; it is always an array.
 
 ## [0.6.0] - 2026-12-03
 

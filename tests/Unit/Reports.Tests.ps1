@@ -45,6 +45,15 @@ Describe 'Report writers' {
         $html | Should -Not -Match 'https?://'
     }
 
+    It 'HTML exposes selectable full fingerprints and encoded finding keys' {
+        $fresh = Invoke-AdoScope @runArgs
+        $fresh.Findings[0].Key = '<setting>'
+        $html = InModuleScope adoscope -Parameters @{ Report = $fresh } { param($Report) ConvertTo-AdoScopeHtmlReport -Report $Report }
+        $html | Should -Match "<code[^>]*>$([regex]::Escape($fresh.Findings[0].Fingerprint))</code>"
+        $html | Should -Match 'Key: <code>&lt;setting&gt;</code>'
+        $html | Should -Not -Match '<setting>'
+    }
+
     It 'HTML marks findings new since the baseline and hides suppressed ones until asked' {
         $fresh = Invoke-AdoScope @runArgs
         $fresh.Baseline = [pscustomobject]@{ New = 1; Existing = 0; Resolved = 0; Unverified = 0 }

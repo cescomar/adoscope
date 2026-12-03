@@ -188,7 +188,9 @@ function ConvertTo-AdoScopeHtmlCheck {
             elseif ($_.InBaseline) { 'In baseline' }
             else { "<span class='tag new'>New</span>" }
             $project = if ($_.Project) { & $Encode $_.Project } else { '<i>organization</i>' }
-            "<tr data-suppressed='$($_.Suppressed.ToString().ToLowerInvariant())'$(if ($_.Suppressed) { " class='suppressed' hidden" })><td class='nowrap'>$project</td><td class='wrap'>$(& $Encode $_.Resource)</td><td class='wrap'>$(& $Encode $_.Detail)</td>$(if ($showStatus) { "<td>$status</td>" })</tr>"
+            $key = if ($_.Key) { "<div class='meta'>Key: <code>$(& $Encode $_.Key)</code></div>" } else { '' }
+            $identity = "<details class='meta'><summary>Fingerprint $(& $Encode $_.Fingerprint.Substring(0, 12))</summary><code style='overflow-wrap:anywhere'>$(& $Encode $_.Fingerprint)</code></details>"
+            "<tr data-suppressed='$($_.Suppressed.ToString().ToLowerInvariant())'$(if ($_.Suppressed) { " class='suppressed' hidden" })><td class='nowrap'>$project</td><td class='wrap'>$(& $Encode $_.Resource)$key$identity</td><td class='wrap'>$(& $Encode $_.Detail)</td>$(if ($showStatus) { "<td>$status</td>" })</tr>"
         }) -join ''
     $id = & $Encode $Rule.Id
     $expanded = $Rule.Severity -in $script:Severities[-1], $script:Severities[-2]
@@ -349,7 +351,7 @@ count.textContent='Showing '+shown+' of '+total+' checks, '+rows+' findings';emp
 const p=[];if(c.value)p.push('category '+c.value);if(s.value)p.push('severity '+s.value);if(x.checked)p.push('suppressed findings shown');scope.textContent=p.length?'Printed with filters: '+p.join(', ')+'.':'Printed without filters: all open findings.'}
 function reveal(id){const t=document.getElementById(id);if(t&&t.tagName==='DETAILS')t.open=true}
 document.addEventListener('click',e=>{const a=e.target.closest('a[href^="#"]');if(a)reveal(decodeURIComponent(a.getAttribute('href').slice(1)))});if(location.hash)reveal(decodeURIComponent(location.hash.slice(1)));
-let saved=[];addEventListener('beforeprint',()=>{saved=[...document.querySelectorAll('details')].map(d=>[d,d.open]);saved.forEach(([d])=>{d.open=true})});addEventListener('afterprint',()=>saved.forEach(([d,o])=>{d.open=o}));
+let saved=[];addEventListener('beforeprint',()=>{saved=[...document.querySelectorAll('details.check,details.sources')].map(d=>[d,d.open]);saved.forEach(([d])=>{d.open=true})});addEventListener('afterprint',()=>saved.forEach(([d,o])=>{d.open=o}));
 [c,s,x].forEach(e=>e.addEventListener('change',f));f()})();
 '@
 }

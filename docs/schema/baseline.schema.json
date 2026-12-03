@@ -1,0 +1,140 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "adoscope schema 2 baseline",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "Tool",
+    "SchemaVersion",
+    "Version",
+    "Organization",
+    "GeneratedAt",
+    "Scope",
+    "Kind",
+    "Rules",
+    "Findings"
+  ],
+  "properties": {
+    "Tool": {
+      "const": "adoscope",
+      "enum": ["adoscope"]
+    },
+    "SchemaVersion": {
+      "const": 2,
+      "enum": [2]
+    },
+    "Version": {
+      "type": "string"
+    },
+    "Organization": {
+      "type": "string"
+    },
+    "GeneratedAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "Scope": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "CollectedAt",
+        "Mode",
+        "Projects",
+        "ProjectIds"
+      ],
+      "properties": {
+        "CollectedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "Mode": {
+          "enum": [
+            "Live",
+            "Offline"
+          ]
+        },
+        "Projects": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "ProjectIds": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "Kind": {
+      "enum": [
+        "Baseline"
+      ]
+    },
+    "Rules": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "Id",
+          "Parameters"
+        ],
+        "properties": {
+          "Id": {
+            "type": "string"
+          },
+          "Parameters": {
+            "type": "object"
+          }
+        }
+      }
+    },
+    "Findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "CheckId",
+          "Project",
+          "ProjectId",
+          "Key",
+          "Fingerprint",
+          "Suppressed"
+        ],
+        "properties": {
+          "CheckId": {
+            "type": "string"
+          },
+          "Project": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ProjectId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "Key": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "Fingerprint": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "Suppressed": {
+            "type": "boolean"
+          }
+        }
+      }
+    }
+  }
+}

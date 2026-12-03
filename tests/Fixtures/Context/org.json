@@ -366,6 +366,31 @@
           "forkProtectionEnabled": true, "buildsEnabledForForks": false,
           "_project": { "id": "00000000-0000-0000-0000-0000000000a3", "name": "data" } }
       ]
+    },
+    "GitPermissions": {
+      "Status": "Ok",
+      "Items": [
+        { "token": "repoV2", "projectId": null, "repositoryId": null, "branch": null, "descriptor": "Microsoft.TeamFoundation.Identity;S-1-9-1-bg",
+          "allow": 32768, "deny": 0, "effectiveAllow": 32768, "effectiveDeny": 0, "identity": { "name": "[contoso-sample]\\Break Glass", "isContainer": true } },
+        { "token": "repoV2/00000000-0000-0000-0000-0000000000a1/00000000-0000-0000-0000-0000000000r2", "projectId": "00000000-0000-0000-0000-0000000000a1",
+          "repositoryId": "00000000-0000-0000-0000-0000000000r2", "branch": null, "descriptor": "Microsoft.TeamFoundation.Identity;S-1-9-1-webcontrib",
+          "allow": 128, "deny": 0, "effectiveAllow": 128, "effectiveDeny": 128, "identity": { "name": "[web]\\Contributors", "isContainer": true } },
+        { "token": "repoV2/00000000-0000-0000-0000-0000000000a1/00000000-0000-0000-0000-0000000000r2", "projectId": "00000000-0000-0000-0000-0000000000a1",
+          "repositoryId": "00000000-0000-0000-0000-0000000000r2", "branch": null, "descriptor": "Microsoft.TeamFoundation.Identity;S-1-9-1-unknown",
+          "allow": 128, "deny": 0, "effectiveAllow": 128, "effectiveDeny": 0, "identity": { "name": "", "providerName": "", "isContainer": false } },
+        { "token": "repoV2/00000000-0000-0000-0000-0000000000a2/00000000-0000-0000-0000-0000000000r3", "projectId": "00000000-0000-0000-0000-0000000000a2",
+          "repositoryId": "00000000-0000-0000-0000-0000000000r3", "branch": null, "descriptor": "Microsoft.IdentityModel.Claims.ClaimsIdentity;contoso\\alice@contoso.example",
+          "allow": 32772, "deny": 0, "effectiveAllow": 32772, "effectiveDeny": 0, "identity": { "name": "Alice Example", "isContainer": false } },
+        { "token": "repoV2/00000000-0000-0000-0000-0000000000a2", "projectId": "00000000-0000-0000-0000-0000000000a2", "repositoryId": null, "branch": null,
+          "descriptor": "Microsoft.TeamFoundation.ServiceIdentity;build-api", "allow": 8200, "deny": 0, "effectiveAllow": 8200, "effectiveDeny": 0,
+          "identity": { "name": "Release Bot", "providerName": "api Build Service (contoso-sample)", "isContainer": false } },
+        { "token": "repoV2/00000000-0000-0000-0000-0000000000a2/00000000-0000-0000-0000-0000000000r3/refs/heads/feature/x", "projectId": "00000000-0000-0000-0000-0000000000a2",
+          "repositoryId": "00000000-0000-0000-0000-0000000000r3", "branch": "refs/heads/feature/x", "descriptor": "Microsoft.TeamFoundation.ServiceIdentity;build-api",
+          "allow": 8, "deny": 0, "effectiveAllow": 8, "effectiveDeny": 0, "identity": { "name": "api Build Service (contoso-sample)", "isContainer": false } },
+        { "token": "repoV2/00000000-0000-0000-0000-0000000000zz", "projectId": "00000000-0000-0000-0000-0000000000zz", "repositoryId": null, "branch": null,
+          "descriptor": "Microsoft.TeamFoundation.Identity;S-1-9-1-other", "allow": 128, "deny": 0, "effectiveAllow": 128, "effectiveDeny": 0,
+          "identity": { "name": "[other]\\Contributors", "isContainer": true } }
+      ]
     }
   }
 }

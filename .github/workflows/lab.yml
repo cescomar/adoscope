@@ -13,13 +13,19 @@ permissions:
 
 jobs:
   lab:
-    # Skipped where the lab is not configured (forks, new clones).
-    if: ${{ vars.ADO_LAB_ORGANIZATION != '' }}
+    # Forks and new clones skip it. On the upstream repository a missing configuration fails
+    # the run: a silently skipped nightly check looks like a passing one.
+    if: ${{ vars.ADO_LAB_ORGANIZATION != '' || github.repository == 'cescomar/adoscope' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Require lab configuration
+        if: ${{ vars.ADO_LAB_ORGANIZATION == '' }}
+        shell: pwsh
+        run: |
+          throw 'Lab not configured: set the repository variable ADO_LAB_ORGANIZATION and the secret ADO_LAB_READ_PAT (see lab.yml header).'
       # No report artifact on purpose: it would expose organization-wide data on a public repository.
       - name: Verify lab findings
         shell: pwsh

@@ -17,5 +17,7 @@
   "SEC014 lab-azurerm-certificate",
   "SEC014 lab-azurerm-secret",
   "SEC014 lab-azurerm-wif",
-  "SEC014 lab-generic"
+  "SEC014 lab-generic",
+  "SEC015 adoscope-lab :: [adoscope-lab]\\Contributors",
+  "SEC016 adoscope-lab :: adoscope-lab Build Service ({organization})"
 ]

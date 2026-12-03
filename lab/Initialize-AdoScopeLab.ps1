@@ -13,7 +13,8 @@
     Manual mode and never contact Azure.
 
     Requires a PAT in $env:AZURE_DEVOPS_EXT_PAT with rights to create projects, pipelines,
-    service connections, push to the lab repository, run pipelines and change pipeline settings.
+    service connections, push to the lab repository, run pipelines, change pipeline settings,
+    read identities and manage repository permissions.
 
 .EXAMPLE
     ./lab/Initialize-AdoScopeLab.ps1 -Organization fabrikam -WhatIf
@@ -211,6 +212,49 @@ jobs:
     Write-Output "ran lab-usage: $($run.result)"
 }
 
+function Initialize-LabGitPermission {
+    [CmdletBinding(SupportsShouldProcess)]
+    param($Project, $Repo)
+    $namespace = '2e9eb7ed-3c0a-47d4-87c1-0ffdd275fd87'
+    $token = "repoV2/$($Project.id)/$($Repo.id)"
+    # Repository scope only: deleting the lab project removes these intentional grants.
+    # https://learn.microsoft.com/en-us/rest/api/azure/devops/security/access-control-lists/query?view=azure-devops-rest-7.1
+    $acls = (Invoke-LabApi GET "_apis/accesscontrollists/${namespace}?token=$([Uri]::EscapeDataString($token))&recurse=false").value
+    $acl = $acls | Where-Object token -eq $token | Select-Object -First 1
+    # [UNVERIFIED] The first live run must confirm the identities API returns
+    # '[project]\Contributors' as its exact provider/display name (also used by expected-findings.json).
+    $grants = @(
+        @{ Name = "[$($Project.name)]\Contributors"; Permission = 'PullRequestBypassPolicy'; Bit = 32768; Group = $true }
+        @{ Name = "$($Project.name) Build Service ($Organization)"; Permission = 'ForcePush'; Bit = 8; Group = $false }
+    )
+    foreach ($grant in $grants) {
+        # Use the legacy descriptor, not the Graph subjectDescriptor, for Security API ACEs.
+        # https://learn.microsoft.com/en-us/rest/api/azure/devops/ims/identities/read-identities?view=azure-devops-rest-7.1
+        $uri = "https://vssps.dev.azure.com/$Organization/_apis/identities?searchFilter=General&filterValue=$([Uri]::EscapeDataString($grant.Name))&queryMembership=None&api-version=7.1"
+        $identities = @((Invoke-RestMethod -Method GET -Uri $uri -Headers @{ Authorization = $authHeader }).value |
+                Where-Object { $_.providerDisplayName -eq $grant.Name -and [bool]$_.PSObject.Properties['isContainer']?.Value -eq $grant.Group })
+        if ($identities.Count -eq 0 -and -not $grant.Group) {
+            # https://learn.microsoft.com/en-us/azure/devops/pipelines/process/access-tokens?view=azure-devops
+            Write-Warning "SEC016 not seeded: '$($grant.Name)' does not exist yet. Run lab-usage in this project, then rerun this initializer; the project build identity is created only after a pipeline runs."
+            continue
+        }
+        if ($identities.Count -ne 1 -or -not $identities[0].descriptor) {
+            throw "Expected one exact identity '$($grant.Name)' with a legacy descriptor; found $($identities.Count). Confirm the identities API name before granting lab permissions."
+        }
+        $descriptor = $identities[0].descriptor
+        $ace = if ($acl) { $acl.acesDictionary.PSObject.Properties[$descriptor]?.Value } else { $null }
+        if ($ace -and ($ace.allow -band $grant.Bit) -eq $grant.Bit) { continue }
+        if (-not $PSCmdlet.ShouldProcess("$($Repo.name) :: $($grant.Name)", "Grant $($grant.Permission)")) { continue }
+        # Merge preserves unrelated permissions; do not replace the identity's ACE.
+        # https://learn.microsoft.com/en-us/rest/api/azure/devops/security/access-control-entries/set-access-control-entries?view=azure-devops-rest-7.1
+        $null = Invoke-LabApi POST "_apis/accesscontrolentries/$namespace" -Body @{
+            token = $token; merge = $true
+            accessControlEntries = @(@{ descriptor = $descriptor; allow = $grant.Bit; deny = 0; extendedInfo = @{} })
+        }
+        Write-Output "granted $($grant.Permission) to $($grant.Name) on $($Repo.name)"
+    }
+}
+
 function Initialize-LabLibrary {
     [CmdletBinding(SupportsShouldProcess)]
     param($Project)
@@ -328,6 +372,7 @@ Initialize-LabPipeline $project $repo
 Set-LabPipelineVariable $project
 Initialize-LabServiceConnection $project
 Initialize-LabServiceConnectionUsage $project $repo
+Initialize-LabGitPermission $project $repo
 Initialize-LabLibrary $project
 Initialize-LabEnvironment $project
 Initialize-LabProtectedRepository $project

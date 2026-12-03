@@ -4,6 +4,8 @@ report*.json
 *.sarif
 *.html
 !tests/Fixtures/**
+# Published JSON Schemas (report.schema.json matches report*.json above).
+!docs/schema/*.json
 # Generated from the synthetic fixtures by tools/Update-CheckDoc.ps1.
 !docs/sample-report.html
 testResults.xml
