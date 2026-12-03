@@ -45,10 +45,10 @@ parameters:
 variables:
   serviceConnection: adoscope-reader        # name of the workload identity federation connection
   organization: fabrikam                    # your organization (or set Organization in the config)
-  # Pinned to the reviewed commit of release v0.5.0: a tag can be moved, a commit SHA cannot.
+  # Pinned to the reviewed commit of release v0.6.0: a tag can be moved, a commit SHA cannot.
   # To upgrade, replace both values in a reviewed pull request.
-  adoscopeVersion: v0.5.0
-  adoscopeCommit: f45be4aac68a74aec586eef84e2da61169c2c5e7
+  adoscopeVersion: v0.6.0
+  adoscopeCommit: 822fc3edf03e519036b8db16beba227c16807a42
 
 pool:
   vmImage: ubuntu-latest

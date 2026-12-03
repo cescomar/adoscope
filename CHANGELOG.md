@@ -5,6 +5,10 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- `templates/azure-pipelines.yml` pinned to the commit of release v0.6.0.
+
 ## [0.6.0] - 2026-12-03
 
 Verified on the live lab before release: all 19 expected findings, nothing else, every
