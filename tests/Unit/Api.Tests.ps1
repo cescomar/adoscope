@@ -80,6 +80,54 @@ Describe 'Invoke-AdoScopeRequest' {
         Should -Invoke Invoke-WebRequest -ModuleName adoscope -Times 1 -Exactly
     }
 
+    It 'with -Cache reads a URI once per cache and hands out fresh objects; without a cache it always calls' {
+        Mock Invoke-WebRequest -ModuleName adoscope { New-Response 200 '{"value":[{"id":1}]}' }
+        $r = InModuleScope adoscope -Parameters @{ U = $uri; A = $auth } {
+            param($U, $A)
+            $script:ResponseCache = @{}
+            try {
+                $first = @(Invoke-AdoScopeListRequest -Uri $U -Auth $A -Cache)
+                $first[0]._project = 'mutated by one collector'
+                $second = @(Invoke-AdoScopeListRequest -Uri $U -Auth $A -Cache)
+            }
+            finally { $script:ResponseCache = $null }
+            $third = @(Invoke-AdoScopeListRequest -Uri $U -Auth $A -Cache)   # cache off
+            [pscustomobject]@{ Second = $second; Third = $third }
+        }
+        $r.Second[0].ContainsKey('_project') | Should -BeFalse
+        $r.Third[0].id | Should -Be 1
+        Should -Invoke Invoke-WebRequest -ModuleName adoscope -Times 2 -Exactly
+    }
+
+    It 'never caches a failed response' {
+        $script:calls = 0
+        Mock Invoke-WebRequest -ModuleName adoscope { $script:calls++; if ($script:calls -eq 1) { New-Response 403 '{"message":"denied"}' } else { New-Response 200 '{"value":[]}' } }
+        InModuleScope adoscope -Parameters @{ U = $uri; A = $auth } {
+            param($U, $A)
+            $script:ResponseCache = @{}
+            try {
+                { Invoke-AdoScopeRequest -Uri $U -Auth $A -Cache } | Should -Throw '*HTTP 403*'
+                (Invoke-AdoScopeRequest -Uri $U -Auth $A -Cache).Content.value.Count | Should -Be 0
+            }
+            finally { $script:ResponseCache = $null }
+        }
+        Should -Invoke Invoke-WebRequest -ModuleName adoscope -Times 2 -Exactly
+    }
+
+    It 'keys the cache by exact URI: continuation tokens differing only in case are different pages' {
+        Mock Invoke-WebRequest -ModuleName adoscope { New-Response 200 '{"value":[]}' }
+        InModuleScope adoscope -Parameters @{ A = $auth } {
+            param($A)
+            $script:ResponseCache = New-AdoScopeResponseCache
+            try {
+                $null = Invoke-AdoScopeRequest -Uri 'https://dev.azure.com/fabrikam-sample/_apis/projects?continuationToken=Ab' -Auth $A -Cache
+                $null = Invoke-AdoScopeRequest -Uri 'https://dev.azure.com/fabrikam-sample/_apis/projects?continuationToken=ab' -Auth $A -Cache
+            }
+            finally { $script:ResponseCache = $null }
+        }
+        Should -Invoke Invoke-WebRequest -ModuleName adoscope -Times 2 -Exactly
+    }
+
     It 'pauses when a successful response announces throttling, and still returns the data' {
         Mock Start-Sleep -ModuleName adoscope {}
         Mock Invoke-WebRequest -ModuleName adoscope { New-Response 200 '{"count":2}' @{ 'Retry-After' = '3'; 'X-RateLimit-Remaining' = '0' } }

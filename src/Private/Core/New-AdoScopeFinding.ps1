@@ -5,6 +5,8 @@ function New-AdoScopeFinding {
         metadata (CheckId, Title, Severity, ...) and the fingerprints. One finding is one thing
         to fix: when a resource holds several (variables of a group, settings of a project),
         each gets its own finding with -Key naming it, so a new one is never hidden by an old one.
+        -Severity overrides the check's severity for this finding only, when the evidence is weaker
+        (a credential recognized by its name alone); the check validates the value.
     #>
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '',
         Justification = 'Creates an in-memory object only; no system state changes.')]
@@ -15,7 +17,8 @@ function New-AdoScopeFinding {
         [Parameter(Mandatory)][string]$ResourceId,
         [Parameter(Mandatory)][string]$Detail,
         [string]$Project,
-        [string]$Key
+        [string]$Key,
+        [string]$Severity
     )
 
     [pscustomobject]@{
@@ -23,7 +26,7 @@ function New-AdoScopeFinding {
         CheckId           = $null
         Title             = $null
         Category          = $null
-        Severity          = $null
+        Severity          = if ($Severity) { $Severity } else { $null }   # $null: the check's severity
         Project           = if ($Project) { $Project } else { $null }
         ProjectId         = $null   # filled by the runner from the Projects collection; $null if unknown
         Resource          = $Resource

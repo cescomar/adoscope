@@ -8,10 +8,12 @@ $script:ProjectCollectors = [ordered]@{
     VariableGroups       = 'Get-AdoVariableGroup'
     SecureFiles          = 'Get-AdoSecureFile'
     Environments         = 'Get-AdoEnvironment'
+    EnvironmentPermissions = 'Get-AdoEnvironmentPermission'
     Repositories         = 'Get-AdoRepository'
     RepositoryActivity   = 'Get-AdoRepositoryActivity'
     Policies             = 'Get-AdoPolicy'
     AgentQueues          = 'Get-AdoAgentQueue'
+    QueuePermissions     = 'Get-AdoQueuePermission'
     ReleaseDefinitions   = 'Get-AdoReleaseDefinition'
 }
 # Organization-wide; not affected by -Project.
@@ -35,10 +37,12 @@ $script:CollectionSource = [ordered]@{
     VariableGroups       = '`{project}/_apis/distributedtask/variablegroups` + pipeline permissions (values discarded)'
     SecureFiles          = '`{project}/_apis/distributedtask/securefiles` + pipeline permissions'
     Environments         = '`{project}/_apis/distributedtask/environments` + check configurations'
+    EnvironmentPermissions = '`{project}/_apis/distributedtask/environments` + pipeline permissions'
     Repositories         = '`{project}/_apis/git/repositories`'
     RepositoryActivity   = '`{project}/_apis/git/repositories/{id}/commits` (latest commit)'
     Policies             = '`{project}/_apis/policy/configurations`'
     AgentQueues          = '`{project}/_apis/distributedtask/queues`'
+    QueuePermissions     = '`{project}/_apis/distributedtask/queues` + pipeline permissions of self-hosted queues'
     AgentPools           = '`_apis/distributedtask/pools` + agents of self-hosted pools'
     UserEntitlements     = '`vsaex: _apis/userentitlements`'
     AdminGroups          = '`vssps: _apis/graph/groups`, `graph/users`, `graph/Memberships` (admin groups, nested groups expanded)'
@@ -98,28 +102,34 @@ function Get-AdoScopeContext {
                         @{ Items = @(); Errors = @([pscustomobject]@{
                                 Project = $_.name
                                 Exception = [System.Exception]::new('Project collector returned no outcome.')
+                                Whole = $true
                             }) }
                     }
                 })
-            $context.Collections[$name] = ConvertTo-AdoScopeCollection -Name $name -Item @($data | ForEach-Object { $_.Items }) -Failure @($data | ForEach-Object { $_.Errors })
+            $context.Collections[$name] = ConvertTo-AdoScopeCollection -Name $name -Item @($data | ForEach-Object { $_.Items }) -Failure @($data | ForEach-Object { $_.Errors }) -ProjectCount $projects.Count
         }
     }
 
-    foreach ($name in $script:OrganizationCollectors.Keys | Where-Object { $_ -in $Collection }) {
-        Write-Progress -Activity 'adoscope: collecting' -Status "organization: $name"
-        try {
-            $items = @(& $script:OrganizationCollectors[$name] -Organization $Organization -Auth $Auth)
-            # A failed secondary call marks only its item (Add-AdoScopeEnrichment): collection becomes Partial.
-            $failures = @($items | Where-Object { $_ -is [hashtable] -and $_['_error'] } | ForEach-Object {
-                    [pscustomobject]@{ Project = '(organization)'; Exception = [System.Exception]::new($_._error) }
-                })
-            $context.Collections[$name] = ConvertTo-AdoScopeCollection -Name $name -Item $items -Failure $failures
-        }
-        catch {
-            $failure = [pscustomobject]@{ Project = '(organization)'; Exception = $_.Exception }
-            $context.Collections[$name] = ConvertTo-AdoScopeCollection -Name $name -Item @() -Failure $failure
+    # Collections that list the same resources (UserEntitlements, PersonalAccessTokens) share one read of the list.
+    $script:ResponseCache = New-AdoScopeResponseCache
+    try {
+        foreach ($name in $script:OrganizationCollectors.Keys | Where-Object { $_ -in $Collection }) {
+            Write-Progress -Activity 'adoscope: collecting' -Status "organization: $name"
+            try {
+                $items = @(& $script:OrganizationCollectors[$name] -Organization $Organization -Auth $Auth)
+                # A failed secondary call marks only its item (Add-AdoScopeEnrichment): collection becomes Partial.
+                $failures = @($items | Where-Object { $_ -is [hashtable] -and $_['_error'] } | ForEach-Object {
+                        [pscustomobject]@{ Project = '(organization)'; Exception = [System.Exception]::new($_._error) }
+                    })
+                $context.Collections[$name] = ConvertTo-AdoScopeCollection -Name $name -Item $items -Failure $failures
+            }
+            catch {
+                $failure = [pscustomobject]@{ Project = '(organization)'; Exception = $_.Exception }
+                $context.Collections[$name] = ConvertTo-AdoScopeCollection -Name $name -Item @() -Failure $failure
+            }
         }
     }
+    finally { $script:ResponseCache = $null }
     Write-Progress -Activity 'adoscope: collecting' -Completed
     $context
 }
@@ -173,21 +183,28 @@ function Get-AdoScopeProjectData {
     )
 
     $data = @{}
-    foreach ($name in $Collection) {
-        $items = [System.Collections.Generic.List[object]]::new()
-        $errors = [System.Collections.Generic.List[object]]::new()
-        try {
-            foreach ($item in & $script:ProjectCollectors[$name] -Organization $Organization -Auth $Auth -Project $Project) {
-                $items.Add($item)
-                # A failed secondary call marks only its item (Add-AdoScopeEnrichment).
-                if ($item -is [hashtable] -and $item['_error']) {
-                    $errors.Add([pscustomobject]@{ Project = $Project.name; Exception = [System.Exception]::new($item._error) })
+    # Collections that list the same resources (ServiceConnections and ServiceConnectionUsage, ...) share one
+    # read of the list per project; the cache lives only while this project is collected.
+    $script:ResponseCache = New-AdoScopeResponseCache
+    try {
+        foreach ($name in $Collection) {
+            $items = [System.Collections.Generic.List[object]]::new()
+            $errors = [System.Collections.Generic.List[object]]::new()
+            try {
+                foreach ($item in & $script:ProjectCollectors[$name] -Organization $Organization -Auth $Auth -Project $Project) {
+                    $items.Add($item)
+                    # A failed secondary call marks only its item (Add-AdoScopeEnrichment).
+                    if ($item -is [hashtable] -and $item['_error']) {
+                        $errors.Add([pscustomobject]@{ Project = $Project.name; Exception = [System.Exception]::new($item._error) })
+                    }
                 }
             }
+            # Whole: the project's items are missing (not just one item's enrichment), so absence there proves nothing.
+            catch { $errors.Add([pscustomobject]@{ Project = $Project.name; Exception = $_.Exception; Whole = $true }) }
+            $data[$name] = @{ Items = $items.ToArray(); Errors = $errors.ToArray() }
         }
-        catch { $errors.Add([pscustomobject]@{ Project = $Project.name; Exception = $_.Exception }) }
-        $data[$name] = @{ Items = $items.ToArray(); Errors = $errors.ToArray() }
     }
+    finally { $script:ResponseCache = $null }
     [pscustomobject]@{ Project = $Project.name; Data = $data }
 }
 
@@ -197,7 +214,9 @@ function ConvertTo-AdoScopeCollection {
     param(
         [Parameter(Mandatory)][string]$Name,
         [Parameter(Mandatory)][AllowEmptyCollection()][object[]]$Item,
-        [Parameter(Mandatory)][AllowEmptyCollection()][object[]]$Failure
+        [Parameter(Mandatory)][AllowEmptyCollection()][object[]]$Failure,
+        # Projects a project collection was read for: one that answered with an empty list still counts as read.
+        [int]$ProjectCount = 0
     )
 
     if (-not $Failure) { return @{ Status = 'Ok'; Items = $Item; Error = $null } }
@@ -208,6 +227,21 @@ function ConvertTo-AdoScopeCollection {
             $code = $_.Exception.PSObject.Properties['StatusCode']?.Value
             $code -in [System.Net.HttpStatusCode]::Forbidden, [System.Net.HttpStatusCode]::Unauthorized
         })
-    $status = if ($Item) { 'Partial' } elseif ($denied.Count -eq $Failure.Count) { 'Forbidden' } else { 'Failed' }
-    @{ Status = $status; Items = $Item; Error = $message }
+    # Projects whose items could not be listed at all: a check must not read "nothing found there" as "nothing there".
+    # Only project failures set Whole; '(organization)' may be a real project name, so it is not filtered out.
+    $unread = @($Failure | Where-Object { $_.PSObject.Properties['Whole'] } | ForEach-Object { [string]$_.Project } | Sort-Object -Unique)
+    $status = if ($Item -or $ProjectCount -gt $unread.Count) { 'Partial' } elseif ($denied.Count -eq $Failure.Count) { 'Forbidden' } else { 'Failed' }
+    @{ Status = $status; Items = $Item; Error = $message; UnreadProjects = $unread }
+}
+
+function New-AdoScopeResponseCache {
+    <# Response cache keyed by URI. Ordinal: continuation tokens are case-sensitive, a default hashtable is not. #>
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '',
+        Justification = 'Creates an in-memory dictionary only; no system state changes.')]
+    [CmdletBinding()]
+    [OutputType([System.Collections.Generic.Dictionary[string, object]])]
+    param()
+
+    # PowerShell does not enumerate dictionaries on output, so no unary comma is needed.
+    [System.Collections.Generic.Dictionary[string, object]]::new([StringComparer]::Ordinal)
 }

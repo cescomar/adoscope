@@ -23,10 +23,30 @@ versions follow [Semantic Versioning](https://semver.org/).
   against generated output on PowerShell 7.2 and 7.4.
 - HTML report: each finding shows its Key and its fingerprint, ready to copy into a
   suppression.
+- **PIP006** (Medium, CICD-SEC-5): a production environment open to every pipeline of the
+  project. **AGT004** (Medium, CICD-SEC-5): a production self-hosted agent pool open to every
+  pipeline of the project (empty pools skipped). Both recognize production by name, with the
+  patterns of PIP001, and read new collections, `EnvironmentPermissions` and `QueuePermissions`
+  (pipeline permissions, one call per environment and per self-hosted queue), so a 403 there
+  does not weaken PIP001, PIP002 or AGT001. Not yet run on a live organization.
+- SEC001 names the other projects a service connection is shared with.
+- `nameOnlySeverity` parameter of SEC009, SEC011 and SEC012 (default High).
 
 ### Changed
 
 - `templates/azure-pipelines.yml` pinned to the commit of release v0.6.0.
+- SEC009, SEC011 and SEC012 report a credential recognized by its name alone ("name suggests
+  a credential") at `nameOnlySeverity`, High by default, instead of Critical; a value in a
+  credential format stays Critical. Fingerprints are unchanged; the HTML report shows the
+  lower severity on the row. To keep the old behavior set `nameOnlySeverity = 'Critical'`.
+- Lists read by two collections are read once per run (service connections, environments,
+  agent queues, users): fewer requests on large organizations.
+- Pipeline permissions (service connections, variable groups, secure files, environments,
+  queues) keep only whether every pipeline is authorized: saved contexts no longer hold the
+  names and e-mails of who authorized each pipeline.
+- HTML report: the severity filter applies to each finding, not to its check.
+- A project collection read for some projects, even as empty lists, and denied for others is
+  Partial, not Forbidden or Failed.
 - The `lab` workflow fails on the upstream repository when the lab is not configured,
   instead of being skipped (a skipped nightly check looks like a passing one).
 
@@ -34,6 +54,9 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 - Report `Collections[].AffectedChecks` was `null` for none and a string for one check in
   JSON; it is always an array.
+- SEC003 reported the repositories of a project whose branch policies could not be read as
+  having no required reviewers. Such projects are now skipped (the check stays Partial);
+  collections record the projects they could not list (`UnreadProjects` in the context).
 
 ## [0.6.0] - 2026-12-03
 

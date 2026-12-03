@@ -25,7 +25,18 @@
                 $scopes[$key].Add($scope)
             }
         }
+        # Projects whose policies could not be listed: no policy found there is unknown, not missing (collection Partial).
+        # A context saved before UnreadProjects existed: a Partial collection then hides which projects failed, so
+        # projects without any policy item are treated as unread.
+        $policies = $Context.Collections.Policies
+        $unread = if ($policies.ContainsKey('UnreadProjects')) { @($policies.UnreadProjects) }
+        elseif ($policies.Status -ne 'Ok') {
+            $read = @($policies.Items | ForEach-Object { $_['_project']?['name'] })
+            @($Context.Collections.Repositories.Items | ForEach-Object { $_['project']?['name'] } | Where-Object { $_ -notin $read })
+        }
+        else { @() }
         foreach ($repo in $Context.Collections.Repositories.Items) {
+            if ($repo['project']?['name'] -in $unread) { continue }
             $branch = $repo['defaultBranch']
             if (-not $branch -or $repo['isDisabled'] -eq $true) { continue }   # empty or archived
             $project = $repo['project']?['id']

@@ -46,8 +46,10 @@ Describe 'Built-in checks' {
         @{ Id = 'IAM006'; Expected = @('alice@contoso.example/deploy-script') }  # expired, revoked and unreadable tokens skipped
         @{ Id = 'IAM007'; Expected = @('alice@contoso.example/code-read') }      # 365 days; deploy-script is 60
         @{ Id = 'IAM008'; Expected = @('alice@contoso.example/code-read') }
+        @{ Id = 'AGT004'; Expected = @('deploy', 'prod-agents', 'prod-scaleset'); Status = 'Partial' }   # pool or queue name; scale set at 0 counts; restricted, empty, unreadable and non-production skipped
+        @{ Id = 'PIP006'; Expected = @('live', 'production'); Status = 'Partial' }      # restricted, non-production, unreadable and missing (prod-legacy) skipped
     ) {
-        ($result.Checks | Where-Object CheckId -eq $Id).Status | Should -Be 'Evaluated'
+        ($result.Checks | Where-Object CheckId -eq $Id).Status | Should -Be ($Status ?? 'Evaluated')
         (@($result.Findings | Where-Object CheckId -eq $Id | ForEach-Object Resource | Sort-Object) -join ', ') | Should -Be ($Expected -join ', ')
     }
 
@@ -73,6 +75,56 @@ Describe 'Built-in checks' {
         @{ Id = 'SEC012'; Key = 'DeployPassword'; Detail = "Variable 'DeployPassword' is not marked secret (name suggests a credential)." }
     ) {
         ($result.Findings | Where-Object { $_.CheckId -eq $Id -and $_.Key -eq $Key }).Detail | Should -Be $Detail
+    }
+
+    It 'a credential recognized by name alone is reported at nameOnlySeverity, a credential-shaped value at the check severity: <Id> <Key>' -ForEach @(
+        @{ Id = 'SEC009'; Key = 'ApiToken'; Severity = 'High' }
+        @{ Id = 'SEC009'; Key = 'Endpoint'; Severity = 'Critical' }
+        @{ Id = 'SEC012'; Key = 'DeployPassword'; Severity = 'High' }
+    ) {
+        ($result.Findings | Where-Object { $_.CheckId -eq $Id -and $_.Key -eq $Key }).Severity | Should -Be $Severity
+    }
+
+    It 'nameOnlySeverity follows the config, never rises above the check severity, and rejects a misspelled severity' {
+        $r = InModuleScope adoscope -Parameters @{ Root = (Join-Path $PSScriptRoot '../..') } {
+            param($Root)
+            $context = Import-AdoScopeContext -Path (Join-Path $Root 'tests/Fixtures/Context/org.json')
+            $check = Import-AdoScopeCheck -Path (Join-Path $Root 'src/Checks') | Where-Object Id -eq 'SEC009'
+            { Assert-AdoScopeParameterValue -Check $check -Override @{ nameOnlySeverity = 'high' } -Where 'Config' } | Should -Throw '*nameOnlySeverity must be one of*'
+            $medium = (Invoke-AdoScopeCheck -Check $check -Context $context -Parameters @{ SEC009 = @{ nameOnlySeverity = 'Medium' } }).Findings
+            $check.Severity = 'Low'   # Checks.Severity.SEC009 = 'Low' in a config
+            $low = (Invoke-AdoScopeCheck -Check $check -Context $context).Findings
+            [pscustomobject]@{ Medium = $medium; Low = $low }
+        }
+        ($r.Medium | Where-Object Key -eq 'ApiToken').Severity | Should -Be 'Medium'
+        ($r.Medium | Where-Object Key -eq 'Endpoint').Severity | Should -Be 'Critical'
+        @($r.Low.Severity | Sort-Object -Unique) | Should -Be 'Low'
+    }
+
+    It 'PIP006 treats an environment without permissions data as unknown, not restricted' {
+        ($result.Checks | Where-Object CheckId -eq 'PIP006').Message | Should -Match "environment 'prod-legacy' are missing"
+    }
+
+    It 'SEC001 names the other projects a shared connection serves' {
+        ($result.Findings | Where-Object { $_.CheckId -eq 'SEC001' -and $_.Resource -eq 'web-azure-secret' }).Detail |
+            Should -Be "Service connection 'web-azure-secret' (type azurerm) is open to every pipeline in the project. It is also shared with project(s): api."
+    }
+
+    It 'SEC003 does not report repositories of a project whose policies could not be read (<Case>)' -ForEach @(
+        @{ Case = 'UnreadProjects recorded'; Recorded = $true }
+        @{ Case = 'context saved before UnreadProjects'; Recorded = $false }
+    ) {
+        $r = InModuleScope adoscope -Parameters @{ Root = (Join-Path $PSScriptRoot '../..'); Recorded = $Recorded } {
+            param($Root, $Recorded)
+            $context = Import-AdoScopeContext -Path (Join-Path $Root 'tests/Fixtures/Context/org.json')
+            $policies = $context.Collections.Policies
+            $policies.Status = 'Partial'
+            if ($Recorded) { $policies.UnreadProjects = @('api') }
+            $policies.Items = @($policies.Items | Where-Object { $_['_project']?['name'] -ne 'api' })
+            Invoke-AdoScopeCheck -Check @(Import-AdoScopeCheck -Path (Join-Path $Root 'src/Checks') | Where-Object Id -eq 'SEC003') -Context $context
+        }
+        $r.Checks[0].Status | Should -Be 'Partial'
+        @($r.Findings.Resource) | Should -Be 'web-lib'   # api-gw and api-svc are unknown, not unprotected
     }
 
     It 'SEC012 keys a stage variable by stage id, apart from a release variable of the same name' {

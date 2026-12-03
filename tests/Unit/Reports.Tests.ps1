@@ -58,13 +58,13 @@ Describe 'Report writers' {
         $fresh = Invoke-AdoScope @runArgs
         $fresh.Baseline = [pscustomobject]@{ New = 1; Existing = 0; Resolved = 0; Unverified = 0 }
         $render = { InModuleScope adoscope -Parameters @{ Report = $fresh } { param($Report) ConvertTo-AdoScopeHtmlReport -Report $Report } }
-        & $render | Should -Match "<tr data-suppressed='false'><td class='nowrap'>beta</td>.*<span class='tag new'>New</span>"
+        & $render | Should -Match "<tr data-suppressed='false' data-severity='[A-Za-z]+'><td class='nowrap'>beta</td>.*<span class='tag new'>New</span>"
         $fresh.Findings[0].Suppressed = $true
         $fresh.Findings[0].SuppressionReason = 'Accepted test risk.'
         $html = & $render
         $html | Should -Match "<details class='check' id='TST001'[^>]* hidden>"   # nothing open: the whole check is hidden
         $html | Should -Match "<tr data-index='TST001' hidden>"                    # and so is its index row
-        $html | Should -Match "<tr data-suppressed='true' class='suppressed' hidden>.*Suppressed</span> Accepted test risk\."
+        $html | Should -Match "<tr data-suppressed='true' data-severity='[A-Za-z]+' class='suppressed' hidden>.*Suppressed</span> Accepted test risk\."
     }
 
     It 'HTML warns when the data is more than 7 days older than the report' {

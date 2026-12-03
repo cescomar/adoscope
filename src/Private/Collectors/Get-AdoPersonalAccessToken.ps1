@@ -19,7 +19,7 @@ function Get-AdoPersonalAccessToken {
     $usersUri = Get-AdoScopeApiUri -Organization $Organization -Path '_apis/userentitlements' -Service vsaex `
         -ApiVersion $script:PreviewApiVersion.UserEntitlements
     $users = 0; $failed = 0; $firstError = $null
-    foreach ($entitlement in Invoke-AdoScopeListRequest -Uri $usersUri -Auth $Auth -ItemProperty 'members') {
+    foreach ($entitlement in Invoke-AdoScopeListRequest -Uri $usersUri -Auth $Auth -ItemProperty 'members' -Cache) {
         $descriptor = $entitlement['user']?['descriptor']
         if (-not $descriptor) { continue }
         $users++

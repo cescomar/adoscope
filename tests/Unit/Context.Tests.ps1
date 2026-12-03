@@ -45,11 +45,13 @@ Describe 'Get-AdoScopeContext' {
         }
         $context.Collections.ServiceConnections.Status | Should -Be $Expected
         $context.Collections.ServiceConnections.Error | Should -Match 'alpha: HTTP'
+        # Projects whose whole list failed: checks must not read their absence as "none there".
+        $context.Collections.ServiceConnections.UnreadProjects | Should -Be @($script:codes.Keys | Where-Object { $script:codes[$_] } | Sort-Object)
     }
 
-    It 'records a missing project outcome as <Expected>' -ForEach @(
-        @{ WithItem = $true; Expected = 'Partial' }
-        @{ WithItem = $false; Expected = 'Failed' }
+    It 'records a missing project outcome as Partial (<Case>)' -ForEach @(
+        @{ Case = 'the other project has items'; WithItem = $true }
+        @{ Case = 'the other project answered with an empty list'; WithItem = $false }   # read, so not Failed
     ) {
         $script:withItem = $WithItem
         Mock Invoke-AdoScopeProjectBatch -ModuleName adoscope {
@@ -59,8 +61,18 @@ Describe 'Get-AdoScopeContext' {
         $context = InModuleScope adoscope {
             Get-AdoScopeContext -Organization o -Auth ([pscustomobject]@{}) -Collection BuildDefinitions -ThrottleLimit 2 -WarningAction SilentlyContinue
         }
-        $context.Collections.BuildDefinitions.Status | Should -Be $Expected
+        $context.Collections.BuildDefinitions.Status | Should -Be 'Partial'
         $context.Collections.BuildDefinitions.Error | Should -Match 'beta: Project collector returned no outcome'
+        $context.Collections.BuildDefinitions.UnreadProjects | Should -Be 'beta'
+    }
+
+    It 'lists a project literally named "(organization)" as unread when its list fails' {
+        $c = InModuleScope adoscope {
+            $failure = [pscustomobject]@{ Project = '(organization)'; Exception = [System.Exception]::new('HTTP 403'); Whole = $true }
+            ConvertTo-AdoScopeCollection -Name Policies -Item @() -Failure $failure -ProjectCount 1 -WarningAction SilentlyContinue
+        }
+        $c.UnreadProjects | Should -Be '(organization)'
+        $c.Status | Should -Be 'Failed'
     }
 
     It 'marks malformed list responses Failed rather than clean and empty' {

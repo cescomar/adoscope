@@ -55,6 +55,8 @@ Describe 'Get-AdoServiceConnection' {
                 id = 'e1'; name = 'azure-prod'; type = 'azurerm'; url = 'https://management.azure.com/'
                 data          = @{ subscriptionId = 'sub-1'; environment = 'AzureCloud' }
                 authorization = @{ scheme = 'ServicePrincipal'; parameters = @{ authenticationType = 'spnKey'; serviceprincipalkey = $script:fakeSecret; tenantid = 't-1' } }
+                # The references include the listing project itself.
+                serviceEndpointProjectReferences = @(@{ name = 'azure-prod'; projectReference = @{ id = 'p'; name = 'web' } }, @{ name = 'azure-prod'; projectReference = @{ id = 'p2'; name = 'api' } })
             }
         }
         Mock Get-AdoPipelinePermission -ModuleName adoscope { @{ allPipelines = @{ authorized = $true } } }
@@ -65,6 +67,7 @@ Describe 'Get-AdoServiceConnection' {
         $endpoint.authorization.parameters.authenticationType | Should -Be 'spnKey'
         $endpoint._pipelinePermissions.allPipelines.authorized | Should -BeTrue
         $endpoint._project.name | Should -Be 'web'
+        $endpoint.sharedWith | Should -Be 'api'
     }
 }
 
@@ -91,6 +94,58 @@ Describe 'Get-AdoServiceConnectionUsage' {
         $byName.idle._lastUse.time | Should -BeNullOrEmpty
         $byName.idle.ContainsKey('_error') | Should -BeFalse
         $byName.denied._error | Should -Match 'execution history'
+    }
+}
+
+Describe 'Get-AdoEnvironmentPermission and Get-AdoQueuePermission' {
+    It 'read pipeline permissions per <Collection> item, skip hosted queues, and isolate an unreadable item' -ForEach @(
+        @{ Collection = 'EnvironmentPermissions'; Type = 'environment' }
+        @{ Collection = 'QueuePermissions'; Type = 'queue' }
+    ) {
+        Mock Get-AdoProject -ModuleName adoscope { @(@{ id = 'p1'; name = 'web' }) }
+        Mock Invoke-AdoScopeListRequest -ModuleName adoscope {
+            @{ id = 1; name = 'open'; pool = @{ id = 5; name = 'prod'; isHosted = $false } }
+            @{ id = 2; name = 'denied'; pool = @{ id = 5; name = 'prod'; isHosted = $false } }
+            @{ id = 3; name = 'hosted'; pool = @{ id = 9; name = 'Azure Pipelines'; isHosted = $true } }
+        }
+        Mock Get-AdoPipelinePermission -ModuleName adoscope {
+            if ($ResourceId -eq '2') { throw [System.Net.Http.HttpRequestException]::new('HTTP 403', $null, [System.Net.HttpStatusCode]::Forbidden) }
+            @{ allPipelines = @{ authorized = $true } }
+        }
+        $collection = InModuleScope adoscope -Parameters @{ C = $Collection } {
+            param($C) (Get-AdoScopeContext -Organization 'o' -Auth ([pscustomobject]@{}) -Collection $C -WarningAction SilentlyContinue).Collections[$C]
+        }
+        $collection.Status | Should -Be 'Partial'
+        $collection.UnreadProjects | Should -BeNullOrEmpty   # one item failed, the project's list did not
+        ($collection.Items | Where-Object name -eq 'open')._pipelinePermissions.allPipelines.authorized | Should -BeTrue
+        ($collection.Items | Where-Object name -eq 'denied')._error | Should -Match "pipeline permissions of 'denied': HTTP 403"
+        Should -Invoke Get-AdoPipelinePermission -ModuleName adoscope -Times 1 -Exactly -ParameterFilter { $ResourceId -eq '1' -and $ResourceType -eq $Type }
+        $hostedKept = ($collection.Items | Where-Object name -eq 'hosted') -as [bool]
+        $hostedKept | Should -Be ($Type -eq 'environment')   # queues: a Microsoft-hosted queue is not read at all
+    }
+}
+
+Describe 'Get-AdoPipelinePermission' {
+    It 'keeps only whether every pipeline is authorized, never who authorized what' {
+        Mock Invoke-AdoScopeRequest -ModuleName adoscope {
+            [pscustomobject]@{ Content = @{
+                    allPipelines = @{ authorized = $true; authorizedBy = @{ displayName = 'Alice Example'; uniqueName = 'alice@contoso.example' }; authorizedOn = '2026-01-01T00:00:00Z' }
+                    pipelines    = @(@{ id = 7; authorized = $true; authorizedBy = @{ uniqueName = 'bob@contoso.example' } })
+                } }
+        }
+        $p = InModuleScope adoscope { Get-AdoPipelinePermission -Organization 'o' -Auth ([pscustomobject]@{}) -Project @{ id = 'p' } -ResourceType environment -ResourceId '1' }
+        ($p | ConvertTo-Json -Depth 10) | Should -Not -Match 'contoso|Alice|2026'
+        $p.allPipelines.authorized | Should -BeTrue
+    }
+
+    It 'reports <Case> as unreadable, not as restricted' -ForEach @(
+        @{ Case = 'a response without an object'; Content = $null; Message = '*returned no object*' }
+        @{ Case = 'allPipelines without a boolean'; Content = @{ allPipelines = @{} }; Message = '*unexpected allPipelines*' }
+    ) {
+        $script:content = $Content
+        Mock Invoke-AdoScopeRequest -ModuleName adoscope { [pscustomobject]@{ Content = $script:content } }
+        { InModuleScope adoscope { Get-AdoPipelinePermission -Organization 'o' -Auth ([pscustomobject]@{}) -Project @{ id = 'p' } -ResourceType queue -ResourceId '1' } } |
+            Should -Throw $Message
     }
 }
 

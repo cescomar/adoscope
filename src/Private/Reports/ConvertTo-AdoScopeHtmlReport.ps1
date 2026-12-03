@@ -190,7 +190,9 @@ function ConvertTo-AdoScopeHtmlCheck {
             $project = if ($_.Project) { & $Encode $_.Project } else { '<i>organization</i>' }
             $key = if ($_.Key) { "<div class='meta'>Key: <code>$(& $Encode $_.Key)</code></div>" } else { '' }
             $identity = "<details class='meta'><summary>Fingerprint $(& $Encode $_.Fingerprint.Substring(0, 12))</summary><code style='overflow-wrap:anywhere'>$(& $Encode $_.Fingerprint)</code></details>"
-            "<tr data-suppressed='$($_.Suppressed.ToString().ToLowerInvariant())'$(if ($_.Suppressed) { " class='suppressed' hidden" })><td class='nowrap'>$project</td><td class='wrap'>$(& $Encode $_.Resource)$key$identity</td><td class='wrap'>$(& $Encode $_.Detail)</td>$(if ($showStatus) { "<td>$status</td>" })</tr>"
+            # A finding below its check's severity (weaker evidence, e.g. a credential recognized by name only) says so.
+            $severity = if ($_.Severity -ne $Rule.Severity) { "$(ConvertTo-AdoScopeHtmlSeverity -Severity $_.Severity) " } else { '' }
+            "<tr data-suppressed='$($_.Suppressed.ToString().ToLowerInvariant())' data-severity='$(& $Encode $_.Severity)'$(if ($_.Suppressed) { " class='suppressed' hidden" })><td class='nowrap'>$project</td><td class='wrap'>$(& $Encode $_.Resource)$key$identity</td><td class='wrap'>$severity$(& $Encode $_.Detail)</td>$(if ($showStatus) { "<td>$status</td>" })</tr>"
         }) -join ''
     $id = & $Encode $Rule.Id
     $expanded = $Rule.Severity -in $script:Severities[-1], $script:Severities[-2]
@@ -345,8 +347,8 @@ function Get-AdoScopeHtmlScript {
 
     @'
 (function(){const c=document.getElementById('category'),s=document.getElementById('severity'),x=document.getElementById('suppressed'),count=document.getElementById('count'),scope=document.getElementById('scope'),empty=document.getElementById('empty');
-function f(){let shown=0,rows=0,total=0;document.querySelectorAll('details.check').forEach(g=>{let n=0;g.querySelectorAll('tbody tr').forEach(r=>{const v=x.checked||r.dataset.suppressed!=='true';r.hidden=!v;if(v)n++});
-const hide=!n||(c.value&&g.dataset.category!==c.value)||(s.value&&g.dataset.severity!==s.value);g.hidden=hide;total++;const i=document.querySelector('tr[data-index="'+g.id+'"]');if(i)i.hidden=hide;if(!hide){shown++;rows+=n}});
+function f(){let shown=0,rows=0,total=0;document.querySelectorAll('details.check').forEach(g=>{let n=0;g.querySelectorAll('tbody tr').forEach(r=>{const v=(x.checked||r.dataset.suppressed!=='true')&&(!s.value||r.dataset.severity===s.value);r.hidden=!v;if(v)n++});
+const hide=!n||(c.value&&g.dataset.category!==c.value);g.hidden=hide;total++;const i=document.querySelector('tr[data-index="'+g.id+'"]');if(i)i.hidden=hide;if(!hide){shown++;rows+=n}});
 count.textContent='Showing '+shown+' of '+total+' checks, '+rows+' findings';empty.hidden=shown>0||total===0;
 const p=[];if(c.value)p.push('category '+c.value);if(s.value)p.push('severity '+s.value);if(x.checked)p.push('suppressed findings shown');scope.textContent=p.length?'Printed with filters: '+p.join(', ')+'.':'Printed without filters: all open findings.'}
 function reveal(id){const t=document.getElementById(id);if(t&&t.tagName==='DETAILS')t.open=true}

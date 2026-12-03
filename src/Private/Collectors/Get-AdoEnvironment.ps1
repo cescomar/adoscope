@@ -15,7 +15,7 @@ function Get-AdoEnvironment {
     )
 
     $uri = Get-AdoScopeApiUri -Organization $Organization -Path "$($Project.id)/_apis/distributedtask/environments"
-    foreach ($environment in Invoke-AdoScopeListRequest -Uri $uri -Auth $Auth) {
+    foreach ($environment in Invoke-AdoScopeListRequest -Uri $uri -Auth $Auth -Cache) {
         $checksUri = Get-AdoScopeApiUri -Organization $Organization -Path "$($Project.id)/_apis/pipelines/checks/configurations" `
             -Query @{ resourceType = 'environment'; resourceId = $environment.id } -ApiVersion $script:PreviewApiVersion.CheckConfigurations
         $environment._project = @{ id = $Project.id; name = $Project.name }
@@ -26,5 +26,30 @@ function Get-AdoEnvironment {
                 })
         }
         $environment
+    }
+}
+
+function Get-AdoEnvironmentPermission {
+    <#
+    .SYNOPSIS
+        Environments of one project with _project and _pipelinePermissions ('allPipelines' is absent
+        unless every pipeline may deploy to it). A collection of its own, like ServiceConnectionUsage:
+        a 403 on permissions must not make PIP001/PIP002 Partial.
+    #>
+    [CmdletBinding()]
+    [OutputType([hashtable])]
+    param(
+        [Parameter(Mandatory)][string]$Organization,
+        [Parameter(Mandatory)][pscustomobject]$Auth,
+        [Parameter(Mandatory)][hashtable]$Project
+    )
+
+    $uri = Get-AdoScopeApiUri -Organization $Organization -Path "$($Project.id)/_apis/distributedtask/environments"
+    foreach ($environment in Invoke-AdoScopeListRequest -Uri $uri -Auth $Auth -Cache) {
+        $item = @{ id = $environment.id; name = $environment['name']; _project = @{ id = $Project.id; name = $Project.name } }
+        Add-AdoScopeEnrichment -Item $item -Key '_pipelinePermissions' -What 'pipeline permissions' -Value {
+            Get-AdoPipelinePermission -Organization $Organization -Auth $Auth -Project $Project -ResourceType environment -ResourceId ([string]$item.id)
+        }
+        $item
     }
 }

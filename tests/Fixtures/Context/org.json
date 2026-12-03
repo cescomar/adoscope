@@ -63,11 +63,11 @@
       "Items": [
         { "id": "00000000-0000-0000-0000-0000000000e1", "name": "web-azure-secret", "type": "azurerm",
           "authorization": { "scheme": "ServicePrincipal", "parameters": { "authenticationType": "spnKey", "tenantid": "00000000-0000-0000-0000-000000000001" } },
-          "_project": { "id": "00000000-0000-0000-0000-0000000000a1", "name": "web" },
+          "_project": { "id": "00000000-0000-0000-0000-0000000000a1", "name": "web" }, "sharedWith": [ "api" ],
           "_pipelinePermissions": { "allPipelines": { "authorized": true }, "pipelines": [] } },
         { "id": "00000000-0000-0000-0000-0000000000e1", "name": "web-azure-secret", "type": "azurerm",
           "authorization": { "scheme": "ServicePrincipal", "parameters": { "authenticationType": "spnKey" } },
-          "_project": { "id": "00000000-0000-0000-0000-0000000000a2", "name": "api" },
+          "_project": { "id": "00000000-0000-0000-0000-0000000000a2", "name": "api" }, "sharedWith": [ "web" ],
           "_pipelinePermissions": { "pipelines": [] } },
         { "id": "00000000-0000-0000-0000-0000000000e2", "name": "web-azure-legacy", "type": "azurerm",
           "authorization": { "scheme": "ServicePrincipal", "parameters": { "tenantid": "00000000-0000-0000-0000-000000000001" } },
@@ -153,6 +153,20 @@
         { "id": 27 },
         { "id": 28, "name": "prod-unreadable", "_project": { "id": "00000000-0000-0000-0000-0000000000a1", "name": "web" },
           "_checks": null, "_error": "approvals and checks of 'prod-unreadable': HTTP 403" }
+      ]
+    },
+    "EnvironmentPermissions": {
+      "Status": "Partial",
+      "Error": "web: pipeline permissions of 'prod-unreadable': HTTP 403",
+      "Items": [
+        { "id": 21, "name": "production", "_project": { "id": "00000000-0000-0000-0000-0000000000a1", "name": "web" }, "_pipelinePermissions": { "allPipelines": { "authorized": true }, "pipelines": [] } },
+        { "id": 22, "name": "prod-eu", "_project": { "id": "00000000-0000-0000-0000-0000000000a2", "name": "api" }, "_pipelinePermissions": { "pipelines": [ { "id": 7, "authorized": true } ] } },
+        { "id": 24, "name": "staging", "_project": { "id": "00000000-0000-0000-0000-0000000000a1", "name": "web" }, "_pipelinePermissions": { "allPipelines": { "authorized": true } } },
+        { "id": 26, "name": "live", "_project": { "id": "00000000-0000-0000-0000-0000000000a1", "name": "web" }, "_pipelinePermissions": { "allPipelines": { "authorized": true } } },
+        { "id": 27 },
+        { "id": 28, "name": "prod-unreadable", "_project": { "id": "00000000-0000-0000-0000-0000000000a1", "name": "web" },
+          "_pipelinePermissions": null, "_error": "pipeline permissions of 'prod-unreadable': HTTP 403" },
+        { "id": 29, "name": "prod-legacy", "_project": { "id": "00000000-0000-0000-0000-0000000000a1", "name": "web" } }
       ]
     },
     "Repositories": {
@@ -272,6 +286,19 @@
         { "id": 37, "name": "orphan" },
         { "id": 38, "name": "Default", "pool": { "id": 1, "name": "Default", "isHosted": false, "size": 0 }, "_project": { "id": "00000000-0000-0000-0000-0000000000a1", "name": "web" } },
         { "id": 39, "name": "Default", "pool": { "id": 1, "name": "Default", "isHosted": false, "size": 0 }, "_project": { "id": "00000000-0000-0000-0000-0000000000a2", "name": "api" } }
+      ]
+    },
+    "QueuePermissions": {
+      "Status": "Partial",
+      "Error": "web: pipeline permissions of 'prod-denied': HTTP 403",
+      "Items": [
+        { "id": 31, "name": "shared-linux", "pool": { "id": 20, "name": "shared-linux", "isHosted": false }, "_project": { "id": "00000000-0000-0000-0000-0000000000a1", "name": "web" }, "_pipelinePermissions": { "allPipelines": { "authorized": true } } },
+        { "id": 40, "name": "prod-agents", "pool": { "id": 22, "name": "prod-agents", "isHosted": false, "size": 2 }, "_project": { "id": "00000000-0000-0000-0000-0000000000a1", "name": "web" }, "_pipelinePermissions": { "allPipelines": { "authorized": true } } },
+        { "id": 41, "name": "deploy", "pool": { "id": 23, "name": "linux-prd", "isHosted": false }, "_project": { "id": "00000000-0000-0000-0000-0000000000a2", "name": "api" }, "_pipelinePermissions": { "allPipelines": { "authorized": true } } },
+        { "id": 42, "name": "prod-restricted", "pool": { "id": 24, "name": "prod-restricted", "isHosted": false }, "_project": { "id": "00000000-0000-0000-0000-0000000000a2", "name": "api" }, "_pipelinePermissions": { "pipelines": [ { "id": 7, "authorized": true } ] } },
+        { "id": 43, "name": "prod-empty", "pool": { "id": 25, "name": "prod-empty", "isHosted": false, "size": 0 }, "_project": { "id": "00000000-0000-0000-0000-0000000000a1", "name": "web" }, "_pipelinePermissions": { "allPipelines": { "authorized": true } } },
+        { "id": 44, "name": "prod-denied", "pool": { "id": 26, "name": "prod-denied", "isHosted": false }, "_project": { "id": "00000000-0000-0000-0000-0000000000a1", "name": "web" }, "_pipelinePermissions": null, "_error": "pipeline permissions of 'prod-denied': HTTP 403" },
+        { "id": 45, "name": "prod-scaleset", "pool": { "id": 27, "name": "prod-scaleset", "isHosted": false, "size": 0, "options": "elasticPool" }, "_project": { "id": "00000000-0000-0000-0000-0000000000a2", "name": "api" }, "_pipelinePermissions": { "allPipelines": { "authorized": true } } }
       ]
     },
     "AgentPools": {

@@ -32,8 +32,35 @@ function Get-AdoAgentQueue {
         [Parameter(Mandatory)][hashtable]$Project
     )
 
-    foreach ($queue in Invoke-AdoScopeListRequest -Uri (Get-AdoScopeApiUri -Organization $Organization -Path "$($Project.id)/_apis/distributedtask/queues") -Auth $Auth) {
+    foreach ($queue in Invoke-AdoScopeListRequest -Uri (Get-AdoScopeApiUri -Organization $Organization -Path "$($Project.id)/_apis/distributedtask/queues") -Auth $Auth -Cache) {
         $queue._project = @{ id = $Project.id; name = $Project.name }
         $queue
+    }
+}
+
+function Get-AdoQueuePermission {
+    <#
+    .SYNOPSIS
+        Self-hosted agent queues of one project with _project and _pipelinePermissions ('allPipelines'
+        is absent unless every pipeline may use it). Microsoft-hosted queues are skipped: a fresh
+        machine per job keeps nothing between pipelines. A collection of its own: a 403 on
+        permissions must not make AGT001 Partial.
+    #>
+    [CmdletBinding()]
+    [OutputType([hashtable])]
+    param(
+        [Parameter(Mandatory)][string]$Organization,
+        [Parameter(Mandatory)][pscustomobject]$Auth,
+        [Parameter(Mandatory)][hashtable]$Project
+    )
+
+    $uri = Get-AdoScopeApiUri -Organization $Organization -Path "$($Project.id)/_apis/distributedtask/queues"
+    foreach ($queue in Invoke-AdoScopeListRequest -Uri $uri -Auth $Auth -Cache) {
+        if ($queue['pool'] -isnot [hashtable] -or $queue.pool['isHosted'] -eq $true) { continue }
+        $item = @{ id = $queue.id; name = $queue['name']; pool = $queue.pool; _project = @{ id = $Project.id; name = $Project.name } }
+        Add-AdoScopeEnrichment -Item $item -Key '_pipelinePermissions' -What 'pipeline permissions' -Value {
+            Get-AdoPipelinePermission -Organization $Organization -Auth $Auth -Project $Project -ResourceType queue -ResourceId ([string]$item.id)
+        }
+        $item
     }
 }

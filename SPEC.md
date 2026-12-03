@@ -141,6 +141,14 @@ adoscope.psm1
   requests. *Estimate, not measured*: at the observed ~0.2 s per request that is about
   10–15 minutes with `-ThrottleLimit 4`, before any throttling. Throttling is honoured
   (`Retry-After`, 429/503 retries) and counted by the measure tool.
+- **List reuse:** collections that list the same resources share one read of the list:
+  ServiceConnections and ServiceConnectionUsage (endpoints), Environments and
+  EnvironmentPermissions, AgentQueues and QueuePermissions (per project), UserEntitlements and
+  PersonalAccessTokens (organization). Those calls pass `-Cache`; `Get-AdoScopeContext`
+  enables `$script:ResponseCache` per project and for the organization phase, then drops it.
+  Only successful responses are kept, and the raw response is parsed again on each hit:
+  a collector that adds keys to its items never changes another collector's items. Each
+  collector stays separate, so a 403 on one does not weaken the other's checks.
 - **Check scaling** (synthetic context, every item copied 1×, 10×, 50×; 5,550 items at 50×):
   all checks together ran in 3.5 s at 50×, linear except SEC003, which compared every
   repository with every policy of the organization (2.8 s alone at 50×). It now indexes
@@ -178,7 +186,9 @@ adoscope.psm1
   - `build/generalsettings` exists only per project (404 at org level) and returns
     **effective** values: org-level enforcement overrides project PATCHes.
   - Pipeline permissions: `allPipelines` is **absent** unless the resource is open to
-    all pipelines; `authorizedBy` contains user name and email (saved contexts hold PII).
+    all pipelines; `authorizedBy` contains user name and email, so the collector keeps only
+    `allPipelines.authorized`. A response that is not an object is an error (item `_error`),
+    never "restricted".
   - Service connection secrets (`serviceprincipalkey`, `password`) are never returned;
     `authorization.parameters.authenticationType` is (`spnKey` | `spnCertificate`).
   - Dates arrive as UTC `DateTime` after `ConvertFrom-Json`.
@@ -210,7 +220,10 @@ Hashtables (not PSCustomObjects), identical for live and saved contexts. Under
 fields with index syntax, `$item['key']`, `$item['a']?['b']`. Never use `?[`/`?.`
 directly on a variable (`$x?['k']` parses as variable `x?`); use `${x}?['k']`.
 Keys starting with `_` are added by collectors (`_project`, `_pipelinePermissions`,
-`_checks`, `_error`).
+`_checks`, `_error`). A collection that could not list the items of some projects at all
+(the collector failed for that project, not one item's secondary call) has
+`UnreadProjects` (names): a check that reports *absence* (SEC003: no policy) skips those
+projects instead of reading "nothing listed" as "nothing there". Older contexts lack the key.
 `CollectedAt` is required; time-based checks measure from it, not from now.
 `SchemaVersion` (integer) changes when the shape changes incompatibly; a context without it
 is version 1, a newer one than this adoscope reads is rejected.
@@ -237,7 +250,7 @@ saved contexts contain real org data and are git-ignored.
     CheckId     = 'SEC001'
     Title       = '...'
     Category    = 'Security'
-    Severity    = 'High'        # Critical | High | Medium | Low | Info
+    Severity    = 'High'        # Critical | High | Medium | Low | Info; the check's, unless the check set a lower one for weaker evidence
     Project     = 'project-name' # $null for org-level findings
     Resource    = 'resource-name'
     ResourceId  = 'guid-or-id'
@@ -306,8 +319,22 @@ Invalid or duplicate checks are terminating errors at load time.
 
 - SEC001 covers service connections only. Variable groups and secure files have their
   own checks (SEC008, SEC010) so a 403 on one resource type does not make the others
-  NotEvaluated. Agent queues, repositories and environments are open to all pipelines
-  by default and were left out as noise; production environments are covered by PIP001/PIP002.
+  NotEvaluated. Agent queues and environments are open to all pipelines by default, so
+  only production ones are reported (PIP006, AGT004, same name patterns as PIP001), from
+  their own collections (EnvironmentPermissions, QueuePermissions) so that a 403 on
+  permissions does not make PIP001/PIP002/AGT001 Partial. Repositories are left out:
+  SEC005 already requires `enforceReferencedRepoScopedToken` ("Protect access to
+  repositories in YAML pipelines"), the setting that limits which repositories a job reaches.
+- SEC001 names the other projects a connection is shared with (`sharedWith`, from
+  `serviceEndpointProjectReferences` without the listing project). **Not yet observed live:**
+  whether the list endpoint returns the references (the official schema has them).
+- SEC009, SEC011 and SEC012 report a credential recognized by its name alone at
+  `nameOnlySeverity` (default High), a value in a credential format at the check severity
+  (Critical): `New-AdoScopeFinding -Severity` sets one finding below its check, never above
+  it (a config that lowers the check lowers its weaker findings too). The fingerprint does not
+  change, so suppressions and baselines keep matching. Console, CI gate and the SARIF result
+  `level` use the finding severity; SARIF `security-severity` stays a rule property (per
+  check). The HTML shows the lower severity on the row and filters rows by their own severity.
 - SEC008 flags an open variable group only when it holds secrets (secret, Key Vault or
   credential-shaped value); an open group of plain settings is not a risk.
 - SEC009 (Critical) was added after the live probe found a real plain-text PAT.

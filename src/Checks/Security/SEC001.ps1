@@ -13,8 +13,11 @@
         foreach ($endpoint in $Context.Collections.ServiceConnections.Items) {
             $all = $endpoint['_pipelinePermissions']?['allPipelines']
             if ($all -and $all['authorized'] -eq $true) {
+                # A connection shared with other projects is one credential behind several projects' pipelines.
+                $shared = @($endpoint['sharedWith'] | Where-Object { $_ })
+                $also = if ($shared) { " It is also shared with project(s): $($shared -join ', ')." } else { '' }
                 New-AdoScopeFinding -Project $endpoint['_project']?['name'] -Resource $endpoint.name -ResourceId $endpoint.id `
-                    -Detail "Service connection '$($endpoint.name)' (type $($endpoint['type'])) is open to every pipeline in the project."
+                    -Detail "Service connection '$($endpoint.name)' (type $($endpoint['type'])) is open to every pipeline in the project.$also"
             }
         }
     }

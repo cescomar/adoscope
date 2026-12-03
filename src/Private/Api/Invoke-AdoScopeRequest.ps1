@@ -12,6 +12,10 @@ $script:AllowedHosts = @('dev.azure.com', 'vsaex.dev.azure.com', 'vssps.dev.azur
 $script:MaxAttempts = 5
 # Per-runspace counters read by tools/Measure-AdoScope.ps1 (parallel runspaces keep their own).
 $script:RequestStats = @{ Requests = 0; Retries = 0; ThrottlePauses = 0; ThrottleSeconds = 0 }
+# Successful responses by URI, for -Cache requests; Get-AdoScopeContext enables it ($null = off) per project
+# and for the organization phase. The raw response is kept and parsed again on each hit, so collectors
+# that add keys to items never see each other's changes.
+$script:ResponseCache = $null
 
 function Invoke-AdoScopeRequest {
     <#
@@ -26,11 +30,15 @@ function Invoke-AdoScopeRequest {
     param(
         [Parameter(Mandatory)][uri]$Uri,
         [Parameter(Mandatory)][pscustomobject]$Auth,
-        [string]$Method = 'GET'
+        [string]$Method = 'GET',
+        # Reuse an earlier successful response to the same URI (lists read by two collections).
+        [switch]$Cache
     )
 
     if ($Method -ne 'GET') { throw "adoscope is read-only: refused $Method $($Uri.AbsolutePath)." }
     Assert-AdoScopeHost -Uri $Uri
+    $useCache = $Cache -and $null -ne $script:ResponseCache
+    if ($useCache -and $script:ResponseCache.ContainsKey($Uri.AbsoluteUri)) { return ConvertFrom-AdoScopeResponse -Response $script:ResponseCache[$Uri.AbsoluteUri] -Uri $Uri }
     $headers = @{ Authorization = Get-AdoScopeAuthorizationHeader -Auth $Auth; Accept = 'application/json' }
     $refreshed = $false
 
@@ -66,6 +74,7 @@ function Invoke-AdoScopeRequest {
             }
         }
         $result = ConvertFrom-AdoScopeResponse -Response $response -Uri $Uri
+        if ($useCache) { $script:ResponseCache[$Uri.AbsoluteUri] = $response }
         # Azure DevOps announces throttling on successful responses before it starts rejecting:
         # pausing here keeps large audits from being blocked.
         $wait = [math]::Min(60, ((Get-AdoScopeHeader -Response $response -Name 'Retry-After') -as [long]))
@@ -118,13 +127,15 @@ function Invoke-AdoScopeListRequest {
         [Parameter(Mandatory)][uri]$Uri,
         [Parameter(Mandatory)][pscustomobject]$Auth,
         # 'value' for most list APIs; 'members' for user entitlements.
-        [string]$ItemProperty = 'value'
+        [string]$ItemProperty = 'value',
+        # See Invoke-AdoScopeRequest -Cache.
+        [switch]$Cache
     )
 
     $seen = [System.Collections.Generic.HashSet[string]]::new()
     $pageUri = $Uri
     while ($true) {
-        $page = Invoke-AdoScopeRequest -Uri $pageUri -Auth $Auth
+        $page = Invoke-AdoScopeRequest -Uri $pageUri -Auth $Auth -Cache:$Cache
         $content = $page.Content
         # A list page is { <ItemProperty>: [...] } (or a count-only zero); anything else is an API
         # change or an error page, and must fail the collection instead of reading as empty.

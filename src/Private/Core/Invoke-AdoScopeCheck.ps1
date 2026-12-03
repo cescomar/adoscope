@@ -119,9 +119,13 @@ function Complete-AdoScopeFinding {
         [hashtable]$ProjectId = @{}
     )
 
-    foreach ($key in 'Title', 'Category', 'Severity', 'Rationale', 'Remediation') {
+    foreach ($key in 'Title', 'Category', 'Rationale', 'Remediation') {
         $Finding.$key = $Check[$key]
     }
+    # A finding may sit below its check (weaker evidence), never above it: a config that lowers the
+    # check's severity lowers its weaker findings too.
+    $own = [array]::IndexOf($script:Severities, [string]$Finding.Severity)
+    if ($own -lt 0 -or $own -gt [array]::IndexOf($script:Severities, $Check.Severity)) { $Finding.Severity = $Check.Severity }
     $Finding.CheckId = $Check.Id
     if ($Finding.Project -and $ProjectId.ContainsKey($Finding.Project)) { $Finding.ProjectId = $ProjectId[$Finding.Project] }
     $project = if ($Finding.ProjectId) { $Finding.ProjectId } else { $Finding.Project }

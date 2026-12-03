@@ -9,7 +9,7 @@ function Get-AdoUserEntitlement {
 
     $uri = Get-AdoScopeApiUri -Organization $Organization -Path '_apis/userentitlements' -Service vsaex `
         -ApiVersion $script:PreviewApiVersion.UserEntitlements
-    foreach ($entitlement in Invoke-AdoScopeListRequest -Uri $uri -Auth $Auth -ItemProperty 'members') {
+    foreach ($entitlement in Invoke-AdoScopeListRequest -Uri $uri -Auth $Auth -ItemProperty 'members' -Cache) {
         @{
             id               = $entitlement.id
             # descriptor matches the Graph descriptor used in group memberships (verified live).
