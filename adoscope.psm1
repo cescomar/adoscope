@@ -16,4 +16,5 @@ foreach ($file in $functionFiles) {
     . $file.FullName
 }
 
-Export-ModuleMember -Function (Get-ChildItem -Path (Join-Path $PSScriptRoot 'src/Public') -Filter '*.ps1').BaseName
+# Function is positional (0); naming it triggers PSScriptAnalyzer 1.25.0's intermittent ResolveParameter crash.
+Export-ModuleMember (Get-ChildItem -Path (Join-Path $PSScriptRoot 'src/Public') -Filter '*.ps1').BaseName
