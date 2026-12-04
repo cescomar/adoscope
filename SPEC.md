@@ -340,6 +340,27 @@ Invalid or duplicate checks are terminating errors at load time.
 - SEC009 (Critical) was added after the live probe found a real plain-text PAT.
 - SEC002/SEC007 split: one severity per rule.
 - SEC003 does not accept self-approval (`creatorVoteCounts`) by default.
+- SEC017 evaluates only existing Git heads matching `branchPatterns` (default
+  `refs/heads/release/*`). Reviewer and build requirements are independent: a passing
+  reviewer policy cannot mask a missing build policy. Enable `requireVoteReset` to
+  require review votes to reset on source changes. The evidence is configuration, not
+  a successful run or an observation that a PR was or was not merged with a bypass.
+  `BranchRefs` saves names of all visible heads, which may contain usernames or issue
+  titles, but not commit contents or ref creator metadata. Protect exported contexts
+  accordingly. Old contexts without this collection cannot evaluate the check. A complete
+  inventory with no selected branch remains Evaluated with an explanatory message, not
+  evidence that a protected branch exists. Partial inventories retain their coverage gaps.
+  Both policies must be enabled and blocking. The build policy must reference a positive
+  definition ID and queue automatically; SEC017 does not fetch or certify the definition.
+  A policy with nonempty path filters does not by itself prove protection across the branch:
+  unless another policy proves coverage, the result for that requirement is unknown.
+  Missing `manualQueueOnly` or `creatorVoteCounts` is unknown, not an assumed server
+  default. The review requirement tests minimum-reviewer count and the creator's vote,
+  not last-pusher independence or a separate named-reviewers policy. Optional vote reset
+  checks `resetOnSourcePush`, not a vote on the latest iteration. An Exact or Prefix
+  scope matching only by case folding remains unknown unless another policy proves coverage.
+  Policies are listed project-wide without a scope filter and matched locally. One paged
+  refs query per non-disabled repository collects heads, never file contents or commit IDs.
 - SEC006 honours project/org fork protection (`forkProtectionEnabled`,
   `buildsEnabledForForks`, `enforceNoAccessToSecretsFromForks`, `enforceJobAuthScopeForForks`).
 - PIP002 detects the Required template check instead of parsing YAML `extends:`.

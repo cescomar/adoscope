@@ -51,17 +51,37 @@ Summary - Critical: 1, High: 2, Medium: 0, Low: 0, Info: 0 | suppressed: 0 | che
 
 ## What it checks
 
-40 checks. Full list with rationale, remediation, data source, OWASP mapping and
+41 checks. Full list with rationale, remediation, data source, OWASP mapping and
 parameters: **[docs/checks.md](docs/checks.md)**.
 
 | Area | Examples |
 |---|---|
 | Credentials | plain-text secrets in variable groups, pipeline and classic release variables; service connections, secret variable groups and secure files open to every pipeline; client secrets instead of workload identity federation; service connections unused for months |
 | Pipelines | production environments and classic release stages without approvals; production environments open to every pipeline; release creators approving their own deployments; required template missing; fork PR builds with secrets; weakened pipeline security settings; existing classic pipelines and projects that permit new ones |
-| Code and extensions | default branches without required reviewers; users or groups allowed to bypass branch policies; build service identities that can force-push, bypass policies or change repository permissions; public projects; third-party extensions with write or execute scopes |
+| Code and extensions | default branches without required reviewers; release branches without required review or build validation; users or groups allowed to bypass branch policies; overprivileged build service identities; public projects; third-party extensions with write or execute scopes |
 | Identity | too many collection or project administrators; inactive or guest administrators; organization not connected to Microsoft Entra ID; personal access tokens with full access, sensitive scopes outside the allowed profile, long lifetimes or access to all organizations |
 | Agents | self-hosted pools shared across trust groups; production self-hosted pools open to every pipeline; outdated or long-offline agents |
 | Hygiene, cost, reliability | pipelines and repositories unused for months; paid licenses of inactive users; pipelines that fail too often |
+
+SEC017 checks existing `refs/heads/release/*` branches. To select a different set, put
+the following entry under `Checks.Parameters` in your configuration (use full, case-sensitive refs):
+
+```powershell
+SEC017 = @{
+    branchPatterns   = @('refs/heads/release/*', 'refs/heads/production')
+    minimumApprovers = 2
+    requireVoteReset = $true
+}
+```
+
+An unprotected branch can produce two separate findings: missing required review and
+missing required build validation. This audits policy configuration, not whether a build ran.
+If no visible head matches, the coverage message says so; this does not fail the gate.
+Add `refs/heads/Release/*` explicitly if your repository uses that spelling. If a
+policy scope matches only after ignoring case, SEC017 reports incomplete coverage
+rather than assuming how Azure DevOps applies that policy.
+The [read-only lab probe](lab/Test-AdoScopeLabPolicyMatch.ps1) compares the policy IDs
+returned by Azure DevOps for a seeded exact match and a case-variant prefix.
 
 ## How it works
 
@@ -279,10 +299,10 @@ Install-Module PSScriptAnalyzer -Scope CurrentUser
 - Azure DevOps Services only (not Azure DevOps Server).
 - Configuration audit, not a penetration test; it does not scan repository content
   for secrets.
-- 31 of 40 checks have been seen reporting on a live organization; SEC004, SEC006 and
+- 31 of 41 checks have been seen reporting on a live organization; SEC004, SEC006 and
   IAM003 are covered by offline tests only (SEC006 needs a GitHub or Bitbucket pipeline:
   Azure Repos pipelines have no fork settings). SEC015 and SEC016 are seeded in the lab and
-  wait for its next run; PIP006, AGT004, PIP007 and IAM009 have only been tested offline.
+  wait for its next run; SEC017, PIP006, AGT004, PIP007 and IAM009 have only been tested offline.
 - SEC016 sees permissions granted to the build service identity directly, not those it gets
   through a group it was added to.
 - IAM008 (token valid in all organizations) has nothing left to find in Azure DevOps

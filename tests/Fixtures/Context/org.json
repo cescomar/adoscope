@@ -182,6 +182,17 @@
         { "id": "00000000-0000-0000-0000-0000000000r8", "name": "data-etl", "defaultBranch": "refs/heads/main", "project": { "id": "00000000-0000-0000-0000-0000000000a3", "name": "data" } }
       ]
     },
+    "BranchRefs": {
+      "Status": "Ok",
+      "Items": [
+        { "id": "00000000-0000-0000-0000-0000000000r1", "name": "web-app", "defaultBranch": "refs/heads/main", "refs": ["refs/heads/main", "refs/heads/release/v2", "refs/heads/feature/layout"], "_project": { "id": "00000000-0000-0000-0000-0000000000a1", "name": "web" } },
+        { "id": "00000000-0000-0000-0000-0000000000r2", "name": "web-lib", "defaultBranch": "refs/heads/main", "refs": ["refs/heads/main"], "_project": { "id": "00000000-0000-0000-0000-0000000000a1", "name": "web" } },
+        { "id": "00000000-0000-0000-0000-0000000000r3", "name": "api-svc", "defaultBranch": "refs/heads/main", "refs": ["refs/heads/main", "refs/heads/release/stable"], "_project": { "id": "00000000-0000-0000-0000-0000000000a2", "name": "api" } },
+        { "id": "00000000-0000-0000-0000-0000000000r4", "name": "api-gw", "defaultBranch": "refs/heads/main", "refs": ["refs/heads/main"], "_project": { "id": "00000000-0000-0000-0000-0000000000a2", "name": "api" } },
+        { "id": "00000000-0000-0000-0000-0000000000r7", "name": "web-release", "defaultBranch": "refs/heads/release/2026", "refs": ["refs/heads/release/2026"], "_project": { "id": "00000000-0000-0000-0000-0000000000a1", "name": "web" } },
+        { "id": "00000000-0000-0000-0000-0000000000r8", "name": "data-etl", "defaultBranch": "refs/heads/main", "refs": ["refs/heads/main"], "_project": { "id": "00000000-0000-0000-0000-0000000000a3", "name": "data" } }
+      ]
+    },
     "Policies": {
       "Status": "Ok",
       "Items": [
@@ -206,6 +217,9 @@
           "_project": { "id": "00000000-0000-0000-0000-0000000000a3", "name": "data" } },
         { "id": 6, "isEnabled": true, "isBlocking": true, "type": { "id": "0609b952-1397-4640-95ec-e00a01b2c241" },
           "settings": { "scope": [ { "repositoryId": "00000000-0000-0000-0000-0000000000r2", "refName": "refs/heads/main", "matchKind": "Exact" } ] },
+          "_project": { "id": "00000000-0000-0000-0000-0000000000a1", "name": "web" } },
+        { "id": 8, "isEnabled": true, "isBlocking": true, "type": { "id": "0609b952-1397-4640-95ec-e00a01b2c241" },
+          "settings": { "buildDefinitionId": 18, "manualQueueOnly": false, "scope": [ { "repositoryId": "00000000-0000-0000-0000-0000000000r1", "refName": "refs/heads/release/v2", "matchKind": "Exact" } ] },
           "_project": { "id": "00000000-0000-0000-0000-0000000000a1", "name": "web" } },
         { "id": 7, "isEnabled": true, "isBlocking": true, "type": { "id": "fa4e907d-c16b-4a4c-9dfa-4906e5d171dd" } }
       ]

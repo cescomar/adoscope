@@ -50,6 +50,12 @@ function Show-AdoScopeConsoleReport {
         Show-AdoScopeConsoleLine "Coverage gaps ($($incomplete.Count))" -Color Yellow
         foreach ($c in $incomplete) { Show-AdoScopeConsoleLine "  [$($c.CheckId)] $($c.Status): $($c.Message)" }
     }
+    $notes = @($Report.Checks | Where-Object { $_.Status -eq 'Evaluated' -and $_.Message })
+    if ($notes) {
+        Show-AdoScopeConsoleLine
+        Show-AdoScopeConsoleLine 'Coverage notes'
+        foreach ($c in $notes) { Show-AdoScopeConsoleLine "  [$($c.CheckId)] $($c.Message)" }
+    }
 
     # Expired: the exception lapsed and its findings are back. Unmatched: nothing left to suppress.
     $stale = @($Report.Suppressions | Where-Object Status -ne 'Active')

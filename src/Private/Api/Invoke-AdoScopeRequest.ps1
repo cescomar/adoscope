@@ -129,7 +129,10 @@ function Invoke-AdoScopeListRequest {
         # 'value' for most list APIs; 'members' for user entitlements.
         [string]$ItemProperty = 'value',
         # See Invoke-AdoScopeRequest -Cache.
-        [switch]$Cache
+        [switch]$Cache,
+        # For inventories that prove absence: every item must be an object and a null list needs count 0.
+        # The default tolerates the null placeholders and count-less null lists identity lookups return.
+        [switch]$Strict
     )
 
     $seen = [System.Collections.Generic.HashSet[string]]::new()
@@ -140,12 +143,17 @@ function Invoke-AdoScopeListRequest {
         # A list page is { <ItemProperty>: [...] } (or a count-only zero); anything else is an API
         # change or an error page, and must fail the collection instead of reading as empty.
         # Read the list without a pipeline (an if-expression would unroll a one-item array).
-        $isTable = $content -is [hashtable]
-        $count = $null; $items = $null; $has = $false
-        if ($isTable) { $has = $content.ContainsKey($ItemProperty); $items = $content[$ItemProperty]; if ($content['count'] -is [ValueType]) { $count = $content['count'] } }
-        $valid = $isTable -and (($has -and ($items -is [System.Collections.IList] -or ($null -eq $items -and -not ($count -gt 0)))) -or (-not $has -and $count -eq 0))
+        $items = $null; $count = $null; $has = $false
+        $valid = $content -is [hashtable]
+        if ($valid) { $has = $content.ContainsKey($ItemProperty); $items = $content[$ItemProperty]; $count = $content['count'] }
+        $emptyCount = ($count -is [int] -or $count -is [long]) -and $count -eq 0
+        $valid = $valid -and ($items -is [System.Collections.IList] -or
+            ($null -eq $items -and ($emptyCount -or ($has -and -not $Strict -and -not ($count -is [ValueType] -and $count -gt 0)))))
         if (-not $valid) { throw "GET $($Uri.AbsolutePath) returned an invalid list: '$ItemProperty' is missing or not a list." }
-        foreach ($item in @($items)) { if ($null -ne $item) { $item } }
+        foreach ($item in $items) {
+            if ($Strict -and $item -isnot [hashtable]) { throw "GET $($Uri.AbsolutePath) returned an invalid list: an item is not an object." }
+            if ($null -ne $item) { $item }
+        }
 
         $token = $page.ContinuationToken
         if (-not $token -and $content -is [hashtable]) { $token = $content['continuationToken'] }

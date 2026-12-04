@@ -7,6 +7,9 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **SEC017** checks required review and build validation on release branches or other
+  configured critical refs. A new read-only `BranchRefs` collection supplies branch
+  names for live audits and offline replay; collect a fresh context to evaluate it.
 - **PIP007** reports projects whose effective settings permit creation of classic build or release pipelines. This is separate from finding an existing classic pipeline (PIP003).
 - **IAM009** reports sensitive scopes outside the configured profile on valid, non-full-access personal access tokens. Both checks reuse existing collections; neither adds REST calls.
 - **SEC015** (High, CICD-SEC-1): a user or group allowed to bypass branch policies, when

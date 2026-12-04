@@ -13,8 +13,12 @@
     Manual mode and never contact Azure.
 
     Requires a PAT in $env:AZURE_DEVOPS_EXT_PAT with rights to create projects, pipelines,
-    service connections, push to the lab repository, run pipelines, change pipeline settings,
-    read identities and manage repository permissions.
+    service connections, push to the lab repository, create branches, edit branch policies,
+    run pipelines, change pipeline settings, read identities and manage repository permissions.
+
+    Also seeds two release branches and one build validation policy (critical-branches.psd1)
+    for the read-only Test-AdoScopeLabPolicyMatch.ps1 probe. Existing ones are verified, never
+    modified: a drifted calibration policy fails the run until it is deleted.
 
 .EXAMPLE
     ./lab/Initialize-AdoScopeLab.ps1 -Organization fabrikam -WhatIf
@@ -35,7 +39,7 @@ $fake = @{ Tenant = '11111111-1111-1111-1111-111111111111'; Client = '22222222-2
 function Invoke-LabApi([string]$Method, [string]$Path, [string]$Version = '7.1', [object]$Body) {
     $separator = if ($Path.Contains('?')) { '&' } else { '?' }
     $params = @{ Method = $Method; Uri = "$base/$Path${separator}api-version=$Version"; Headers = @{ Authorization = $authHeader } }
-    if ($null -ne $Body) { $params.Body = $Body | ConvertTo-Json -Depth 20; $params.ContentType = 'application/json' }
+    if ($null -ne $Body) { $params.Body = ConvertTo-Json -InputObject $Body -Depth 20; $params.ContentType = 'application/json' }
     Invoke-RestMethod @params
 }
 
@@ -328,6 +332,80 @@ function Initialize-LabProtectedRepository {
     Write-Output 'created repository lab-protected with a 2-reviewer policy'
 }
 
+function ConvertTo-LabTable($Value) {
+    # Strict mode throws on missing PSCustomObject properties; hashtables return $null instead.
+    ConvertTo-Json -InputObject $Value -Depth 20 | ConvertFrom-Json -AsHashtable
+}
+
+function Get-LabCriticalPolicyDrift([hashtable]$Policy, [hashtable]$Lab, $DefinitionId, [string]$RepositoryId) {
+    # Why a stored calibration policy differs from the seeded one; $null when it matches.
+    $settings = $Policy['settings']
+    if ($Policy['type']?['id'] -ne '0609b952-1397-4640-95ec-e00a01b2c241') { return 'is not a build validation policy' }
+    if ($Policy['isDeleted'] -eq $true -or $Policy['isEnabled'] -ne $true -or $Policy['isBlocking'] -ne $true) { return 'is not enabled and blocking' }
+    if ($settings -isnot [hashtable] -or $settings['buildDefinitionId'] -ne $DefinitionId -or $settings['manualQueueOnly'] -ne $false) { return 'is not automatic validation by lab-yaml' }
+    if (@($settings['filenamePatterns'] | Where-Object { $_ }).Count) { return 'has path filters' }
+    $scopes = @($settings['scope'])
+    if ($scopes.Count -ne 2) { return "has $($scopes.Count) scopes instead of 2" }
+    foreach ($want in @{ refName = $Lab.ExactBranch; matchKind = 'Exact' }, @{ refName = $Lab.CasePrefix; matchKind = 'Prefix' }) {
+        $found = @($scopes | Where-Object { $_ -is [hashtable] -and $_['repositoryId'] -eq $RepositoryId -and $_['refName'] -ceq $want.refName -and $_['matchKind'] -eq $want.matchKind })
+        if (-not $found) { return "lacks the $($want.matchKind) scope '$($want.refName)' (missing or case-normalized)" }
+    }
+    $null
+}
+
+function Initialize-LabCriticalBranch {
+    [CmdletBinding(SupportsShouldProcess)]
+    param($Project, $Repo, [hashtable]$Lab)
+    # Calibration data for Test-AdoScopeLabPolicyMatch.ps1, see critical-branches.psd1.
+    # lab.config.psd1 selects only main for SEC017: nothing here changes expected-findings.json.
+    $refsPath = "$($Project.id)/_apis/git/repositories/$($Repo.id)/refs"
+    $heads = @((ConvertTo-LabTable (Invoke-LabApi GET "${refsPath}?filter=heads/"))['value'])
+    $main = @($heads | Where-Object { $_['name'] -ceq 'refs/heads/main' })
+    if ($main.Count -ne 1) { Write-Warning 'Critical branches not seeded: the lab repository has no main branch yet.'; return }
+    foreach ($name in $Lab.ExactBranch, $Lab.CaseBranch) {
+        $same = @($heads | Where-Object { $_['name'] -eq $name })
+        if ($same | Where-Object { $_['name'] -ceq $name }) { continue }
+        # Never adopt a case-variant branch as the seeded one: the probe needs the exact names.
+        if ($same) { throw "Branch '$($same[0]['name'])' differs from '$name' only by case. Delete it and rerun." }
+        if (-not $PSCmdlet.ShouldProcess("$($Repo.name): $name", 'Create branch from main')) { continue }
+        # https://learn.microsoft.com/en-us/rest/api/azure/devops/git/refs/update-refs?view=azure-devops-rest-7.1
+        $update = @((ConvertTo-LabTable (Invoke-LabApi POST $refsPath -Body @(@{ name = $name; oldObjectId = '0' * 40; newObjectId = $main[0]['objectId'] })))['value'])
+        if ($update.Count -ne 1 -or $update[0] -isnot [hashtable] -or $update[0]['name'] -cne $name -or $update[0]['success'] -ne $true) {
+            throw "Branch '$name' was not created (status '$($update | ForEach-Object { if ($_ -is [hashtable]) { $_['updateStatus'] } })')."
+        }
+        Write-Output "created branch $name"
+    }
+
+    $definitions = @((Invoke-LabApi GET "$($Project.id)/_apis/build/definitions?name=lab-yaml").value)
+    if (-not $definitions) { Write-Warning 'Critical branch policy not seeded: lab-yaml does not exist yet.'; return }
+    if ($definitions.Count -ne 1) { throw "Expected one lab-yaml definition; found $($definitions.Count)." }
+    $definition = ConvertTo-LabTable (Invoke-LabApi GET "$($Project.id)/_apis/build/definitions/$($definitions[0].id)")
+    if ($definition['repository']?['id'] -ne $Repo.id) { throw 'lab-yaml does not build the lab repository; the calibration policy must validate a real lab definition.' }
+    $buildType = '0609b952-1397-4640-95ec-e00a01b2c241'
+    $policies = @((ConvertTo-LabTable (Invoke-LabApi GET "$($Project.id)/_apis/policy/configurations"))['value'] |
+            Where-Object { $_['type']?['id'] -eq $buildType -and $_['settings']?['displayName'] -ceq $Lab.PolicyName })
+    if ($policies.Count -gt 1) { throw "Found $($policies.Count) '$($Lab.PolicyName)' policies; delete the extras and rerun." }
+    $created = $false
+    if (-not $policies) {
+        if (-not $PSCmdlet.ShouldProcess("$($Repo.name): $($Lab.ExactBranch), $($Lab.CasePrefix)*", 'Create blocking build validation policy')) { return }
+        $response = ConvertTo-LabTable (Invoke-LabApi POST "$($Project.id)/_apis/policy/configurations" -Body @{
+                isEnabled = $true; isBlocking = $true; type = @{ id = $buildType }
+                settings  = @{ buildDefinitionId = $definition.id; displayName = $Lab.PolicyName; manualQueueOnly = $false; queueOnSourceUpdateOnly = $false; validDuration = 0
+                    scope = @(
+                        @{ repositoryId = $Repo.id; refName = $Lab.ExactBranch; matchKind = 'Exact' }
+                        @{ repositoryId = $Repo.id; refName = $Lab.CasePrefix; matchKind = 'Prefix' }
+                    ) }
+            })
+        if ($response['id'] -isnot [int] -and $response['id'] -isnot [long]) { throw 'Creating the calibration policy returned no policy id.' }
+        # Verify what Azure stored, not what was sent: a normalized case or dropped scope voids the probe.
+        $policies = @(ConvertTo-LabTable (Invoke-LabApi GET "$($Project.id)/_apis/policy/configurations/$($response.id)"))
+        $created = $true
+    }
+    $drift = Get-LabCriticalPolicyDrift -Policy $policies[0] -Lab $Lab -DefinitionId $definition.id -RepositoryId $Repo.id
+    if ($drift) { throw "Calibration policy $($policies[0]['id']) $drift. Delete it and rerun." }
+    if ($created) { Write-Output "created build validation policy $($policies[0]['id']) on $($Lab.ExactBranch) and prefix $($Lab.CasePrefix)" }
+}
+
 function Initialize-LabRelease {
     [CmdletBinding(SupportsShouldProcess)]
     param($Project)
@@ -377,5 +455,6 @@ Initialize-LabGitPermission $project $repo
 Initialize-LabLibrary $project
 Initialize-LabEnvironment $project
 Initialize-LabProtectedRepository $project
+Initialize-LabCriticalBranch -Project $project -Repo $repo -Lab (Import-PowerShellDataFile (Join-Path $PSScriptRoot 'critical-branches.psd1'))
 Initialize-LabRelease $project
 Write-Output "lab ready - delete project '$ProjectName' to remove everything"

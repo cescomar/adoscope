@@ -8,6 +8,12 @@
 @{
     Checks = @{
         Disabled   = @('HYG001', 'HYG002', 'AGT001')
-        Parameters = @{ SEC014 = @{ days = 3650 } }
+        Parameters = @{
+            SEC014 = @{ days = 3650 }
+            # Both seeded repos have main; only lab-protected has a required reviewer policy.
+            # The release/adoscope-* calibration branches (critical-branches.psd1) belong to
+            # Test-AdoScopeLabPolicyMatch.ps1 only: never select them here.
+            SEC017 = @{ branchPatterns = @('refs/heads/main') }
+        }
     }
 }

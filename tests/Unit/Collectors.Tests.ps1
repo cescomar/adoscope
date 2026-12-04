@@ -217,6 +217,31 @@ Describe 'Get-AdoGitPermission' {
         $items[0].identity | Should -BeNullOrEmpty
         $items[0]._error | Should -Match 'HTTP 403'
     }
+
+    It 'names resolved principals when the identities page mixes in null placeholders' {
+        Mock Invoke-AdoScopeRequest -ModuleName adoscope {
+            $content = if ($Uri.AbsolutePath -like '*accesscontrollists*') {
+                @{ count = 1; value = @(@{ token = 'repoV2/p1'; acesDictionary = @{
+                                'd;known' = @{ descriptor = 'd;known'; allow = 8; deny = 0 }
+                                'd;gone'  = @{ descriptor = 'd;gone'; allow = 8192; deny = 0 } } }) }
+            }
+            else { @{ count = 2; value = @(@{ descriptor = 'd;known'; providerDisplayName = '[p]\Readers' }, $null) } }
+            [pscustomobject]@{ Content = $content; ContinuationToken = $null }
+        }
+        $items = @(InModuleScope adoscope { Get-AdoGitPermission -Organization 'o' -Auth ([pscustomobject]@{}) })
+        $items.Count | Should -Be 2
+        ($items | Where-Object descriptor -eq 'd;known').identity.name | Should -Be '[p]\Readers'
+        ($items | Where-Object descriptor -eq 'd;gone').identity | Should -BeNullOrEmpty
+        @($items | Where-Object { $_.ContainsKey('_error') }).Count | Should -Be 0
+    }
+}
+
+Describe 'Get-AdoPolicy' {
+    It 'fails instead of dropping a malformed configuration' {
+        Mock Invoke-AdoScopeRequest -ModuleName adoscope { [pscustomobject]@{ Content = @{ count = 2; value = @(@{ id = 1 }, $null) }; ContinuationToken = $null } }
+        { InModuleScope adoscope { @(Get-AdoPolicy -Organization 'o' -Auth ([pscustomobject]@{}) -Project @{ id = 'p'; name = 'p' }) } } |
+            Should -Throw '*invalid list*'
+    }
 }
 
 Describe 'Get-AdoPersonalAccessToken' {

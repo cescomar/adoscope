@@ -218,6 +218,9 @@ function ConvertTo-AdoScopeHtmlCoverage {
         }) -join ''
     $gapTable = if ($gaps) { "<div class='card flush'><div class='tablewrap'><table><caption>Checks not fully evaluated or disabled</caption><thead><tr><th scope='col'>Status</th><th scope='col'>Check</th><th scope='col'>Reason</th></tr></thead><tbody>$gaps</tbody></table></div></div>" }
     else { "<p>$(ConvertTo-AdoScopeHtmlStatus -Status 'Evaluated' -Label 'Every check was enabled and fully evaluated.')</p>" }
+    $notes = @($Report.Checks | Where-Object { $_.Status -eq 'Evaluated' -and $_.Message } | ForEach-Object {
+            "<p><b>$(& $Encode $_.CheckId)</b>: $(& $Encode $_.Message)</p>"
+        }) -join ''
     $broken = @($Report.Collections | Where-Object Status -ne 'Ok' | ForEach-Object {
             $hint = if ($_.Status -eq 'Forbidden') { 'Access denied: grant the audit identity read access to it.' } else { $_.Error }
             "<tr><td>$(ConvertTo-AdoScopeHtmlStatus -Status $_.Status)</td><td>$(& $Encode $_.Name)</td><td class='wrap'>$(& $Encode $_.Source)</td><td class='wrap'>$(& $Encode (@($_.AffectedChecks) -join ', '))</td><td class='wrap'>$(& $Encode $hint)</td></tr>"
@@ -226,7 +229,7 @@ function ConvertTo-AdoScopeHtmlCoverage {
     $all = @($Report.Collections | ForEach-Object {
             "<tr><td>$(ConvertTo-AdoScopeHtmlStatus -Status $_.Status)</td><td>$(& $Encode $_.Name)</td><td class='n'>$(& $Encode $_.Count)</td><td class='wrap'>$(& $Encode $_.Source)</td><td class='wrap'>$(& $Encode $_.Error)</td></tr>"
         }) -join ''
-    "<section id='coverage' aria-labelledby='h-coverage'><h2 id='h-coverage'>Coverage</h2><p class='meta'>Scope: $($projects.Count) project(s): $(& $Encode ($projects -join ', ')).</p>$gapTable$brokenTable" +
+    "<section id='coverage' aria-labelledby='h-coverage'><h2 id='h-coverage'>Coverage</h2><p class='meta'>Scope: $($projects.Count) project(s): $(& $Encode ($projects -join ', ')).</p>$notes$gapTable$brokenTable" +
     "<div class='card flush'><details class='sources'><summary>Data sources: $(@($Report.Collections).Count) collection(s), $($broken.Count) not fully read</summary><div class='tablewrap'><table><thead><tr><th scope='col'>Status</th><th scope='col'>Data</th><th scope='col' class='n'>Items</th><th scope='col'>Read from</th><th scope='col'>Error</th></tr></thead><tbody>$all</tbody></table></div></details></div></section>"
 }
 

@@ -8,7 +8,7 @@ function Get-AdoRepository {
         [Parameter(Mandatory)][hashtable]$Project
     )
 
-    Invoke-AdoScopeListRequest -Uri (Get-AdoScopeApiUri -Organization $Organization -Path "$($Project.id)/_apis/git/repositories") -Auth $Auth
+    Invoke-AdoScopeListRequest -Uri (Get-AdoScopeApiUri -Organization $Organization -Path "$($Project.id)/_apis/git/repositories") -Auth $Auth -Cache -Strict
 }
 
 function Get-AdoRepositoryActivity {

@@ -224,17 +224,29 @@ Describe 'Invoke-AdoScopeListRequest' {
             Should -Throw '*Paging loop*'
     }
 
-    It 'rejects a missing list property for <Case>' -ForEach @(
-        @{ Case = 'unrelated object'; Content = @{ message = 'unexpected' } }
-        @{ Case = 'positive count'; Content = @{ count = 2 } }
-        @{ Case = 'null body'; Content = $null }
-        @{ Case = 'null list with a positive count'; Content = @{ count = 2; value = $null } }
-        @{ Case = 'an object instead of a list'; Content = @{ value = @{ id = 1 } } }
+    It 'rejects <Case> (strict: <Strict>)' -ForEach @(
+        foreach ($strict in $false, $true) {
+            @{ Strict = $strict; Case = 'unrelated object'; Content = @{ message = 'unexpected' } }
+            @{ Strict = $strict; Case = 'positive count'; Content = @{ count = 2 } }
+            @{ Strict = $strict; Case = 'null body'; Content = $null }
+            @{ Strict = $strict; Case = 'null list with a positive count'; Content = @{ count = 2; value = $null } }
+            @{ Strict = $strict; Case = 'an object instead of a list'; Content = @{ value = @{ id = 1 } } }
+        }
+        @{ Strict = $true; Case = 'null list without a count'; Content = @{ value = $null } }
+        @{ Strict = $true; Case = 'null entry'; Content = @{ value = @(@{ id = 1 }, $null) } }
+        @{ Strict = $true; Case = 'scalar entry'; Content = @{ value = @('x') } }
     ) {
         $script:listContent = $Content
         Mock Invoke-AdoScopeRequest -ModuleName adoscope { [pscustomobject]@{ Content = $script:listContent; ContinuationToken = $null } }
-        { InModuleScope adoscope { Invoke-AdoScopeListRequest -Uri 'https://dev.azure.com/o/_apis/x' -Auth ([pscustomobject]@{}) } } |
+        { InModuleScope adoscope -Parameters @{ S = $Strict } { param($S) Invoke-AdoScopeListRequest -Uri 'https://dev.azure.com/o/_apis/x' -Auth ([pscustomobject]@{}) -Strict:$S } } |
             Should -Throw '*invalid list*'
+    }
+
+    It 'tolerates identity-style null placeholders and a count-less null list by default' {
+        Mock Invoke-AdoScopeRequest -ModuleName adoscope { [pscustomobject]@{ Content = @{ value = @(@{ id = 1 }, $null) }; ContinuationToken = $null } }
+        (InModuleScope adoscope { Invoke-AdoScopeListRequest -Uri 'https://dev.azure.com/o/_apis/x' -Auth ([pscustomobject]@{}) }).id | Should -Be 1
+        Mock Invoke-AdoScopeRequest -ModuleName adoscope { [pscustomobject]@{ Content = @{ value = $null }; ContinuationToken = $null } }
+        @(InModuleScope adoscope { Invoke-AdoScopeListRequest -Uri 'https://dev.azure.com/o/_apis/x' -Auth ([pscustomobject]@{}) }).Count | Should -Be 0
     }
 
     It 'accepts an explicitly empty page or a custom item property' {

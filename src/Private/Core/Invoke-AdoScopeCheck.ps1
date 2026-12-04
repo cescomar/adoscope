@@ -44,9 +44,13 @@ function Invoke-AdoScopeCheck {
             $output = @(& $c.Test $Context $effective)
             $unknown = @($output | Where-Object { $_.PSObject.TypeNames -contains 'AdoScope.Unknown' })
             $output = @($output | Where-Object { $_.PSObject.TypeNames -notcontains 'AdoScope.Unknown' })
-            $bad = @($output | Where-Object { $_.PSObject.TypeNames -notcontains 'AdoScope.Finding' })
-            if ($bad) { throw "Test emitted $($bad.Count) object(s) that are not findings; use New-AdoScopeFinding." }
-            foreach ($finding in $output) { $findings.Add((Complete-AdoScopeFinding -Finding $finding -Check $c -ProjectId $projectIds)) }
+            foreach ($extra in @($output | Where-Object { $_.PSObject.TypeNames -notcontains 'AdoScope.Finding' })) {
+                if ($extra.PSObject.TypeNames -notcontains 'AdoScope.Note') { throw 'Test emitted an object that is not a finding; use New-AdoScopeFinding.' }
+                $state.Message = (@($state.Message, $extra.Message) | Where-Object { $_ }) -join ' '
+            }
+            foreach ($finding in $output) {
+                if ($finding.PSObject.TypeNames -contains 'AdoScope.Finding') { $findings.Add((Complete-AdoScopeFinding -Finding $finding -Check $c -ProjectId $projectIds)) }
+            }
             if ($unknown) { $state = Merge-AdoScopeUnknown -State $state -Reason @($unknown.Reason) }
             $statuses.Add([pscustomobject]@{ CheckId = $c.Id; Status = $state.Status; Message = $state.Message })
         }
