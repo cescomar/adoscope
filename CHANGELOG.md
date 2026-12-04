@@ -7,6 +7,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **PIP007** reports projects whose effective settings permit creation of classic build or release pipelines. This is separate from finding an existing classic pipeline (PIP003).
+- **IAM009** reports sensitive scopes outside the configured profile on valid, non-full-access personal access tokens. Both checks reuse existing collections; neither adds REST calls.
 - **SEC015** (High, CICD-SEC-1): a user or group allowed to bypass branch policies, when
   pushing or when completing pull requests, at organization, project, repository or branch
   scope. One finding per scope, principal and permission.

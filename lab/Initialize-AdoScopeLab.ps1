@@ -84,6 +84,7 @@ function Set-LabWeakSetting {
     Invoke-LabApi PATCH "$($Project.id)/_apis/build/generalsettings" -Version '7.1-preview.1' -Body @{
         enforceJobAuthScope = $false; enforceSettableVar = $false; statusBadgesArePrivate = $false
         disableClassicPipelineCreation = $false; disableClassicBuildPipelineCreation = $false
+        disableClassicReleasePipelineCreation = $false
     }
 }
 

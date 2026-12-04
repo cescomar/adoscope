@@ -233,6 +233,7 @@ Describe 'Get-AdoPersonalAccessToken' {
             else {
                 @{ authorizationId = 'x'; displayName = 'ci'; scope = 'app_token'; validFrom = '2026-01-01'; validTo = '2026-02-01'; isValid = $true
                     token = $script:fakePat; alternateToken = $script:fakePat; targetAccounts = $null }
+                @{ authorizationId = 'unknown'; scope = @('vso.code_write') }
             }
         }
         $collection = InModuleScope adoscope {
@@ -240,7 +241,9 @@ Describe 'Get-AdoPersonalAccessToken' {
         }
         ($collection | ConvertTo-Json -Depth 10) | Should -Not -Match $script:fakePat
         $collection.Status | Should -Be 'Partial'
-        ($collection.Items | Where-Object user -eq 'a@contoso.example').allOrganizations | Should -BeTrue
+        ($collection.Items | Where-Object authorizationId -eq 'x').allOrganizations | Should -BeTrue
+        $null -eq ($collection.Items | Where-Object authorizationId -eq 'unknown').isValid | Should -BeTrue
+        $null -eq ($collection.Items | Where-Object authorizationId -eq 'unknown').scope | Should -BeTrue
         ($collection.Items | Where-Object user -eq 'b@contoso.example')._error | Should -Match 'HTTP 403'
     }
 

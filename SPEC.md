@@ -430,6 +430,12 @@ an empty list (200, not 404). `lab-generic-used` is called by `lab-usage`, an ag
 **Not yet observed:** whether history is per project for a shared connection, and how long
 Azure DevOps keeps it.
 
+PIP007 reads effective project `BuildGeneralSettings`. Its findings concern permission to
+create a classic build or release definition, not the presence of a definition or its use.
+IAM009 reads `PersonalAccessTokens` metadata at the collection timestamp, matches individual
+scopes against the configured profile, and leaves full-access tokens to IAM006. A scope is
+evidence of an authorization, not evidence that the token or permission has been used.
+
 SEC015 and SEC016 read `GitPermissions` (organization collection, one request): the access
 control lists of the Git Repositories security namespace (`2e9eb7ed-3c0a-47d4-87c1-0ffdd275fd87`)
 for token `repoV2` with `recurse=true&includeExtendedInfo=true` (organization, project,

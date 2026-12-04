@@ -228,6 +228,8 @@
           "validFrom": "2026-05-01T00:00:00Z", "validTo": "2026-06-30T00:00:00Z", "isValid": true, "allOrganizations": false },
         { "user": "alice@contoso.example", "authorizationId": "00000000-0000-0000-0000-0000000000p2", "displayName": "code-read", "scope": "vso.code",
           "validFrom": "2026-01-01T00:00:00Z", "validTo": "2027-01-01T00:00:00Z", "isValid": true, "allOrganizations": true },
+        { "user": "bob@contoso.example", "authorizationId": "00000000-0000-0000-0000-0000000000p6", "displayName": "repo-writer", "scope": "vso.code_write vso.work",
+          "validFrom": "2026-05-01T00:00:00Z", "validTo": "2026-06-30T00:00:00Z", "isValid": true, "allOrganizations": false },
         { "user": "bob@contoso.example", "authorizationId": "00000000-0000-0000-0000-0000000000p3", "displayName": "old-full", "scope": "app_token",
           "validFrom": "2025-01-01T00:00:00Z", "validTo": "2026-01-01T00:00:00Z", "isValid": true, "allOrganizations": true },
         { "user": "bob@contoso.example", "authorizationId": "00000000-0000-0000-0000-0000000000p4", "displayName": "revoked-full", "scope": "app_token",
@@ -385,11 +387,14 @@
       "Status": "Ok",
       "Items": [
         { "enforceJobAuthScope": true, "enforceJobAuthScopeForReleases": false, "enforceReferencedRepoScopedToken": true, "enforceSettableVar": true, "enableShellTasksArgsSanitizing": true,
+          "disableClassicPipelineCreation": false, "disableClassicBuildPipelineCreation": false, "disableClassicReleasePipelineCreation": true,
           "_project": { "id": "00000000-0000-0000-0000-0000000000a1", "name": "web" } },
         { "enforceJobAuthScope": false, "enforceJobAuthScopeForReleases": true, "enforceReferencedRepoScopedToken": true, "enforceSettableVar": false, "enableShellTasksArgsSanitizing": true,
+          "disableClassicPipelineCreation": true, "disableClassicBuildPipelineCreation": true, "disableClassicReleasePipelineCreation": true,
           "forkProtectionEnabled": true, "buildsEnabledForForks": true, "enforceNoAccessToSecretsFromForks": true, "enforceJobAuthScopeForForks": false,
           "_project": { "id": "00000000-0000-0000-0000-0000000000a2", "name": "api" } },
         { "enforceJobAuthScope": true, "enforceJobAuthScopeForReleases": true, "enforceReferencedRepoScopedToken": true, "enforceSettableVar": true, "enableShellTasksArgsSanitizing": true,
+          "disableClassicBuildPipelineCreation": true, "disableClassicReleasePipelineCreation": true,
           "forkProtectionEnabled": true, "buildsEnabledForForks": false,
           "_project": { "id": "00000000-0000-0000-0000-0000000000a3", "name": "data" } }
       ]

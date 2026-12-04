@@ -4,6 +4,7 @@
   "PIP003 lab-classic",
   "PIP004 lab-release/Production",
   "PIP005 lab-release/prod-eu",
+  "PIP007 Pipeline settings",
   "SEC001 lab-azurerm-secret",
   "SEC001 lab-generic",
   "SEC002 lab-azurerm-secret",

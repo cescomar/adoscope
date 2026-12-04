@@ -39,10 +39,10 @@ function Get-AdoPersonalAccessToken {
                 userDescriptor   = $descriptor
                 authorizationId  = [string]$t['authorizationId']
                 displayName      = $t['displayName']
-                scope            = [string]$t['scope']
+                scope            = if ($t['scope'] -is [string]) { $t.scope } else { $null }
                 validFrom        = $t['validFrom']
                 validTo          = $t['validTo']
-                isValid          = $t['isValid'] -eq $true
+                isValid          = if ($t['isValid'] -is [bool]) { $t.isValid } else { $null }
                 # No target list means the token works in every organization the user can access.
                 allOrganizations = $null -eq $targets -or @($targets).Count -eq 0
             }
