@@ -15,6 +15,7 @@ $script:ProjectCollectors = [ordered]@{
     Policies             = 'Get-AdoPolicy'
     AgentQueues          = 'Get-AdoAgentQueue'
     QueuePermissions     = 'Get-AdoQueuePermission'
+    GateProfiles         = 'Get-AdoGateProfile'
     ReleaseDefinitions   = 'Get-AdoReleaseDefinition'
 }
 # Organization-wide; not affected by -Project.
@@ -45,6 +46,7 @@ $script:CollectionSource = [ordered]@{
     Policies             = '`{project}/_apis/policy/configurations`'
     AgentQueues          = '`{project}/_apis/distributedtask/queues`'
     QueuePermissions     = '`{project}/_apis/distributedtask/queues` + pipeline permissions of self-hosted queues'
+    GateProfiles         = '`{project}/_apis/distributedtask/environments` + self-hosted `{project}/_apis/distributedtask/queues` + `{project}/_apis/pipelines/checks/configurations?$expand=settings` (gate states only)'
     AgentPools           = '`_apis/distributedtask/pools` + agents of self-hosted pools'
     UserEntitlements     = '`vsaex: _apis/userentitlements`'
     AdminGroups          = '`vssps: _apis/graph/groups`, `graph/users`, `graph/Memberships` (admin groups, nested groups expanded)'
@@ -193,15 +195,17 @@ function Get-AdoScopeProjectData {
             $items = [System.Collections.Generic.List[object]]::new()
             $errors = [System.Collections.Generic.List[object]]::new()
             try {
-                foreach ($item in & $script:ProjectCollectors[$name] -Organization $Organization -Auth $Auth -Project $Project) {
-                    $items.Add($item)
+                # Streamed, not foreach: items emitted before a collector throws are kept (GateProfiles reads its
+                # queues after a failed environment list, then throws), the project is still marked Whole below.
+                & $script:ProjectCollectors[$name] -Organization $Organization -Auth $Auth -Project $Project | ForEach-Object {
+                    $items.Add($_)
                     # A failed secondary call marks only its item (Add-AdoScopeEnrichment).
-                    if ($item -is [hashtable] -and $item['_error']) {
-                        $errors.Add([pscustomobject]@{ Project = $Project.name; Exception = [System.Exception]::new($item._error) })
+                    if ($_ -is [hashtable] -and $_['_error']) {
+                        $errors.Add([pscustomobject]@{ Project = $Project.name; Exception = [System.Exception]::new($_._error) })
                     }
                 }
             }
-            # Whole: the project's items are missing (not just one item's enrichment), so absence there proves nothing.
+            # Whole: the project's items are missing or incomplete (not just one item's enrichment), so absence there proves nothing.
             catch { $errors.Add([pscustomobject]@{ Project = $Project.name; Exception = $_.Exception; Whole = $true }) }
             $data[$name] = @{ Items = $items.ToArray(); Errors = $errors.ToArray() }
         }

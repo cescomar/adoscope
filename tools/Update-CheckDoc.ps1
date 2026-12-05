@@ -58,7 +58,11 @@ foreach ($c in $checks) {
         $lines.Add('')
         foreach ($name in $c.Parameters.Keys | Sort-Object) {
             $value = $c.Parameters[$name]
-            $shown = if ($value -is [array]) { "@($(($value | ForEach-Object { "'$_'" }) -join ', '))" } elseif ($value -is [hashtable]) { '@{}' } else { $value }
+            $shown = if ($value -is [array]) { "@($(($value | ForEach-Object { "'$_'" }) -join ', '))" }
+            elseif ($value -is [hashtable]) {
+                $entries = foreach ($key in $value.Keys | Sort-Object) { "$key = @($(($value[$key] | ForEach-Object { "'$_'" }) -join ', '))" }
+                "@{$($entries -join '; ')}"
+            } else { $value }
             $lines.Add("- ``$name`` = ``$shown``")
         }
     }

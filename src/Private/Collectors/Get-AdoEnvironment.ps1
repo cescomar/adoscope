@@ -16,12 +16,13 @@ function Get-AdoEnvironment {
 
     $uri = Get-AdoScopeApiUri -Organization $Organization -Path "$($Project.id)/_apis/distributedtask/environments"
     foreach ($environment in Invoke-AdoScopeListRequest -Uri $uri -Auth $Auth -Cache) {
+        # Same URI as Get-AdoScopeGateCheck (GateProfiles), so each environment's checks are read once.
         $checksUri = Get-AdoScopeApiUri -Organization $Organization -Path "$($Project.id)/_apis/pipelines/checks/configurations" `
-            -Query @{ resourceType = 'environment'; resourceId = $environment.id } -ApiVersion $script:PreviewApiVersion.CheckConfigurations
+            -Query @{ resourceType = 'environment'; resourceId = $environment.id; '$expand' = 'settings' } -ApiVersion $script:PreviewApiVersion.CheckConfigurations
         $environment._project = @{ id = $Project.id; name = $Project.name }
         # On failure _checks is $null (unknown), never an empty list: PIP001/PIP002 must not report "no checks".
         Add-AdoScopeEnrichment -Item $environment -Key '_checks' -What 'approvals and checks' -Value {
-            , @(Invoke-AdoScopeListRequest -Uri $checksUri -Auth $Auth | ForEach-Object {
+            , @(Invoke-AdoScopeListRequest -Uri $checksUri -Auth $Auth -Cache | ForEach-Object {
                     @{ id = $_.id; type = $_['type']; isDisabled = $_['isDisabled'] -eq $true }
                 })
         }

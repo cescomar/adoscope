@@ -8,7 +8,7 @@
     compares its findings with lab/expected-findings.json ("<CheckId> <Resource>" per entry).
     The literal {organization} placeholder in expected entries is replaced with -Organization.
     Comparison is unique per CheckId + Resource, including checks with one finding per permission.
-    SEC017 also compares the requirement (review or build), so one gap cannot hide another.
+    SEC017 and PIP008 also compare the requirement, so one gap cannot hide another.
     A missing finding means a check stopped detecting something (often an Azure DevOps API
     change); an unexpected one means a false positive or a changed lab. Both fail.
     Only findings of the lab project are compared; organization-wide findings are ignored.
@@ -43,7 +43,7 @@ $expected = @(Get-Content -LiteralPath $ExpectedPath -Raw | ConvertFrom-Json |
         ForEach-Object { $_.Replace('{organization}', $Organization) } | Sort-Object -Unique)
 $actual = @($report.Findings | Where-Object Project -eq $ProjectName | ForEach-Object {
         $label = "$($_.CheckId) $($_.Resource)"
-        if ($_.CheckId -eq 'SEC017') { "$label [$((($_.Key) -split ':', 2)[0])]" } else { $label }
+        if ($_.CheckId -in 'SEC017', 'PIP008') { "$label [$((($_.Key) -split ':', 2)[0])]" } else { $label }
     } | Sort-Object -Unique)
 $missing = @($expected | Where-Object { $_ -notin $actual })
 $unexpected = @($actual | Where-Object { $_ -notin $expected })

@@ -10,6 +10,9 @@
         Disabled   = @('HYG001', 'HYG002', 'AGT001')
         Parameters = @{
             SEC014 = @{ days = 3650 }
+            # production has no gates; prod-approved has a template and an approval
+            # that permits self-approval. Requiring all three also exercises expanded settings.
+            PIP008 = @{ productionPatterns = @('production', 'prod-approved'); profiles = @{ production = @('approval', 'branchControl', 'template') } }
             # Both seeded repos have main; only lab-protected has a required reviewer policy.
             # The release/adoscope-* calibration branches (critical-branches.psd1) belong to
             # Test-AdoScopeLabPolicyMatch.ps1 only: never select them here.

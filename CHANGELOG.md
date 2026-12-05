@@ -7,6 +7,11 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **PIP008** checks production environments and self-hosted queues for independent approvals.
+  Profiles can also require branch control and a required template. Explicit resource IDs
+  override name matching. Recollect the context for offline evaluation.
+- If a project collector fails after returning some resources, those resources remain
+  available for evaluation and coverage records the incomplete inventory.
 - **SEC017** checks required review and build validation on release branches or other
   configured critical refs. A new read-only `BranchRefs` collection supplies branch
   names for live audits and offline replay; collect a fresh context to evaluate it.

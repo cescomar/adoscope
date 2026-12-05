@@ -364,6 +364,13 @@ Invalid or duplicate checks are terminating errors at load time.
 - SEC006 honours project/org fork protection (`forkProtectionEnabled`,
   `buildsEnabledForForks`, `enforceNoAccessToSecretsFromForks`, `enforceJobAuthScopeForForks`).
 - PIP002 detects the Required template check instead of parsing YAML `extends:`.
+- PIP008 audits the **configuration** of gates on environments and self-hosted project
+  queues, separately from the PIP001/PIP002 presence checks and PIP006/AGT004 access
+  checks. The production profile requires independent approval. Named profiles can also
+  require branch control and a configured template. Project-qualified resource IDs
+  override production-name inference. Unknown settings affect coverage; only confirmed
+  gaps produce findings. The `GateProfiles` inventory stores normalized gate evidence,
+  not approver identities or instructions. It contains no deployment history.
 - AGT001 needs `trustGroups` in the config; without them it is NotEvaluated. Empty pools
   (`pool.size = 0`) are skipped: the built-in `Default` pool is shared by every project but
   usually has no agents (false positive found live).

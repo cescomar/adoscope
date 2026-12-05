@@ -51,7 +51,7 @@ Summary - Critical: 1, High: 2, Medium: 0, Low: 0, Info: 0 | suppressed: 0 | che
 
 ## What it checks
 
-41 checks. Full list with rationale, remediation, data source, OWASP mapping and
+42 checks. Full list with rationale, remediation, data source, OWASP mapping and
 parameters: **[docs/checks.md](docs/checks.md)**.
 
 | Area | Examples |
@@ -82,6 +82,34 @@ policy scope matches only after ignoring case, SEC017 reports incomplete coverag
 rather than assuming how Azure DevOps applies that policy.
 The [read-only lab probe](lab/Test-AdoScopeLabPolicyMatch.ps1) compares the policy IDs
 returned by Azure DevOps for a seeded exact match and a case-variant prefix.
+
+**PIP008** checks whether production environments and self-hosted agent queues require
+an independent approval. Business hours and exclusive locks do not satisfy that requirement.
+To require stronger gates for specific resources, add this under `Checks.Parameters`:
+
+```powershell
+PIP008 = @{
+    profiles = @{
+        production = @('approval')
+        critical   = @('approval', 'branchControl', 'template')
+    }
+    resourceProfiles = @{
+        critical = @('00000000-0000-0000-0000-0000000000a1/environment/21')
+        exclude  = @('00000000-0000-0000-0000-0000000000a1/queue/40')
+    }
+    owners = @{ 'Payments team' = @('00000000-0000-0000-0000-0000000000a1/environment/21') }
+}
+```
+
+Replace the example IDs with your project GUID and environment or project queue ID
+(not the pool ID). Explicit assignments take precedence over `productionPatterns`,
+which match the environment, queue or pool name. Microsoft-hosted queues are outside
+the inventory; explicitly assigning one gives incomplete coverage. Approval must name
+approvers and prevent the requester from approving. Branch control must restrict the
+allowed branches, require protection and reject unknown protection status. Required
+template must specify a repository, ref and template path; this does not verify its contents.
+Missing expanded settings mean incomplete coverage, not a missing gate. This checks
+configuration, not who deployed. Collect a fresh context before replaying offline.
 
 ## How it works
 
@@ -299,10 +327,10 @@ Install-Module PSScriptAnalyzer -Scope CurrentUser
 - Azure DevOps Services only (not Azure DevOps Server).
 - Configuration audit, not a penetration test; it does not scan repository content
   for secrets.
-- 31 of 41 checks have been seen reporting on a live organization; SEC004, SEC006 and
+- 31 of 42 checks have been seen reporting on a live organization; SEC004, SEC006 and
   IAM003 are covered by offline tests only (SEC006 needs a GitHub or Bitbucket pipeline:
   Azure Repos pipelines have no fork settings). SEC015 and SEC016 are seeded in the lab and
-  wait for its next run; SEC017, PIP006, AGT004, PIP007 and IAM009 have only been tested offline.
+  wait for its next run; SEC017, PIP006, AGT004, PIP007, PIP008 and IAM009 have only been tested offline.
 - SEC016 sees permissions granted to the build service identity directly, not those it gets
   through a group it was added to.
 - IAM008 (token valid in all organizations) has nothing left to find in Azure DevOps

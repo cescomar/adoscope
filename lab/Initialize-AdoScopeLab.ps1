@@ -304,7 +304,7 @@ function Initialize-LabEnvironment {
         $resource = @{ type = 'environment'; id = [string]$environment.id; name = $name }
         $null = Invoke-LabApi POST "$($Project.id)/_apis/pipelines/checks/configurations" -Version '7.1-preview.1' -Body @{
             type = @{ id = '8c6f20a7-a545-4486-9777-f762fafe0d4d'; name = 'Approval' }; resource = $resource; timeout = 43200
-            settings = @{ approvers = @(@{ id = $me }); executionOrder = 'anyOrder'; minRequiredApprovers = 0; instructions = 'adoscope lab'; blockedApprovers = @() }
+            settings = @{ approvers = @(@{ id = $me }); requesterCannotBeApprover = $false; executionOrder = 'anyOrder'; minRequiredApprovers = 0; instructions = 'adoscope lab'; blockedApprovers = @() }
         }
         $null = Invoke-LabApi POST "$($Project.id)/_apis/pipelines/checks/configurations" -Version '7.1-preview.1' -Body @{
             type = @{ id = '4020e66e-b0f3-47e1-bc88-48f3cc59b5f3'; name = 'ExtendsCheck' }; resource = $resource; timeout = 43200
