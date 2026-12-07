@@ -29,6 +29,8 @@ $script:OrganizationCollectors = [ordered]@{
     PersonalAccessTokens = 'Get-AdoPersonalAccessToken'
     GitPermissions   = 'Get-AdoGitPermission'
     AuditStreams     = 'Get-AdoAuditStream'
+    Feeds            = 'Get-AdoFeed'
+    FeedPermissions  = 'Get-AdoFeedPermission'
 }
 # Collection -> REST endpoint read by its collector (GET only), in Markdown. Used by reports
 # (what could not be read) and by tools/Update-CheckDoc.ps1 (docs/checks.md).
@@ -60,6 +62,8 @@ $script:CollectionSource = [ordered]@{
     PersonalAccessTokens = '`vssps: _apis/tokenadmin/personalaccesstokens/{user}` for each licensed user (metadata only, never token values)'
     GitPermissions       = '`_apis/accesscontrollists/{Git namespace}?token=repoV2&recurse=true` + `vssps: _apis/identities` (names)'
     AuditStreams         = '`auditservice: _apis/audit/streams` (id, consumer type, status and status reason; never the destination or its credentials)'
+    Feeds                = '`feeds: _apis/packaging/feeds` (organization and project feeds, upstream sources; never packages)'
+    FeedPermissions      = '`feeds: _apis/packaging/feeds` + `{project}/_apis/packaging/feeds/{id}/permissions?includeIds=true` per feed (roles)'
 }
 
 function Get-AdoScopeContext {

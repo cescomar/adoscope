@@ -31,5 +31,7 @@
   "SEC017 adoscope-lab: refs/heads/main [review]",
   "SEC017 adoscope-lab: refs/heads/main [build]",
   "SEC017 lab-protected: refs/heads/main [build]",
-  "SEC019 lab-generic-deploy -> production"
+  "SEC019 lab-generic-deploy -> production",
+  "SEC021 lab-feed",
+  "SEC022 lab-feed"
 ]

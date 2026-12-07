@@ -19,6 +19,15 @@ versions follow [Semantic Versioning](https://semver.org/).
   It needs "View audit log" and, for a PAT, the Audit Log (Read) scope: without them SEC020
   is NotEvaluated and `adoscope.ps1` exits 2 unless SEC020 is disabled or
   `-AllowIncompleteCoverage` is set.
+- **SEC021** (Medium, CICD-SEC-3) reports a public upstream source of a feed whose location
+  is not in `allowedUpstreams` (default: the official npm, NuGet, PyPI, Maven Central,
+  crates.io and PowerShell Gallery registries). **SEC022** (Medium, CICD-SEC-2/9) reports a
+  broad group (Contributors, Project Valid Users, Project Collection Valid Users, Readers) as
+  Feed Publisher or Owner of a feed, and a build identity as Owner. New `Feeds` and
+  `FeedPermissions` collections (`feeds.dev.azure.com`, added to the host allow-list;
+  organization and project feeds, upstream sources and roles, never packages). They need the
+  Packaging (Read) scope for a PAT: without it both checks are NotEvaluated and `adoscope.ps1`
+  exits 2, as for SEC020.
 
 ### Changed
 

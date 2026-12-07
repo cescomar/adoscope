@@ -25,7 +25,7 @@ and to security engineers (credentials, permissions, pipeline risks).
    Adding a non-GET call requires asking first (§13).
 2. **Host allow-list.** The client only sends credentials to: `dev.azure.com`,
    `vsaex.dev.azure.com`, `vssps.dev.azure.com`, `vsrm.dev.azure.com`, `extmgmt.dev.azure.com`,
-   `auditservice.dev.azure.com`, `*.visualstudio.com` (legacy org URLs returned in `_links`), and Entra ID
+   `auditservice.dev.azure.com`, `feeds.dev.azure.com`, `*.visualstudio.com` (legacy org URLs returned in `_links`), and Entra ID
    (`login.microsoftonline.com`). Anything else is rejected, including
    continuation/next links.
 3. **No secrets in code, logs or output.** Tokens come from parameters, environment
@@ -465,6 +465,30 @@ no stream and the "stream present" cases are covered by offline tests only. Not 
 the answer when auditing is off (any HTTP error leaves the check NotEvaluated, never clean),
 and whether the SIEM actually receives and keeps the events. The audit log itself is not
 read.
+
+SEC021 (public feed upstream outside `allowedUpstreams`, CICD-SEC-3) reads `Feeds`, and SEC022
+(broad group as Feed Publisher or Owner of a feed, or a build identity as Owner) reads
+`FeedPermissions`, both from `feeds.dev.azure.com` (host added to the allow-list with the
+owner's approval): the organization list `_apis/packaging/feeds` (read once, shared), then for
+`FeedPermissions` one `permissions?includeIds=true` per feed, under `{project}/` for project
+feeds. A collection of its own, like EnvironmentPermissions: an unreadable permission list
+leaves SEC021 complete. Kept per feed: id, name, `isEnabled`, `upstreamEnabled`, upstream
+sources (name, protocol, location, `upstreamSourceType`, status), the project, and per
+permission the role, `displayName` and `isInheritedRole`; never packages. **Observed live**
+2026-12-07 on the lab (api-version 7.1): feeds carry `isEnabled`; the organization list includes
+project feeds (with `project`) a few seconds after creation, and their permissions answer 404
+on the organization route; a new grant appears in the permission list after a few seconds;
+`displayName` is only returned with `includeIds=true`; roles are `administrator` (Owner),
+`contributor` (Feed Publisher), `collaborator`, `reader`, `none`; the yarn mirror is accepted
+as a `public` upstream, with status `ok`. The organization's default feed gives Project
+Collection Valid Users `reader` and the collection build service `collaborator` (not
+reported). SEC021 skips internal upstreams (other feeds), upstreams with status `disabled`,
+feeds with upstreams off and disabled feeds; an upstream with another type or no location
+makes it Partial. SEC022 counts inherited roles; a publisher or owner without a name makes it
+Partial; a feed whose permissions could not be read marks `FeedPermissions` Partial. Feeds of
+projects outside the scope are ignored (their permissions are still read: with `-Project`, a
+403 there makes SEC022 Partial). Not read: feed views and their permissions, the packages, and
+upstream behavior settings (which versions a public upstream may shadow).
 
 PAT checks (IAM006 full access, IAM007 lifetime above `maxDays`, IAM008 valid in all
 organizations) read `PersonalAccessTokens`: the Token Admin API on `vssps`, one call per

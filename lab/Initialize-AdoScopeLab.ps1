@@ -15,7 +15,8 @@
     Requires a PAT in $env:AZURE_DEVOPS_EXT_PAT with rights to create projects, pipelines,
     service connections, push to the lab repository, create branches, edit branch policies,
     run pipelines, change pipeline settings, read identities, manage repository permissions and
-    manage group membership (Graph, vso.graph_manage: the build service joins Contributors).
+    manage group membership (Graph, vso.graph_manage: the build service joins Contributors), and
+    create feeds and manage their permissions (Packaging, vso.packaging_manage).
     The auditor itself never needs these write scopes.
 
     Also seeds two release branches and one build validation policy (critical-branches.psd1)
@@ -464,6 +465,36 @@ function Initialize-LabRelease {
     catch { Write-Warning "lab-release not created (classic release creation disabled?): $($_.ErrorDetails.Message ?? $_.Exception.Message)" }
 }
 
+function Initialize-LabFeed {
+    # lab-feed: the official npm registry (allowed) and the yarn mirror (SEC021) as public upstreams;
+    # [project]\Contributors as Feed Publisher (SEC022). Observed live 2026-12-07: a new grant shows in the
+    # permission list after a few seconds, and names only with includeIds=true.
+    [CmdletBinding(SupportsShouldProcess)]
+    param($Project)
+    $feeds = "https://feeds.dev.azure.com/$Organization/$($Project.id)/_apis/packaging/feeds"
+    $headers = @{ Authorization = $authHeader }
+    $feed = @((Invoke-RestMethod "${feeds}?api-version=7.1" -Headers $headers).value | Where-Object name -eq 'lab-feed') | Select-Object -First 1
+    if (-not $feed) {
+        if (-not $PSCmdlet.ShouldProcess('lab-feed', 'Create feed with public upstreams')) { return }
+        $feed = Invoke-RestMethod "${feeds}?api-version=7.1" -Method Post -Headers $headers -ContentType 'application/json' -Body (@{
+                name = 'lab-feed'; description = 'adoscope lab'; upstreamEnabled = $true; upstreamSources = @(
+                    @{ name = 'npmjs'; protocol = 'npm'; location = 'https://registry.npmjs.org/'; upstreamSourceType = 'public' }
+                    @{ name = 'yarnpkg'; protocol = 'npm'; location = 'https://registry.yarnpkg.com/'; upstreamSourceType = 'public' })
+            } | ConvertTo-Json -Depth 5)
+        Write-Output 'created lab-feed'
+    }
+    $group = "[$($Project.name)]\Contributors"
+    $permissions = "$feeds/$($feed.id)/permissions"
+    $current = @((Invoke-RestMethod "${permissions}?includeIds=true&api-version=7.1" -Headers $headers).value | Where-Object { $_.displayName -eq $group -and $_.role -eq 'contributor' })
+    if ($current -or -not $PSCmdlet.ShouldProcess("lab-feed :: $group", 'Grant Feed Publisher')) { return }
+    $uri = "https://vssps.dev.azure.com/$Organization/_apis/identities?searchFilter=General&filterValue=$([Uri]::EscapeDataString($group))&queryMembership=None&api-version=7.1"
+    $identity = @((Invoke-RestMethod -Uri $uri -Headers $headers).value | Where-Object providerDisplayName -eq $group)
+    if ($identity.Count -ne 1) { throw "Expected one identity '$group'; found $($identity.Count)." }
+    $null = Invoke-RestMethod "${permissions}?api-version=7.1" -Method Patch -Headers $headers -ContentType 'application/json' `
+        -Body (ConvertTo-Json -InputObject @(@{ role = 'contributor'; identityDescriptor = $identity[0].descriptor }))
+    Write-Output "granted Feed Publisher on lab-feed to $group"
+}
+
 $project = Initialize-LabProject
 if (-not $project) { return }
 Write-Output "project: $($project.name) ($($project.id))"
@@ -492,4 +523,5 @@ Set-LabPipelineVariable $project -Pipeline 'lab-deploy' -Done 'added a queue-tim
 Initialize-LabProtectedRepository $project
 Initialize-LabCriticalBranch -Project $project -Repo $repo -Lab (Import-PowerShellDataFile (Join-Path $PSScriptRoot 'critical-branches.psd1'))
 Initialize-LabRelease $project
+Initialize-LabFeed $project
 Write-Output "lab ready - delete project '$ProjectName' to remove everything"

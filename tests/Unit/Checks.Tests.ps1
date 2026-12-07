@@ -57,6 +57,11 @@ Describe 'Built-in checks' {
         # not reported (it deployed to staging only); api-never-new deployed to prod-eu but its variable predates the setting.
         @{ Id = 'PIP009'; Expected = @('web-ci'); Status = 'Partial' }
         @{ Id = 'SEC020'; Expected = @('Audit stream 2 (AzureMonitorLogs)') }   # Splunk delivers, so "no stream" is not reported; deleted stream ignored
+        # Official, internal and disabled upstreams allowed; upstreams off (api-feed), disabled feed (data-feed) and
+        # other project's feed skipped. Unreadable feed permissions (FeedPermissions Partial) do not weaken it.
+        @{ Id = 'SEC021'; Expected = @('web-feed') }
+        # [web]\Contributors publishes; api build service owns api-feed; build service as publisher and readers are fine.
+        @{ Id = 'SEC022'; Expected = @('api-feed', 'web-feed'); Status = 'Partial' }
     ) {
         ($result.Checks | Where-Object CheckId -eq $Id).Status | Should -Be ($Status ?? 'Evaluated')
         (@($result.Findings | Where-Object CheckId -eq $Id | ForEach-Object Resource | Sort-Object) -join ', ') | Should -Be ($Expected -join ', ')

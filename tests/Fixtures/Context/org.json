@@ -499,6 +499,51 @@
         { "id": 2, "consumerType": "AzureMonitorLogs", "status": "disabledBySystem", "statusReason": "Invalid credentials" },
         { "id": 3, "consumerType": "AzureEventGrid", "status": "deleted", "statusReason": null }
       ]
+    },
+    "Feeds": {
+      "Status": "Ok",
+      "Items": [
+        { "id": "f0", "name": "shared", "isEnabled": true, "upstreamEnabled": true,
+          "upstreamSources": [ { "name": "NuGet Gallery", "protocol": "nuget", "location": "https://api.nuget.org/v3/index.json", "upstreamSourceType": "public", "status": "ok" },
+                               { "name": "web-feed", "protocol": "npm", "location": "azure-feed://contoso-sample/web/web-feed@Local", "upstreamSourceType": "internal", "status": "ok" } ] },
+        { "id": "f5", "name": "other-feed", "isEnabled": true, "upstreamEnabled": true, "_project": { "id": "00000000-0000-0000-0000-0000000000zz", "name": "other" },
+          "upstreamSources": [ { "name": "mirror", "protocol": "npm", "location": "https://npm.mirror.example/", "upstreamSourceType": "public", "status": "ok" } ] },
+        { "id": "f1", "name": "web-feed", "isEnabled": true, "upstreamEnabled": true, "_project": { "id": "00000000-0000-0000-0000-0000000000a1", "name": "web" },
+          "upstreamSources": [ { "name": "npmjs", "protocol": "npm", "location": "https://registry.npmjs.org/", "upstreamSourceType": "public", "status": "ok" },
+                               { "name": "yarnpkg", "protocol": "npm", "location": "https://registry.yarnpkg.com/", "upstreamSourceType": "public", "status": "ok" },
+                               { "name": "old-mirror", "protocol": "npm", "location": "https://npm.mirror.example/", "upstreamSourceType": "public", "status": "disabled" } ] },
+        { "id": "f2", "name": "api-feed", "isEnabled": true, "upstreamEnabled": false, "_project": { "id": "00000000-0000-0000-0000-0000000000a2", "name": "api" },
+          "upstreamSources": [ { "name": "mirror", "protocol": "npm", "location": "https://npm.mirror.example/", "upstreamSourceType": "public", "status": "ok" } ] },
+        { "id": "f3", "name": "data-feed", "isEnabled": false, "upstreamEnabled": true, "_project": { "id": "00000000-0000-0000-0000-0000000000a3", "name": "data" },
+          "upstreamSources": [ { "name": "mirror", "protocol": "npm", "location": "https://npm.mirror.example/", "upstreamSourceType": "public", "status": "ok" } ] }
+      ]
+    },
+    "FeedPermissions": {
+      "Status": "Partial",
+      "Items": [
+        { "id": "f0", "name": "shared", "isEnabled": true, "upstreamEnabled": true,
+          "upstreamSources": [ { "name": "NuGet Gallery", "protocol": "nuget", "location": "https://api.nuget.org/v3/index.json", "upstreamSourceType": "public" },
+                               { "name": "web-feed", "protocol": "npm", "location": "azure-feed://contoso-sample/web/web-feed@Local", "upstreamSourceType": "internal" } ],
+          "_permissions": [ { "role": "reader", "displayName": "[contoso-sample]\\Project Collection Valid Users", "isInheritedRole": true },
+                            { "role": "collaborator", "displayName": "Project Collection Build Service (contoso-sample)", "isInheritedRole": false } ] },
+        { "id": "f5", "name": "other-feed", "isEnabled": true, "upstreamEnabled": true, "_project": { "id": "00000000-0000-0000-0000-0000000000zz", "name": "other" },
+          "upstreamSources": [ { "name": "mirror", "protocol": "npm", "location": "https://npm.mirror.example/", "upstreamSourceType": "public" } ],
+          "_permissions": [ { "role": "contributor", "displayName": "[other]\\Contributors", "isInheritedRole": false } ] },
+        { "id": "f1", "name": "web-feed", "isEnabled": true, "upstreamEnabled": true, "_project": { "id": "00000000-0000-0000-0000-0000000000a1", "name": "web" },
+          "upstreamSources": [ { "name": "npmjs", "protocol": "npm", "location": "https://registry.npmjs.org/", "upstreamSourceType": "public" },
+                               { "name": "yarnpkg", "protocol": "npm", "location": "https://registry.yarnpkg.com/", "upstreamSourceType": "public" } ],
+          "_permissions": [ { "role": "contributor", "displayName": "[web]\\Contributors", "isInheritedRole": false },
+                            { "role": "contributor", "displayName": "web Build Service (contoso-sample)", "isInheritedRole": false } ] },
+        { "id": "f2", "name": "api-feed", "isEnabled": true, "upstreamEnabled": false, "_project": { "id": "00000000-0000-0000-0000-0000000000a2", "name": "api" },
+          "upstreamSources": [ { "name": "mirror", "protocol": "npm", "location": "https://npm.mirror.example/", "upstreamSourceType": "public" } ],
+          "_permissions": [ { "role": "administrator", "displayName": "api Build Service (contoso-sample)", "isInheritedRole": false },
+                            { "role": "reader", "displayName": "[api]\\Project Valid Users", "isInheritedRole": true } ] },
+        { "id": "f3", "name": "data-feed", "isEnabled": false, "upstreamEnabled": true, "_project": { "id": "00000000-0000-0000-0000-0000000000a3", "name": "data" },
+          "upstreamSources": [ { "name": "mirror", "protocol": "npm", "location": "https://npm.mirror.example/", "upstreamSourceType": "public" } ],
+          "_permissions": [ { "role": "administrator", "displayName": "[data]\\Contributors", "isInheritedRole": false } ] },
+        { "id": "f4", "name": "unreadable-feed", "isEnabled": true, "upstreamEnabled": true, "upstreamSources": [], "_project": { "id": "00000000-0000-0000-0000-0000000000a1", "name": "web" },
+          "_permissions": null, "_error": "feed permissions of 'unreadable-feed': HTTP 403" }
+      ]
     }
   }
 }
