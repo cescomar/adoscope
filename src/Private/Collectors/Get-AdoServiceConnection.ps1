@@ -103,7 +103,7 @@ function Get-AdoScopeRunRecord {
 
 function ConvertTo-AdoScopeRunReference {
     <#
-    planType, ownerId (the run), pipeline and time of an execution history or deployment record;
+    planType, ownerId (the run), pipeline, definitionId and time of an execution history or deployment record;
     ownerId $null when absent. Not the run number (owner name): it may contain who requested the run.
     #>
     [CmdletBinding()]
@@ -112,6 +112,7 @@ function ConvertTo-AdoScopeRunReference {
 
     @{
         planType = ${Record}?['planType']; ownerId = ${Record}?['owner']?['id']
-        pipeline = ${Record}?['definition']?['name']; time = ${Record}?['finishTime'] ?? ${Record}?['startTime']
+        pipeline = ${Record}?['definition']?['name']; definitionId = ${Record}?['definition']?['id']
+        time = ${Record}?['finishTime'] ?? ${Record}?['startTime']
     }
 }

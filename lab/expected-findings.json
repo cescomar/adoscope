@@ -9,6 +9,7 @@
   "PIP008 production [approval]",
   "PIP008 production [branchControl]",
   "PIP008 production [template]",
+  "PIP009 lab-deploy",
   "SEC001 lab-azurerm-secret",
   "SEC001 lab-generic",
   "SEC001 lab-generic-deploy",

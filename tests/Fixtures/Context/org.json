@@ -13,13 +13,14 @@
     "BuildDefinitions": {
       "Status": "Ok",
       "Items": [
-        { "id": 1, "name": "web-ci", "project": { "name": "web" }, "process": { "type": 2, "yamlFilename": "/azure-pipelines.yml" },
+        { "id": 1, "name": "web-ci", "project": { "id": "00000000-0000-0000-0000-0000000000a1", "name": "web" }, "process": { "type": 2, "yamlFilename": "/azure-pipelines.yml" },
           "createdDate": "2025-01-01T00:00:00Z", "latestBuild": { "queueTime": "2026-05-25T09:00:00Z", "finishTime": "2026-05-25T10:00:00Z" },
           "triggers": [ { "triggerType": "pullRequest", "forks": { "enabled": true, "allowSecrets": true, "allowFullAccessToken": false } } ],
-          "variables": { "DeployToken": { "isSecret": false, "_valueLooksLikeCredential": false },
-                         "BuildConfig": { "isSecret": false, "_valueLooksLikeCredential": false },
-                         "NugetKey": { "isSecret": true, "_valueLooksLikeCredential": false } } },
-        { "id": 2, "name": "web-stale", "project": { "name": "web" }, "process": { "type": 2 },
+          "variables": { "DeployToken": { "isSecret": false, "_valueLooksLikeCredential": false, "allowOverride": false },
+                         "BuildConfig": { "isSecret": false, "_valueLooksLikeCredential": false, "allowOverride": true },
+                         "NugetKey": { "isSecret": true, "_valueLooksLikeCredential": false, "allowOverride": false } } },
+        { "id": 2, "name": "web-stale", "project": { "id": "00000000-0000-0000-0000-0000000000a1", "name": "web" }, "process": { "type": 2 },
+          "variables": { "Region": { "isSecret": false, "_valueLooksLikeCredential": false, "allowOverride": true } },
           "createdDate": "2025-01-01T00:00:00Z", "latestBuild": { "queueTime": "2026-01-01T09:00:00Z", "finishTime": "2026-01-01T10:00:00Z" },
           "triggers": [ { "triggerType": "pullRequest", "forks": { "enabled": false, "allowSecrets": true } } ] },
         { "id": 3, "name": "web-classic", "project": { "name": "web" }, "process": { "type": 1 },
@@ -27,7 +28,7 @@
         { "id": 4, "name": "api-never-old", "project": { "name": "api" }, "process": { "type": 2 }, "createdDate": "2025-12-01T00:00:00Z",
           "triggers": [ { "triggerType": "continuousIntegration" },
                         { "triggerType": "pullRequest", "forks": { "enabled": true, "allowSecrets": true, "allowFullAccessToken": true } } ] },
-        { "id": 5, "name": "api-never-new", "project": { "name": "api" }, "process": { "type": 2 }, "createdDate": "2026-05-20T00:00:00Z",
+        { "id": 5, "name": "api-never-new", "project": { "id": "00000000-0000-0000-0000-0000000000a2", "name": "api" }, "process": { "type": 2 }, "createdDate": "2026-05-20T00:00:00Z",
           "variables": { "Endpoint": { "isSecret": false, "_valueLooksLikeCredential": true } } },
         { "id": 6, "name": "api-minimal", "project": { "name": "api" } },
         { "id": 7, "name": "data-pr", "project": { "name": "data" }, "process": { "type": 2 },
@@ -185,12 +186,12 @@
       "Status": "Ok",
       "Items": [
         { "id": 21, "name": "production", "_project": { "id": "00000000-0000-0000-0000-0000000000a1", "name": "web" }, "_deploymentsTruncated": false, "_deployments": [
-            { "planType": "Build", "ownerId": 501, "pipeline": "web-deploy", "time": "2026-05-22T00:00:00Z", "stage": "prod", "result": "succeeded" },
-            { "planType": "Build", "ownerId": 480, "pipeline": "web-deploy", "time": "2026-05-10T00:00:00Z", "stage": "prod", "result": "succeeded" } ] },
+            { "planType": "Build", "ownerId": 501, "pipeline": "web-ci", "definitionId": 1, "time": "2026-05-22T00:00:00Z", "stage": "prod", "result": "succeeded" },
+            { "planType": "Build", "ownerId": 480, "pipeline": "web-ci", "definitionId": 1, "time": "2026-05-10T00:00:00Z", "stage": "prod", "result": "succeeded" } ] },
         { "id": 24, "name": "staging", "_project": { "id": "00000000-0000-0000-0000-0000000000a1", "name": "web" }, "_deploymentsTruncated": false, "_deployments": [
-            { "planType": "Build", "ownerId": 480, "pipeline": "web-deploy", "time": "2026-05-10T00:00:00Z", "stage": "test", "result": "succeeded" } ] },
+            { "planType": "Build", "ownerId": 480, "pipeline": "web-stale", "definitionId": 2, "time": "2026-05-10T00:00:00Z", "stage": "test", "result": "succeeded" } ] },
         { "id": 22, "name": "prod-eu", "_project": { "id": "00000000-0000-0000-0000-0000000000a2", "name": "api" }, "_deploymentsTruncated": false, "_deployments": [
-            { "planType": "Build", "ownerId": 501, "pipeline": "web-deploy", "time": "2026-05-22T00:00:00Z", "stage": "prod", "result": "succeeded" } ] }
+            { "planType": "Build", "ownerId": 501, "pipeline": "api-never-new", "definitionId": 5, "time": "2026-05-22T00:00:00Z", "stage": "prod", "result": "succeeded" } ] }
       ]
     },
     "EnvironmentPermissions": {

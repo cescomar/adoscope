@@ -512,6 +512,26 @@ history and the deployment records give the same owner id (the build id) and `pl
 Build` for the same run; both lists are newest first; the history record appeared about a
 minute after the run, the deployment record at once.
 
+PIP009 (variable settable at queue time on a pipeline that deploys to production) reads
+`BuildDefinitions` and `EnvironmentDeployments`. The variable summary keeps `allowOverride`
+("Let users override this value when running this pipeline"): observed live 2026-12-07 as
+`allowOverride: true` on the definition variable, and absent, not `false`, when off; only a
+strict boolean `true` counts. A pipeline deploys to production when a deployment record (not
+`skipped`) of a production environment (names as PIP001, or `productionEnvironments`) in the
+last `days` (default 30, from collection time) carries its definition id (`definitionId`,
+kept from the record's `definition.id`, the build definition of the YAML pipeline: observed
+live); `criticalPipelines` adds others as `<project GUID>/definition/<id>`. One finding per
+settable variable, Key the variable name, ResourceId the definition id. Not read: the
+pipeline YAML (whether and how the variable is used, runtime parameters), release definitions
+(their "settable at release time" variables) and the project setting that limits queue-time
+variables (SEC005: when it is off, any variable is settable). Partial, never clean:
+production deployment records unreadable; a list cut at 50 records (or with a continuation
+token) whose oldest record is inside the window, as in SEC019, while what was read is still
+reported; an in-window record without a readable time, a definition id (contexts from
+0.7.0) or `planType: Build`; a variable of a critical pipeline without `allowOverride`
+(context collected before); or a declared pipeline or environment not listed in an audited
+project.
+
 PIP007 reads effective project `BuildGeneralSettings`. Its findings concern permission to
 create a classic build or release definition, not the presence of a definition or its use.
 IAM009 reads `PersonalAccessTokens` metadata at the collection timestamp, matches individual

@@ -121,19 +121,16 @@ function Initialize-LabPipeline {
 
 function Set-LabPipelineVariable {
     [CmdletBinding(SupportsShouldProcess)]
-    param($Project)
-    $id = @((Invoke-LabApi GET "$($Project.id)/_apis/build/definitions?name=lab-yaml").value)[0].id
+    param($Project, [string]$Pipeline, [hashtable]$Variables, [string]$Done)
+    $id = @((Invoke-LabApi GET "$($Project.id)/_apis/build/definitions?name=$Pipeline").value)[0].id
     $definition = Invoke-LabApi GET "$($Project.id)/_apis/build/definitions/$id"
-    if ($definition.PSObject.Properties['variables'] -and $definition.variables.PSObject.Properties['LabDeployToken']) { return }
-    if (-not $PSCmdlet.ShouldProcess('lab-yaml', 'Add pipeline variables')) { return }
-    # Credential-shaped synthetic value (legacy PAT format) as a plain pipeline variable on purpose: SEC011.
-    $variables = @{
-        LabDeployToken = @{ value = ('labp2345' * 6 + 'labp'); isSecret = $false }
-        LabRegion      = @{ value = 'westeurope'; isSecret = $false }
-    }
-    $definition | Add-Member -NotePropertyName variables -NotePropertyValue $variables -Force
+    $current = if ($definition.PSObject.Properties['variables']) { $definition.variables } else { [pscustomobject]@{} }
+    $missing = @($Variables.Keys | Where-Object { -not $current.PSObject.Properties[$_] })
+    if (-not $missing -or -not $PSCmdlet.ShouldProcess($Pipeline, "Add pipeline variables $($missing -join ', ')")) { return }
+    foreach ($name in $missing) { $current | Add-Member -NotePropertyName $name -NotePropertyValue $Variables[$name] -Force }
+    $definition | Add-Member -NotePropertyName variables -NotePropertyValue $current -Force
     $null = Invoke-LabApi PUT "$($Project.id)/_apis/build/definitions/$id" -Body $definition
-    Write-Output 'added plain-text variables to lab-yaml'
+    Write-Output $Done
 }
 
 function Initialize-LabServiceConnection {
@@ -213,7 +210,8 @@ function Initialize-LabConnectionRun {
         $null = Invoke-LabApi PATCH $uri -Version '7.1-preview.1' -Body $body
     }
     $evidence = if ($Environment) { "$($Project.id)/_apis/distributedtask/environments/$($target.id)/environmentdeploymentrecords" } else { "$($Project.id)/_apis/serviceendpoint/$($endpoint.id)/executionhistory" }
-    $done = @((Invoke-LabApi GET $evidence).value | Where-Object { ($_.definition ?? $_.data.definition).id -eq $definition.id })
+    # Deployment records carry the definition at the top, execution history records under data (StrictMode: no ?? across shapes).
+    $done = @((Invoke-LabApi GET $evidence).value | Where-Object { $(if ($Environment) { $_.definition } else { $_.data.definition }).id -eq $definition.id })
     if ($done -or -not $PSCmdlet.ShouldProcess($Pipeline, 'Run once')) { return }
     $run = Invoke-LabApi POST "$($Project.id)/_apis/pipelines/$($definition.id)/runs" -Body @{}
     do { Start-Sleep -Seconds 5; $run = Invoke-LabApi GET "$($Project.id)/_apis/pipelines/$($definition.id)/runs/$($run.id)" } while ($run.state -ne 'completed')
@@ -472,7 +470,11 @@ Write-Output "project: $($project.name) ($($project.id))"
 $repo = Initialize-LabRepository $project
 Set-LabWeakSetting $project | Out-Null
 Initialize-LabPipeline $project $repo
-Set-LabPipelineVariable $project
+# Credential-shaped synthetic value (legacy PAT format) as a plain pipeline variable on purpose: SEC011.
+Set-LabPipelineVariable $project -Pipeline 'lab-yaml' -Done 'added plain-text variables to lab-yaml' -Variables @{
+    LabDeployToken = @{ value = ('labp2345' * 6 + 'labp'); isSecret = $false }
+    LabRegion      = @{ value = 'westeurope'; isSecret = $false }
+}
 Initialize-LabServiceConnection $project
 # Used, so SEC014 must NOT report it; open only to lab-usage.
 Initialize-LabConnectionRun $project $repo -Connection 'lab-generic-used' -Pipeline 'lab-usage' `
@@ -483,6 +485,10 @@ Initialize-LabEnvironment $project
 # Open to all pipelines (SEC001) and used by a run that deployed to production (SEC019).
 Initialize-LabConnectionRun $project $repo -Connection 'lab-generic-deploy' -Pipeline 'lab-deploy' -AllPipelines -Environment 'production' `
     -Jobs "jobs:`n- deployment: deploy`n  pool: server`n  environment: production`n  strategy:`n    runOnce:`n      deploy:`n        steps:`n$(Get-LabConnectionStep 'lab-generic-deploy' '        ')"
+# Settable when a run is queued, on a pipeline that deploys to production: PIP009.
+Set-LabPipelineVariable $project -Pipeline 'lab-deploy' -Done 'added a queue-time variable to lab-deploy' -Variables @{
+    DeployTarget = @{ value = 'blue'; isSecret = $false; allowOverride = $true }
+}
 Initialize-LabProtectedRepository $project
 Initialize-LabCriticalBranch -Project $project -Repo $repo -Lab (Import-PowerShellDataFile (Join-Path $PSScriptRoot 'critical-branches.psd1'))
 Initialize-LabRelease $project

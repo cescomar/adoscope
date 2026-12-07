@@ -53,6 +53,9 @@ Describe 'Built-in checks' {
         # Open connection used by the run that deployed to production; staging is not production; api-generic's run
         # deployed nowhere; prod-eu's record has the same run id in another project, where the connection is not open.
         @{ Id = 'SEC019'; Expected = @('web-azure-secret -> production') }
+        # web-ci deployed to production: BuildConfig only (the others are not settable); web-stale's settable variable is
+        # not reported (it deployed to staging only); api-never-new deployed to prod-eu but its variable predates the setting.
+        @{ Id = 'PIP009'; Expected = @('web-ci'); Status = 'Partial' }
     ) {
         ($result.Checks | Where-Object CheckId -eq $Id).Status | Should -Be ($Status ?? 'Evaluated')
         (@($result.Findings | Where-Object CheckId -eq $Id | ForEach-Object Resource | Sort-Object) -join ', ') | Should -Be ($Expected -join ', ')

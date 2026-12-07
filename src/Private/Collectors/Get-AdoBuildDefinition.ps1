@@ -5,7 +5,7 @@ function Get-AdoBuildDefinition {
         includeAllProperties is required (without it the list omits process and triggers), but
         full definitions also carry plain-text variable values and classic task inputs such as
         inline scripts: keeping them would copy credentials into saved contexts (reproduced in
-        the lab). Variables keep only isSecret / _valueLooksLikeCredential.
+        the lab). Variables keep only isSecret / _valueLooksLikeCredential / allowOverride.
     #>
     [CmdletBinding()]
     [OutputType([hashtable])]

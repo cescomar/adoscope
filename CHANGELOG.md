@@ -5,9 +5,22 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- **PIP009** (Medium, CICD-SEC-4) reports a variable that can be set when a run is queued
+  ("Let users override this value"), on a pipeline with a recent deployment record on a
+  production environment, or declared in `criticalPipelines`. The variable summary now keeps
+  `allowOverride`, and deployment records the pipeline id: recollect the context.
+
 ### Changed
 
 - `templates/azure-pipelines.yml` pinned to the commit of release v0.7.0.
+
+### Fixed
+
+- `lab/Initialize-AdoScopeLab.ps1` stopped with a StrictMode error on a rerun, once
+  `lab-generic-used` had a history: the run guard read `definition` on execution history
+  records, which keep it under `data`.
 
 ## [0.7.0] - 2026-12-07
 
