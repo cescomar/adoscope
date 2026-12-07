@@ -226,18 +226,20 @@ function Initialize-LabGitPermission {
     # https://learn.microsoft.com/en-us/rest/api/azure/devops/security/access-control-lists/query?view=azure-devops-rest-7.1
     $acls = (Invoke-LabApi GET "_apis/accesscontrollists/${namespace}?token=$([Uri]::EscapeDataString($token))&recurse=false").value
     $acl = $acls | Where-Object token -eq $token | Select-Object -First 1
-    # [UNVERIFIED] The first live run must confirm the identities API returns
-    # '[project]\Contributors' as its exact provider/display name (also used by expected-findings.json).
+    # Observed live 2026-12-07: the Contributors group is found by its name; the project build
+    # service is not (its providerDisplayName is the project id, the name is its customDisplayName),
+    # so it is searched by the project id.
     $grants = @(
-        @{ Name = "[$($Project.name)]\Contributors"; Permission = 'PullRequestBypassPolicy'; Bit = 32768; Group = $true }
-        @{ Name = "$($Project.name) Build Service ($Organization)"; Permission = 'ForcePush'; Bit = 8; Group = $false }
+        @{ Name = "[$($Project.name)]\Contributors"; Search = "[$($Project.name)]\Contributors"; Permission = 'PullRequestBypassPolicy'; Bit = 32768; Group = $true }
+        @{ Name = "$($Project.name) Build Service ($Organization)"; Search = [string]$Project.id; Permission = 'ForcePush'; Bit = 8; Group = $false }
     )
     foreach ($grant in $grants) {
         # Use the legacy descriptor, not the Graph subjectDescriptor, for Security API ACEs.
         # https://learn.microsoft.com/en-us/rest/api/azure/devops/ims/identities/read-identities?view=azure-devops-rest-7.1
-        $uri = "https://vssps.dev.azure.com/$Organization/_apis/identities?searchFilter=General&filterValue=$([Uri]::EscapeDataString($grant.Name))&queryMembership=None&api-version=7.1"
+        $uri = "https://vssps.dev.azure.com/$Organization/_apis/identities?searchFilter=General&filterValue=$([Uri]::EscapeDataString($grant.Search))&queryMembership=None&api-version=7.1"
         $identities = @((Invoke-RestMethod -Method GET -Uri $uri -Headers @{ Authorization = $authHeader }).value |
-                Where-Object { $_.providerDisplayName -eq $grant.Name -and [bool]$_.PSObject.Properties['isContainer']?.Value -eq $grant.Group })
+                Where-Object { ($_.providerDisplayName -eq $grant.Name -or $_.PSObject.Properties['customDisplayName']?.Value -eq $grant.Name) -and
+                    [bool]$_.PSObject.Properties['isContainer']?.Value -eq $grant.Group })
         if ($identities.Count -eq 0 -and -not $grant.Group) {
             # https://learn.microsoft.com/en-us/azure/devops/pipelines/process/access-tokens?view=azure-devops
             Write-Warning "SEC016 not seeded: '$($grant.Name)' does not exist yet. Run lab-usage in this project, then rerun this initializer; the project build identity is created only after a pipeline runs."

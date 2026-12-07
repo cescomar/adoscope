@@ -4,7 +4,6 @@
   "PIP003 lab-classic",
   "PIP004 lab-release/Production",
   "PIP005 lab-release/prod-eu",
-  "PIP007 Pipeline settings",
   "PIP008 prod-approved [approval]",
   "PIP008 prod-approved [branchControl]",
   "PIP008 production [approval]",

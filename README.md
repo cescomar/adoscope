@@ -51,14 +51,14 @@ Summary - Critical: 1, High: 2, Medium: 0, Low: 0, Info: 0 | suppressed: 0 | che
 
 ## What it checks
 
-42 checks. Full list with rationale, remediation, data source, OWASP mapping and
+43 checks. Full list with rationale, remediation, data source, OWASP mapping and
 parameters: **[docs/checks.md](docs/checks.md)**.
 
 | Area | Examples |
 |---|---|
 | Credentials | plain-text secrets in variable groups, pipeline and classic release variables; service connections, secret variable groups and secure files open to every pipeline; client secrets instead of workload identity federation; service connections unused for months |
 | Pipelines | production environments and classic release stages without approvals; production environments open to every pipeline; release creators approving their own deployments; required template missing; fork PR builds with secrets; weakened pipeline security settings; existing classic pipelines and projects that permit new ones |
-| Code and extensions | default branches without required reviewers; release branches without required review or build validation; users or groups allowed to bypass branch policies; overprivileged build service identities; public projects; third-party extensions with write or execute scopes |
+| Code and extensions | default branches without required reviewers; release branches without required review or build validation; users or groups allowed to bypass branch policies, and pull requests actually completed with a bypass; overprivileged build service identities; public projects; third-party extensions with write or execute scopes |
 | Identity | too many collection or project administrators; inactive or guest administrators; organization not connected to Microsoft Entra ID; personal access tokens with full access, sensitive scopes outside the allowed profile, long lifetimes or access to all organizations |
 | Agents | self-hosted pools shared across trust groups; production self-hosted pools open to every pipeline; outdated or long-offline agents |
 | Hygiene, cost, reliability | pipelines and repositories unused for months; paid licenses of inactive users; pipelines that fail too often |
@@ -327,10 +327,10 @@ Install-Module PSScriptAnalyzer -Scope CurrentUser
 - Azure DevOps Services only (not Azure DevOps Server).
 - Configuration audit, not a penetration test; it does not scan repository content
   for secrets.
-- 31 of 42 checks have been seen reporting on a live organization; SEC004, SEC006 and
+- 36 of 43 checks have been seen reporting on a live organization; SEC004, SEC006 and
   IAM003 are covered by offline tests only (SEC006 needs a GitHub or Bitbucket pipeline:
-  Azure Repos pipelines have no fork settings). SEC015 and SEC016 are seeded in the lab and
-  wait for its next run; SEC017, PIP006, AGT004, PIP007, PIP008 and IAM009 have only been tested offline.
+  Azure Repos pipelines have no fork settings). PIP006, AGT004, PIP007 and IAM009 have only
+  been tested offline.
 - SEC016 sees permissions granted to the build service identity directly, not those it gets
   through a group it was added to.
 - IAM008 (token valid in all organizations) has nothing left to find in Azure DevOps

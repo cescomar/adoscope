@@ -191,7 +191,8 @@ Describe 'Get-AdoGitPermission' {
             }
             else {
                 $Uri.Host | Should -Be 'vssps.dev.azure.com'
-                @{ descriptor = 'd;group'; providerDisplayName = '[p]\Contributors'; isContainer = $true }
+                # Another requested principal, in other casing: must not name 'd;nobody' on its single read.
+                @{ descriptor = $(if ($Uri.Query -match 'nobody') { 'D;GROUP' } else { 'd;group' }); providerDisplayName = '[p]\Contributors'; isContainer = $true }
             }
         }
         $items = @(InModuleScope adoscope { Get-AdoGitPermission -Organization 'o' -Auth ([pscustomobject]@{}) })
@@ -202,6 +203,19 @@ Describe 'Get-AdoGitPermission' {
         $branch.effectiveDeny | Should -Be 0                      # omitted zero field
         ($items | Where-Object descriptor -eq 'd;nobody').effectiveAllow | Should -Be 128
         ($items | Where-Object descriptor -eq 'd;nobody').identity | Should -BeNullOrEmpty   # unresolved stays unnamed
+    }
+
+    It 'names a well-known group returned under another descriptor by reading it alone' {
+        # Observed live: an ACL holds S-1-9-...-0-0-0-0-1, the identities API answers with the group's own descriptor.
+        Mock Invoke-AdoScopeListRequest -ModuleName adoscope {
+            if ($Uri.AbsolutePath -like '*accesscontrollists*') {
+                @{ token = 'repoV2'; acesDictionary = @{ 'd;wk' = @{ descriptor = 'd;wk'; allow = 32768; deny = 0 } } }
+            }
+            else { @{ descriptor = 'd;real'; providerDisplayName = '[o]\Project Collection Administrators'; isContainer = $true } }
+        }
+        $items = @(InModuleScope adoscope { Get-AdoGitPermission -Organization 'o' -Auth ([pscustomobject]@{}) })
+        $items[0].identity.name | Should -Be '[o]\Project Collection Administrators'
+        Should -Invoke Invoke-AdoScopeListRequest -ModuleName adoscope -Times 3 -Exactly   # ACLs, batch, single read
     }
 
     It 'keeps the entries, marked, when principal names cannot be read' {

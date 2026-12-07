@@ -59,6 +59,9 @@ function Resolve-AdoScopeIdentity {
         the API does not return maps to $null: callers keep the descriptor. A failed batch maps
         its descriptors to @{ _error } instead of failing the ACLs already read.
         name is the custom display name if set (shown), providerName the provider's (classified).
+        Well-known group SIDs in ACLs (S-1-9-...-0-0-0-0-n) come back under the group's real
+        descriptor (observed live 2026-12-07), so a batch cannot match them by descriptor: each
+        unmatched one is read alone and mapped when exactly one identity comes back.
         https://learn.microsoft.com/en-us/rest/api/azure/devops/ims/identities/read-identities
     #>
     [CmdletBinding()]
@@ -82,13 +85,32 @@ function Resolve-AdoScopeIdentity {
             continue
         }
         foreach ($identity in $identities) {
-            if ($identity -isnot [hashtable] -or -not $identity['descriptor']) { continue }
-            $provider = [string]$identity['providerDisplayName']
-            $name = if ($identity['customDisplayName']) { [string]$identity.customDisplayName } else { $provider }
-            $names[[string]$identity.descriptor] = @{ name = $name; providerName = $provider; isContainer = $identity['isContainer'] -eq $true }
+            $entry = ConvertTo-AdoScopeIdentityName -Identity $identity
+            if ($entry) { $names[[string]$identity.descriptor] = $entry }
+        }
+        foreach ($d in $batch | Where-Object { -not $names.ContainsKey($_) }) {
+            $uri = Get-AdoScopeApiUri -Organization $Organization -Path '_apis/identities' -Service vssps -Query @{ descriptors = $d; queryMembership = 'None' }
+            try { $single = @(Invoke-AdoScopeListRequest -Uri $uri -Auth $Auth) }
+            catch { $names[$d] = @{ _error = "name of a Git permission principal: $(Protect-AdoScopeText $_.Exception.Message)" }; continue }
+            # The answer must be a different form of this principal, not another principal we asked for
+            # (compared ignoring case, like the $names table; a match on $d itself was already taken above).
+            if ($single.Count -eq 1 -and $single[0] -is [hashtable] -and $Descriptor -notcontains [string]$single[0]['descriptor'] -and
+                ($entry = ConvertTo-AdoScopeIdentityName -Identity $single[0])) { $names[$d] = $entry }
         }
     }
     $names
+}
+
+function ConvertTo-AdoScopeIdentityName {
+    <# name (custom display name if set, else the provider's), providerName and isContainer of one identity; $null if it has none. #>
+    [CmdletBinding()]
+    [OutputType([hashtable])]
+    param([AllowNull()][object]$Identity)
+
+    if ($Identity -isnot [hashtable] -or -not $Identity['descriptor']) { return }
+    $provider = [string]$Identity['providerDisplayName']
+    $name = if ($Identity['customDisplayName']) { [string]$Identity.customDisplayName } else { $provider }
+    @{ name = $name; providerName = $provider; isContainer = $Identity['isContainer'] -eq $true }
 }
 
 function ConvertFrom-AdoScopeGitToken {

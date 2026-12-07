@@ -5,9 +5,16 @@
 # "No recorded use" from the first night on, while lab-generic-used (run once by
 # Initialize-AdoScopeLab.ps1) must never be reported, whatever the elapsed time.
 # AGT001 compares projects of different trust groups; a one-project lab has nothing to compare.
+# SEC018 depends on elapsed time too: its findings (pull requests 1 and 2, completed with a
+# bypass on 2026-12-07 to verify it live) leave its 30-day default window, and its 90-day
+# collection horizon at the latest. Verified as a one-off (SPEC).
+# PIP007 has no lab expectation: the lab organization disables classic pipeline creation for
+# every project, which the initializer cannot override. For the same reason PIP003, PIP004,
+# PIP005 and SEC012 rely on classic definitions created before that setting: a new lab in this
+# organization cannot create them, and those expectations would fail there.
 @{
     Checks = @{
-        Disabled   = @('HYG001', 'HYG002', 'AGT001')
+        Disabled   = @('HYG001', 'HYG002', 'AGT001', 'SEC018')
         Parameters = @{
             SEC014 = @{ days = 3650 }
             # production has no gates; prod-approved has a template and an approval

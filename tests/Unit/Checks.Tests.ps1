@@ -49,6 +49,7 @@ Describe 'Built-in checks' {
         @{ Id = 'AGT004'; Expected = @('deploy', 'prod-agents', 'prod-scaleset'); Status = 'Partial' }   # pool or queue name; scale set at 0 counts; restricted, empty, unreadable and non-production skipped
         @{ Id = 'PIP006'; Expected = @('live', 'production'); Status = 'Partial' }      # restricted, non-production, unreadable and missing (prod-legacy) skipped
         @{ Id = 'PIP008'; Expected = @('deploy', 'production'); Status = 'Partial' }   # independent approval, including pool-name scope; incomplete approval settings stay unknown
+        @{ Id = 'SEC018'; Expected = @('api-svc!102', 'web-app!101') }   # with and without reason; outside the 30-day window and not bypassed skipped
     ) {
         ($result.Checks | Where-Object CheckId -eq $Id).Status | Should -Be ($Status ?? 'Evaluated')
         (@($result.Findings | Where-Object CheckId -eq $Id | ForEach-Object Resource | Sort-Object) -join ', ') | Should -Be ($Expected -join ', ')

@@ -364,6 +364,26 @@ Invalid or duplicate checks are terminating errors at load time.
 - SEC006 honours project/org fork protection (`forkProtectionEnabled`,
   `buildsEnabledForForks`, `enforceNoAccessToSecretsFromForks`, `enforceJobAuthScopeForForks`).
 - PIP002 detects the Required template check instead of parsing YAML `extends:`.
+- SEC018 reports **use** of a bypass, where SEC015 reports the permission. `PullRequests`
+  lists completed pull requests closed from the context's `CollectedAt` minus 90 days to the collector's start
+  (`queryTimeRangeType=closed`, fixed `minTime` and `maxTime`, so completions during the run
+  cannot shift pages), paged with `$skip` until an empty page; a pull request seen twice fails
+  the project. **Observed** 2026-12-07 on the lab (three pull requests completed through the
+  REST API into a branch with blocking build validation, list and by id agree): the list
+  returns `completionOptions` for completed pull requests; a normal completion has no
+  `bypassPolicy`; a bypass without reason keeps `bypassPolicy: true`; a bypass with a reason
+  kept `bypassReason` and **no** `bypassPolicy`. So a bypass is `bypassPolicy` true or a
+  non-blank `bypassReason`, and options with neither mean no bypass. A pull request listed
+  without `completionOptions` is read by id; still none, or values of another type, are
+  unknown (Partial), never "no bypass". Only Booleans are kept (`bypassPolicy`,
+  `hasBypassReason`); a failed read keeps a fixed message with the HTTP status, never server
+  text. The window ends at the context's `CollectedAt`. Kept: id, repository, target ref,
+  close date and the two Booleans. Which policy was bypassed and who completed the pull
+  request are not read; the flag shows the policies did not gate the merge, not that nobody
+  reviewed it (the blocking build policy of the bypassed pull requests read `approved` in
+  policy evaluations, so evaluations are no evidence either way). Cost: list pages of 500
+  (requested `$top`) per project, plus one final empty page; the lab's three pull requests fit
+  one page, so the server's actual `$top` maximum is **not yet observed**.
 - PIP008 audits the **configuration** of gates on environments and self-hosted project
   queues, separately from the PIP001/PIP002 presence checks and PIP006/AGT004 access
   checks. The production profile requires independent approval. Named profiles can also
@@ -473,21 +493,28 @@ repository and branch scopes), then names from `vssps: _apis/identities?descript
 marks its entries (`_error`, collection Partial) and keeps them. One item per
 entry: token, project and repository ids, branch (decoded from hex UTF-16LE), allow, deny,
 `effectiveAllow`/`effectiveDeny` (own bits when extended info is missing; omitted zero fields
-read as 0). Entries of projects outside the scope are ignored. Bits: ForcePush 8,
+read as 0). Checks use the explicit `allow`/`deny` of each entry, so a grant is reported where
+it is defined: **observed** 2026-12-07 on the lab, `effectiveAllow` of a user's own entry also
+includes what the user inherits from a group (a bypass granted to `[adoscope-lab]\Contributors`
+appeared on the repository creator's entry). Entries of projects outside the scope are
+ignored. Bits: ForcePush 8,
 PolicyExempt 128 (bypass when pushing), ManagePermissions 8192, PullRequestBypassPolicy 32768
 (bypass when completing pull requests). SEC015: any principal with either bypass allowed and
 not denied, at any scope; no default group has them (Microsoft Learn, default Git
 permissions), so nothing is exempted by name. SEC016: identities whose display or provider
-name is `* Build Service (*)` (a custom display name cannot hide one), with ForcePush, either
+name is `* Build Service (*)`, with ForcePush, either
 bypass or ManagePermissions at organization, project or repository scope; a grant of these at
 those scopes to a principal without a name makes it Partial (it could be a build service);
 branch scopes are skipped (branch creators receive ForcePush and ManagePermissions on
 their branch). Findings: Resource `<repository | (all repositories) | (all projects)>[/branch]
 :: <principal>`, ResourceId the token, Key `<descriptor>|<permission>`. **Not evaluated:**
 group membership (a build identity added to a privileged group; a member of a bypass group
-denied elsewhere: SEC015 reports the group grant itself, not each member). **Not yet observed live:** ACL response shape and
-paging, identity names of groups (`[project]\Contributors` expected), the PAT scope needed;
-the lab seeds one grant of each and its next run confirms them.
+denied elsewhere: SEC015 reports the group grant itself, not each member). **Observed live**
+2026-12-07: one ACL request for the organization; groups resolve by name
+(`[project]\Contributors`); organization well-known groups come back under another descriptor
+and are read one by one; the project build service has the project id as provider name and
+`<project> Build Service (<org>)` as custom display name. Paging of the ACL query and the
+minimum PAT scope are still not observed.
 
 Standards: every Security, Identity, Pipelines and Agents check carries `Standards` with
 OWASP Top 10 CI/CD Security Risks ids (CICD-SEC-1..10), mapped from the official risk

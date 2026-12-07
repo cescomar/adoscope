@@ -155,6 +155,19 @@
           "_checks": null, "_error": "approvals and checks of 'prod-unreadable': HTTP 403" }
       ]
     },
+    "PullRequests": {
+      "Status": "Ok",
+      "Items": [
+        { "id": 101, "repository": { "id": "00000000-0000-0000-0000-0000000000r1", "name": "web-app" }, "targetRefName": "refs/heads/main", "closedDate": "2026-05-20T10:00:00Z",
+          "bypassPolicy": true, "hasBypassReason": false, "_project": { "id": "00000000-0000-0000-0000-0000000000a1", "name": "web" } },
+        { "id": 102, "repository": { "id": "00000000-0000-0000-0000-0000000000r3", "name": "api-svc" }, "targetRefName": "refs/heads/main", "closedDate": "2026-05-25T10:00:00Z",
+          "bypassPolicy": true, "hasBypassReason": true, "_project": { "id": "00000000-0000-0000-0000-0000000000a2", "name": "api" } },
+        { "id": 103, "repository": { "id": "00000000-0000-0000-0000-0000000000r1", "name": "web-app" }, "targetRefName": "refs/heads/main", "closedDate": "2026-03-01T10:00:00Z",
+          "bypassPolicy": true, "hasBypassReason": false, "_project": { "id": "00000000-0000-0000-0000-0000000000a1", "name": "web" } },
+        { "id": 104, "repository": { "id": "00000000-0000-0000-0000-0000000000r2", "name": "web-lib" }, "targetRefName": "refs/heads/main", "closedDate": "2026-05-28T10:00:00Z",
+          "bypassPolicy": false, "hasBypassReason": false, "_project": { "id": "00000000-0000-0000-0000-0000000000a1", "name": "web" } }
+      ]
+    },
     "GateProfiles": {
       "Status": "Ok",
       "Items": [
@@ -430,6 +443,9 @@
         { "token": "repoV2/00000000-0000-0000-0000-0000000000a1/00000000-0000-0000-0000-0000000000r2", "projectId": "00000000-0000-0000-0000-0000000000a1",
           "repositoryId": "00000000-0000-0000-0000-0000000000r2", "branch": null, "descriptor": "Microsoft.TeamFoundation.Identity;S-1-9-1-webcontrib",
           "allow": 128, "deny": 0, "effectiveAllow": 128, "effectiveDeny": 128, "identity": { "name": "[web]\\Contributors", "isContainer": true } },
+        { "token": "repoV2/00000000-0000-0000-0000-0000000000a1/00000000-0000-0000-0000-0000000000r2", "projectId": "00000000-0000-0000-0000-0000000000a1",
+          "repositoryId": "00000000-0000-0000-0000-0000000000r2", "branch": null, "descriptor": "Microsoft.IdentityModel.Claims.ClaimsIdentity;contoso\\bob@contoso.example",
+          "allow": 4, "deny": 0, "effectiveAllow": 32772, "effectiveDeny": 0, "identity": { "name": "Bob Inherits", "isContainer": false } },
         { "token": "repoV2/00000000-0000-0000-0000-0000000000a1/00000000-0000-0000-0000-0000000000r2", "projectId": "00000000-0000-0000-0000-0000000000a1",
           "repositoryId": "00000000-0000-0000-0000-0000000000r2", "branch": null, "descriptor": "Microsoft.TeamFoundation.Identity;S-1-9-1-unknown",
           "allow": 128, "deny": 0, "effectiveAllow": 128, "effectiveDeny": 0, "identity": { "name": "", "providerName": "", "isContainer": false } },

@@ -13,6 +13,7 @@ $script:ProjectCollectors = [ordered]@{
     RepositoryActivity   = 'Get-AdoRepositoryActivity'
     BranchRefs           = 'Get-AdoBranchRef'
     Policies             = 'Get-AdoPolicy'
+    PullRequests         = 'Get-AdoPullRequest'
     AgentQueues          = 'Get-AdoAgentQueue'
     QueuePermissions     = 'Get-AdoQueuePermission'
     GateProfiles         = 'Get-AdoGateProfile'
@@ -44,6 +45,7 @@ $script:CollectionSource = [ordered]@{
     RepositoryActivity   = '`{project}/_apis/git/repositories/{id}/commits` (latest commit)'
     BranchRefs           = '`{project}/_apis/git/repositories` + `{project}/_apis/git/repositories/{id}/refs?filter=heads/` (names only)'
     Policies             = '`{project}/_apis/policy/configurations`'
+    PullRequests         = '`{project}/_apis/git/pullrequests?searchCriteria.status=completed` (last 90 days, completion options only) + each pull request listed without them'
     AgentQueues          = '`{project}/_apis/distributedtask/queues`'
     QueuePermissions     = '`{project}/_apis/distributedtask/queues` + pipeline permissions of self-hosted queues'
     GateProfiles         = '`{project}/_apis/distributedtask/environments` + self-hosted `{project}/_apis/distributedtask/queues` + `{project}/_apis/pipelines/checks/configurations?$expand=settings` (gate states only)'
@@ -93,7 +95,7 @@ function Get-AdoScopeContext {
     $names = @($script:ProjectCollectors.Keys | Where-Object { $_ -in $Collection })
     if ($names -and $projects) {
         $byProject = @{}
-        foreach ($outcome in Invoke-AdoScopeProjectBatch -Organization $Organization -Auth $Auth -Project $projects -Collection $names -ThrottleLimit $ThrottleLimit) {
+        foreach ($outcome in Invoke-AdoScopeProjectBatch -Organization $Organization -Auth $Auth -Project $projects -Collection $names -ThrottleLimit $ThrottleLimit -CollectedAt $context.CollectedAt) {
             $byProject[$outcome.Project] = $outcome.Data
             Write-Progress -Activity 'adoscope: collecting' -Status "$($byProject.Count) of $($projects.Count) projects ($($outcome.Project))" `
                 -PercentComplete ([int](100 * $byProject.Count / $projects.Count))
@@ -151,11 +153,12 @@ function Invoke-AdoScopeProjectBatch {
         [Parameter(Mandatory)][pscustomobject]$Auth,
         [Parameter(Mandatory)][hashtable[]]$Project,
         [Parameter(Mandatory)][string[]]$Collection,
-        [int]$ThrottleLimit = 1
+        [int]$ThrottleLimit = 1,
+        [datetime]$CollectedAt = [datetime]::UtcNow
     )
 
     if ($ThrottleLimit -le 1 -or $Project.Count -le 1) {
-        foreach ($p in $Project) { Get-AdoScopeProjectData -Organization $Organization -Auth $Auth -Project $p -Collection $Collection }
+        foreach ($p in $Project) { Get-AdoScopeProjectData -Organization $Organization -Auth $Auth -Project $p -Collection $Collection -CollectedAt $CollectedAt }
         return
     }
     $manifest = Join-Path $MyInvocation.MyCommand.Module.ModuleBase 'adoscope.psd1'
@@ -164,10 +167,10 @@ function Invoke-AdoScopeProjectBatch {
     $work | ForEach-Object -ThrottleLimit $ThrottleLimit -Parallel {
         # Runspaces are reused across items, so the module is imported once per runspace.
         if (-not (Get-Module adoscope)) { Import-Module $using:manifest }
-        # Runs inside the module scope (private functions); arguments: organization, auth, project, collections.
+        # Runs inside the module scope (private functions); arguments: organization, auth, project, collections, snapshot time.
         & (Get-Module adoscope) {
-            Get-AdoScopeProjectData -Organization $args[0] -Auth $args[1] -Project $args[2] -Collection $args[3]
-        } $using:Organization $_.Auth $_.Project $using:Collection
+            Get-AdoScopeProjectData -Organization $args[0] -Auth $args[1] -Project $args[2] -Collection $args[3] -CollectedAt $args[4]
+        } $using:Organization $_.Auth $_.Project $using:Collection $using:CollectedAt
     }
 }
 
@@ -183,13 +186,16 @@ function Get-AdoScopeProjectData {
         [Parameter(Mandatory)][string]$Organization,
         [Parameter(Mandatory)][pscustomobject]$Auth,
         [Parameter(Mandatory)][hashtable]$Project,
-        [Parameter(Mandatory)][string[]]$Collection
+        [Parameter(Mandatory)][string[]]$Collection,
+        # The context's snapshot time; collectors that read a time window (PullRequests) anchor it here.
+        [datetime]$CollectedAt = [datetime]::UtcNow
     )
 
     $data = @{}
     # Collections that list the same resources (ServiceConnections and ServiceConnectionUsage, ...) share one
     # read of the list per project; the cache lives only while this project is collected.
     $script:ResponseCache = New-AdoScopeResponseCache
+    $script:CollectionTime = $CollectedAt.ToUniversalTime()
     try {
         foreach ($name in $Collection) {
             $items = [System.Collections.Generic.List[object]]::new()
@@ -210,7 +216,7 @@ function Get-AdoScopeProjectData {
             $data[$name] = @{ Items = $items.ToArray(); Errors = $errors.ToArray() }
         }
     }
-    finally { $script:ResponseCache = $null }
+    finally { $script:ResponseCache = $null; $script:CollectionTime = $null }
     [pscustomobject]@{ Project = $Project.name; Data = $data }
 }
 

@@ -7,6 +7,12 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **SEC018** reports pull requests completed with branch policies bypassed in the last
+  `days` (default 30, at most 90), and whether a reason was recorded. A new `PullRequests`
+  collection reads the last 90 days of completed pull requests (Code read); it keeps the
+  bypass flag and whether a reason exists, never titles, authors or the reason text.
+  Verified on a live organization: a bypass with a reason is recorded as the reason only,
+  without the bypass flag, and SEC018 counts both forms.
 - **PIP008** checks production environments and self-hosted queues for independent approvals.
   Profiles can also require branch control and a required template. Explicit resource IDs
   override name matching. Recollect the context for offline evaluation.
@@ -26,9 +32,9 @@ versions follow [Semantic Versioning](https://semver.org/).
   grants only: permissions through group membership are not evaluated yet.
 - Both read the new `GitPermissions` collection: the Git security namespace ACLs
   (`_apis/accesscontrollists`, one request) and principal names (`vssps: _apis/identities`).
-  Not yet observed on a live organization: the lab seeds one grant of each (run
-  `lab/Initialize-AdoScopeLab.ps1` again) and its next run confirms them. Expect new
-  findings against an existing baseline.
+  Verified on the live lab (2026-12-07): the Contributors grant and the build service grant
+  are reported. Run `lab/Initialize-AdoScopeLab.ps1` again to seed them. Expect new findings
+  against an existing baseline.
 - JSON Schemas for the report (schema 2) and the baseline file: `docs/schema/`, validated
   against generated output on PowerShell 7.2 and 7.4.
 - HTML report: each finding shows its Key and its fingerprint, ready to copy into a
@@ -64,6 +70,16 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 - Report `Collections[].AffectedChecks` was `null` for none and a string for one check in
   JSON; it is always an array.
+- SEC015/SEC016 left organization-wide well-known groups unnamed: ACLs hold their well-known
+  SID, the identities API answers with the group's own descriptor. Found on a live
+  organization, where SEC016 was Partial on 8 grants; each unmatched principal is now read
+  alone (at most one extra request per such principal).
+- SEC015/SEC016 read effective permissions, which include what a principal inherits from its
+  groups: one bypass granted to a group was reported again on each member with an entry of
+  its own (found on the live lab). They now read the explicit grant of each entry, reported
+  where it is defined.
+- The lab initializer could not find the project build service identity (its provider name
+  is the project id), so SEC016 was never seeded; it now searches by project id.
 - SEC003 reported the repositories of a project whose branch policies could not be read as
   having no required reviewers. Such projects are now skipped (the check stays Partial);
   collections record the projects they could not list (`UnreadProjects` in the context).

@@ -1,8 +1,11 @@
 function Get-AdoScopeGitGrant {
     <#
     .SYNOPSIS
-        Allowed (and not denied) Git permissions from the GitPermissions collection, one object per
-        entry and permission name: Project, Resource label, token, descriptor, principal name.
+        Explicit Git grants (allow, not denied on the same entry) from the GitPermissions collection,
+        one object per entry and permission name: Project, Resource label, token, descriptor,
+        principal name. Not effectiveAllow: observed live (2026-12-07), it also carries what a
+        principal inherits from its groups, so one grant to a group would be reported again on
+        every member that has an entry of its own. The grant is reported where it is defined.
         Entries of projects outside the collected scope are skipped; organization-wide entries
         (token repoV2) are kept. Shared by SEC015 and SEC016.
     #>
@@ -30,7 +33,9 @@ function Get-AdoScopeGitGrant {
         if ($e['branch']) { $where += "/$($e.branch -replace '^refs/heads/')" }
         foreach ($name in $Permission) {
             $bit = $script:GitPermissionBit[$name]
-            if (($e['effectiveAllow'] -band $bit) -and -not ($e['effectiveDeny'] -band $bit)) {
+            # Explicit allow attributes the grant; a deny on the entry, or an effective deny at that
+            # same scope (from a group the principal is in), means it does not take effect there.
+            if (($e['allow'] -band $bit) -and -not ($e['deny'] -band $bit) -and -not ($e['effectiveDeny'] -band $bit)) {
                 [pscustomobject]@{
                     Project = if ($e['projectId']) { $projects[[string]$e.projectId] } else { $null }
                     Resource = "$where :: $principal"; Token = [string]$e['token']; Descriptor = [string]$e['descriptor']
