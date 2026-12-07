@@ -17,6 +17,9 @@
         Disabled   = @('HYG001', 'HYG002', 'AGT001', 'SEC018')
         Parameters = @{
             SEC014 = @{ days = 3650 }
+            # lab-deploy runs once (Initialize-AdoScopeLab.ps1); a long window keeps its run, and the
+            # SEC019 expectation, from ageing out. The lab has 2 runs per list, far below the read limit.
+            SEC019 = @{ days = 3650 }
             # production has no gates; prod-approved has a template and an approval
             # that permits self-approval. Requiring all three also exercises expanded settings.
             PIP008 = @{ productionPatterns = @('production', 'prod-approved'); profiles = @{ production = @('approval', 'branchControl', 'template') } }

@@ -165,58 +165,65 @@ function Initialize-LabServiceConnection {
     }
 }
 
-function Initialize-LabServiceConnectionUsage {
+function Initialize-LabConnectionRun {
     [CmdletBinding(SupportsShouldProcess)]
-    param($Project, $Repo)
-    # A connection that is used, so SEC014 must NOT report it: an agentless job (no agent, no
-    # parallel job needed) calls it once. Not open to all pipelines, only to lab-usage.
-    $name = 'lab-generic-used'
-    $endpoint = (Invoke-LabApi GET "$($Project.id)/_apis/serviceendpoint/endpoints?endpointNames=$name").value | Select-Object -First 1
+    param($Project, $Repo, [string]$Connection, [string]$Pipeline, [string]$Jobs, [switch]$AllPipelines, [string]$Environment)
+    # A generic connection called once by an agentless pipeline (no agent, no parallel job needed).
+    # Grants are reconciled on every run; the pipeline runs only until this pipeline's own use (or,
+    # with -Environment, its deployment record there) exists, which also keeps reruns from queueing twice.
+    $endpoint = (Invoke-LabApi GET "$($Project.id)/_apis/serviceendpoint/endpoints?endpointNames=$Connection").value | Select-Object -First 1
     if (-not $endpoint) {
-        if (-not $PSCmdlet.ShouldProcess($name, 'Create service connection')) { return }
+        if (-not $PSCmdlet.ShouldProcess($Connection, 'Create service connection')) { return }
         $endpoint = Invoke-LabApi POST '_apis/serviceendpoint/endpoints' -Body @{
-            name = $name; type = 'generic'; url = 'https://example.com/'; isShared = $false; owner = 'library'
+            name = $Connection; type = 'generic'; url = 'https://example.com/'; isShared = $false; owner = 'library'
             authorization = @{ scheme = 'UsernamePassword'; parameters = @{ username = 'lab'; password = 'synthetic-not-a-secret' } }
-            serviceEndpointProjectReferences = @(@{ name = $name; projectReference = @{ id = $Project.id; name = $Project.name } })
+            serviceEndpointProjectReferences = @(@{ name = $Connection; projectReference = @{ id = $Project.id; name = $Project.name } })
         }
-        Write-Output "created service connection $name"
+        Write-Output "created service connection $Connection"
     }
+    $path = "/$Pipeline.yml"
     $files = @((Invoke-LabApi GET "$($Project.id)/_apis/git/repositories/$($Repo.id)/items?scopePath=/&recursionLevel=OneLevel").value | ForEach-Object { $_.path })
-    if ('/lab-usage.yml' -notin $files -and $PSCmdlet.ShouldProcess('/lab-usage.yml', 'Push agentless pipeline')) {
-        $yaml = @"
-trigger: none
-pr: none
-jobs:
-- job: use_connection
-  pool: server
-  steps:
-  - task: InvokeRESTAPI@1
-    inputs:
-      connectionType: connectedServiceName
-      serviceConnection: $name
-      method: GET
-      waitForCompletion: 'false'
-"@
+    if ($path -notin $files -and $PSCmdlet.ShouldProcess($path, 'Push agentless pipeline')) {
         $head = ((Invoke-LabApi GET "$($Project.id)/_apis/git/repositories/$($Repo.id)/refs?filter=heads/main").value | Select-Object -First 1).objectId
         $null = Invoke-LabApi POST "$($Project.id)/_apis/git/repositories/$($Repo.id)/pushes" -Body @{
             refUpdates = @(@{ name = 'refs/heads/main'; oldObjectId = $head })
-            commits    = @(@{ comment = 'adoscope lab: agentless pipeline using a service connection'; changes = @(@{ changeType = 'add'; item = @{ path = '/lab-usage.yml' }; newContent = @{ content = $yaml; contentType = 'rawtext' } }) })
+            commits    = @(@{ comment = 'adoscope lab: agentless pipeline using a service connection'; changes = @(@{ changeType = 'add'; item = @{ path = $path }; newContent = @{ content = "trigger: none`npr: none`n$Jobs"; contentType = 'rawtext' } }) })
         }
     }
-    $pipeline = (Invoke-LabApi GET "$($Project.id)/_apis/pipelines").value | Where-Object name -eq 'lab-usage' | Select-Object -First 1
-    if (-not $pipeline) {
-        if (-not $PSCmdlet.ShouldProcess('lab-usage', 'Create YAML pipeline')) { return }
-        $pipeline = Invoke-LabApi POST "$($Project.id)/_apis/pipelines" -Body @{
-            name = 'lab-usage'; folder = '\'
-            configuration = @{ type = 'yaml'; path = '/lab-usage.yml'; repository = @{ id = $Repo.id; name = $Repo.name; type = 'azureReposGit' } }
+    $definition = (Invoke-LabApi GET "$($Project.id)/_apis/pipelines").value | Where-Object name -eq $Pipeline | Select-Object -First 1
+    if (-not $definition) {
+        if (-not $PSCmdlet.ShouldProcess($Pipeline, 'Create YAML pipeline')) { return }
+        $definition = Invoke-LabApi POST "$($Project.id)/_apis/pipelines" -Body @{
+            name = $Pipeline; folder = '\'
+            configuration = @{ type = 'yaml'; path = $path; repository = @{ id = $Repo.id; name = $Repo.name; type = 'azureReposGit' } }
         }
-        $null = Invoke-LabApi PATCH "$($Project.id)/_apis/pipelines/pipelinePermissions/endpoint/$($endpoint.id)" -Version '7.1-preview.1' -Body @{ pipelines = @(@{ id = $pipeline.id; authorized = $true }) }
     }
-    $history = @((Invoke-LabApi GET "$($Project.id)/_apis/serviceendpoint/$($endpoint.id)/executionhistory?top=1").value)
-    if ($history -or -not $PSCmdlet.ShouldProcess('lab-usage', 'Run once')) { return }
-    $run = Invoke-LabApi POST "$($Project.id)/_apis/pipelines/$($pipeline.id)/runs" -Body @{}
-    do { Start-Sleep -Seconds 5; $run = Invoke-LabApi GET "$($Project.id)/_apis/pipelines/$($pipeline.id)/runs/$($run.id)" } while ($run.state -ne 'completed')
-    Write-Output "ran lab-usage: $($run.result)"
+    # Open to all pipelines on purpose (SEC001), or only to this pipeline; an environment only to this pipeline.
+    $grants = @(@{ Type = 'endpoint'; Id = $endpoint.id; All = [bool]$AllPipelines })
+    if ($Environment) {
+        $target = (Invoke-LabApi GET "$($Project.id)/_apis/distributedtask/environments?name=$Environment").value | Select-Object -First 1
+        $grants += @{ Type = 'environment'; Id = $target.id; All = $false }
+    }
+    foreach ($g in $grants) {
+        $uri = "$($Project.id)/_apis/pipelines/pipelinePermissions/$($g.Type)/$($g.Id)"
+        $current = Invoke-LabApi GET $uri -Version '7.1-preview.1'
+        $granted = if ($g.All) { $current.allPipelines.authorized -eq $true } else { @($current.pipelines | Where-Object { $_.id -eq $definition.id -and $_.authorized }).Count -gt 0 }
+        if ($granted -or -not $PSCmdlet.ShouldProcess("$($g.Type) $($g.Id)", "Authorize $(if ($g.All) { 'all pipelines' } else { $Pipeline })")) { continue }
+        $body = if ($g.All) { @{ allPipelines = @{ authorized = $true } } } else { @{ pipelines = @(@{ id = $definition.id; authorized = $true }) } }
+        $null = Invoke-LabApi PATCH $uri -Version '7.1-preview.1' -Body $body
+    }
+    $evidence = if ($Environment) { "$($Project.id)/_apis/distributedtask/environments/$($target.id)/environmentdeploymentrecords" } else { "$($Project.id)/_apis/serviceendpoint/$($endpoint.id)/executionhistory" }
+    $done = @((Invoke-LabApi GET $evidence).value | Where-Object { ($_.definition ?? $_.data.definition).id -eq $definition.id })
+    if ($done -or -not $PSCmdlet.ShouldProcess($Pipeline, 'Run once')) { return }
+    $run = Invoke-LabApi POST "$($Project.id)/_apis/pipelines/$($definition.id)/runs" -Body @{}
+    do { Start-Sleep -Seconds 5; $run = Invoke-LabApi GET "$($Project.id)/_apis/pipelines/$($definition.id)/runs/$($run.id)" } while ($run.state -ne 'completed')
+    Write-Output "ran ${Pipeline}: $($run.result)"
+}
+
+# Steps of the agentless pipelines: one call through the connection, never waiting for an answer.
+function Get-LabConnectionStep { param([string]$Connection, [string]$Indent)
+    (@('- task: InvokeRESTAPI@1', '  inputs:', '    connectionType: connectedServiceName', "    serviceConnection: $Connection",
+            '    method: GET', "    waitForCompletion: 'false'") | ForEach-Object { "$Indent$_" }) -join "`n"
 }
 
 function Initialize-LabGitPermission {
@@ -467,10 +474,15 @@ Set-LabWeakSetting $project | Out-Null
 Initialize-LabPipeline $project $repo
 Set-LabPipelineVariable $project
 Initialize-LabServiceConnection $project
-Initialize-LabServiceConnectionUsage $project $repo
+# Used, so SEC014 must NOT report it; open only to lab-usage.
+Initialize-LabConnectionRun $project $repo -Connection 'lab-generic-used' -Pipeline 'lab-usage' `
+    -Jobs "jobs:`n- job: use_connection`n  pool: server`n  steps:`n$(Get-LabConnectionStep 'lab-generic-used' '  ')"
 Initialize-LabGitPermission $project $repo
 Initialize-LabLibrary $project
 Initialize-LabEnvironment $project
+# Open to all pipelines (SEC001) and used by a run that deployed to production (SEC019).
+Initialize-LabConnectionRun $project $repo -Connection 'lab-generic-deploy' -Pipeline 'lab-deploy' -AllPipelines -Environment 'production' `
+    -Jobs "jobs:`n- deployment: deploy`n  pool: server`n  environment: production`n  strategy:`n    runOnce:`n      deploy:`n        steps:`n$(Get-LabConnectionStep 'lab-generic-deploy' '        ')"
 Initialize-LabProtectedRepository $project
 Initialize-LabCriticalBranch -Project $project -Repo $repo -Lab (Import-PowerShellDataFile (Join-Path $PSScriptRoot 'critical-branches.psd1'))
 Initialize-LabRelease $project

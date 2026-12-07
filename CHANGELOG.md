@@ -7,6 +7,14 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **SEC019** reports a service connection open to every pipeline that a run used while
+  that same run has a deployment record on a production environment, in the last `days`
+  (default 30). It does not prove the deploying stage used it, nor what the credential may do.
+  A new `EnvironmentDeployments` collection reads the 50 latest deployment records of each
+  environment (one call each); `ServiceConnectionUsage` now keeps the 50 latest uses instead
+  of the last one, at the same cost, without run numbers or requesters. A history whose
+  latest use has no time is now an error, not "No recorded use" (SEC014). Recollect the
+  context for offline evaluation.
 - **SEC018** reports pull requests completed with branch policies bypassed in the last
   `days` (default 30, at most 90), and whether a reason was recorded. A new `PullRequests`
   collection reads the last 90 days of completed pull requests (Code read); it keeps the

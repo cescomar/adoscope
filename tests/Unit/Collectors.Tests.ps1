@@ -78,9 +78,9 @@ Describe 'Get-AdoServiceConnectionUsage' {
         Mock Invoke-AdoScopeRequest -ModuleName adoscope {
             switch -Wildcard ($Uri.AbsolutePath) {
                 '*/e1/executionhistory' {
-                    @{ Content = @{ count = 1; value = @(@{ endpointId = 'e1'; data = @{ startTime = '2026-05-01T10:00:00Z'; finishTime = '2026-05-01T10:05:00Z'; planType = 'Build'; definition = @{ id = 7; name = 'web-ci' } } }) } }
+                    @{ ContinuationToken = $null; Content = @{ count = 1; value = @(@{ endpointId = 'e1'; data = @{ startTime = '2026-05-01T10:00:00Z'; finishTime = '2026-05-01T10:05:00Z'; planType = 'Build'; definition = @{ id = 7; name = 'web-ci' } } }) } }
                 }
-                '*/e2/executionhistory' { @{ Content = @{ count = 0; value = @() } } }
+                '*/e2/executionhistory' { @{ ContinuationToken = $null; Content = @{ count = 0; value = @() } } }
                 default { throw [System.Net.Http.HttpRequestException]::new('HTTP 403', $null, [System.Net.HttpStatusCode]::Forbidden) }
             }
         }

@@ -97,7 +97,10 @@
       "Items": [
         { "id": "00000000-0000-0000-0000-0000000000e1", "name": "web-azure-secret", "type": "azurerm",
           "_project": { "id": "00000000-0000-0000-0000-0000000000a1", "name": "web" },
-          "_lastUse": { "time": "2026-05-22T00:00:00Z", "pipeline": "web-ci", "planType": "Build" } },
+          "_lastUse": { "time": "2026-05-22T00:00:00Z", "pipeline": "web-ci", "planType": "Build" },
+          "_runsTruncated": false, "_runs": [
+            { "planType": "Build", "ownerId": 501, "pipeline": "web-deploy", "time": "2026-05-22T00:00:00Z" },
+            { "planType": "Build", "ownerId": 480, "pipeline": "web-deploy", "time": "2026-05-10T00:00:00Z" } ] },
         { "id": "00000000-0000-0000-0000-0000000000e2", "name": "web-azure-legacy", "type": "azurerm",
           "_project": { "id": "00000000-0000-0000-0000-0000000000a1", "name": "web" },
           "_lastUse": { "time": "2025-12-01T00:00:00Z", "pipeline": "web-deploy", "planType": "Release" } },
@@ -106,7 +109,8 @@
           "_lastUse": { "time": null, "pipeline": null, "planType": null } },
         { "id": "00000000-0000-0000-0000-0000000000e6", "name": "api-generic", "type": "generic",
           "_project": { "id": "00000000-0000-0000-0000-0000000000a2", "name": "api" },
-          "_lastUse": { "time": "2026-03-03T00:00:00Z", "pipeline": "api-ci", "planType": "Build" } },
+          "_lastUse": { "time": "2026-03-03T00:00:00Z", "pipeline": "api-ci", "planType": "Build" },
+          "_runsTruncated": false, "_runs": [ { "planType": "Build", "ownerId": 610, "pipeline": "api-ci", "time": "2026-03-03T00:00:00Z" } ] },
         { "id": "00000000-0000-0000-0000-0000000000e8", "name": "api-minimal" }
       ]
     },
@@ -175,6 +179,18 @@
         { "id": 22, "name": "prod-eu", "resourceType": "environment", "_project": { "id": "00000000-0000-0000-0000-0000000000a2", "name": "api" }, "_checks": [{ "kind": "approval", "state": "pass" }] },
         { "id": 23, "name": "Produzione", "resourceType": "environment", "_project": { "id": "00000000-0000-0000-0000-0000000000a3", "name": "data" }, "_checks": [{ "kind": "approval", "state": "unknown" }, { "kind": "template", "state": "pass" }] },
         { "id": 41, "name": "deploy", "resourceType": "queue", "poolName": "linux-prd", "_project": { "id": "00000000-0000-0000-0000-0000000000a2", "name": "api" }, "_checks": [{ "kind": "other", "state": "pass" }] }
+      ]
+    },
+    "EnvironmentDeployments": {
+      "Status": "Ok",
+      "Items": [
+        { "id": 21, "name": "production", "_project": { "id": "00000000-0000-0000-0000-0000000000a1", "name": "web" }, "_deploymentsTruncated": false, "_deployments": [
+            { "planType": "Build", "ownerId": 501, "pipeline": "web-deploy", "time": "2026-05-22T00:00:00Z", "stage": "prod", "result": "succeeded" },
+            { "planType": "Build", "ownerId": 480, "pipeline": "web-deploy", "time": "2026-05-10T00:00:00Z", "stage": "prod", "result": "succeeded" } ] },
+        { "id": 24, "name": "staging", "_project": { "id": "00000000-0000-0000-0000-0000000000a1", "name": "web" }, "_deploymentsTruncated": false, "_deployments": [
+            { "planType": "Build", "ownerId": 480, "pipeline": "web-deploy", "time": "2026-05-10T00:00:00Z", "stage": "test", "result": "succeeded" } ] },
+        { "id": 22, "name": "prod-eu", "_project": { "id": "00000000-0000-0000-0000-0000000000a2", "name": "api" }, "_deploymentsTruncated": false, "_deployments": [
+            { "planType": "Build", "ownerId": 501, "pipeline": "web-deploy", "time": "2026-05-22T00:00:00Z", "stage": "prod", "result": "succeeded" } ] }
       ]
     },
     "EnvironmentPermissions": {

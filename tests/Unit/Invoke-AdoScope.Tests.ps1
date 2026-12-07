@@ -41,7 +41,7 @@ Describe 'Invoke-AdoScope' {
         $context | ConvertTo-Json -Depth 50 | Set-Content $path
         $report = Invoke-AdoScope -ContextPath $path -Quiet -PassThru -WarningAction SilentlyContinue
         $collection = $report.Collections | Where-Object Name -eq 'ServiceConnections'
-        $collection.AffectedChecks | Should -Be 'SEC001', 'SEC002', 'SEC007'
+        $collection.AffectedChecks | Should -Be 'SEC001', 'SEC002', 'SEC007', 'SEC019'
         $collection.Source | Should -BeLike '{project}/_apis/serviceendpoint/endpoints*'
         ($report.Collections | Where-Object Status -eq 'Ok').AffectedChecks | Should -BeNullOrEmpty
     }

@@ -11,6 +11,7 @@
   "PIP008 production [template]",
   "SEC001 lab-azurerm-secret",
   "SEC001 lab-generic",
+  "SEC001 lab-generic-deploy",
   "SEC002 lab-azurerm-secret",
   "SEC003 adoscope-lab",
   "SEC007 lab-azurerm-certificate",
@@ -28,5 +29,6 @@
   "SEC016 adoscope-lab :: adoscope-lab Build Service ({organization}) (via [adoscope-lab]\\Contributors)",
   "SEC017 adoscope-lab: refs/heads/main [review]",
   "SEC017 adoscope-lab: refs/heads/main [build]",
-  "SEC017 lab-protected: refs/heads/main [build]"
+  "SEC017 lab-protected: refs/heads/main [build]",
+  "SEC019 lab-generic-deploy -> production"
 ]

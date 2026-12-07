@@ -50,6 +50,9 @@ Describe 'Built-in checks' {
         @{ Id = 'PIP006'; Expected = @('live', 'production'); Status = 'Partial' }      # restricted, non-production, unreadable and missing (prod-legacy) skipped
         @{ Id = 'PIP008'; Expected = @('deploy', 'production'); Status = 'Partial' }   # independent approval, including pool-name scope; incomplete approval settings stay unknown
         @{ Id = 'SEC018'; Expected = @('api-svc!102', 'web-app!101') }   # with and without reason; outside the 30-day window and not bypassed skipped
+        # Open connection used by the run that deployed to production; staging is not production; api-generic's run
+        # deployed nowhere; prod-eu's record has the same run id in another project, where the connection is not open.
+        @{ Id = 'SEC019'; Expected = @('web-azure-secret -> production') }
     ) {
         ($result.Checks | Where-Object CheckId -eq $Id).Status | Should -Be ($Status ?? 'Evaluated')
         (@($result.Findings | Where-Object CheckId -eq $Id | ForEach-Object Resource | Sort-Object) -join ', ') | Should -Be ($Expected -join ', ')

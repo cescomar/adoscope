@@ -142,8 +142,8 @@ adoscope.psm1
   10–15 minutes with `-ThrottleLimit 4`, before any throttling. Throttling is honoured
   (`Retry-After`, 429/503 retries) and counted by the measure tool.
 - **List reuse:** collections that list the same resources share one read of the list:
-  ServiceConnections and ServiceConnectionUsage (endpoints), Environments and
-  EnvironmentPermissions, AgentQueues and QueuePermissions (per project), UserEntitlements and
+  ServiceConnections and ServiceConnectionUsage (endpoints), Environments,
+  EnvironmentPermissions and EnvironmentDeployments, AgentQueues and QueuePermissions (per project), UserEntitlements and
   PersonalAccessTokens (organization). Those calls pass `-Cache`; `Get-AdoScopeContext`
   enables `$script:ResponseCache` per project and for the organization phase, then drops it.
   Only successful responses are kept, and the raw response is parsed again on each hit:
@@ -461,7 +461,7 @@ Collection Administrator; a user whose tokens cannot be read makes the collectio
 and if no user's tokens can be read it is Forbidden (or Failed), not Partial.
 
 SEC014 (service connection not used for `days`) reads `ServiceConnectionUsage`: the endpoint
-list, then the execution history of each connection with `top=1` (Executionhistory - List,
+list, then the execution history of each connection with `top=50` (Executionhistory - List,
 7.1). A separate collection, like `RepositoryActivity`: it costs one call per connection, a
 403 on history does not weaken SEC001/SEC002/SEC007, and a context saved before it existed
 leaves SEC014 NotEvaluated instead of clean. Kept: time of the latest record (`finishTime`,
@@ -477,6 +477,40 @@ an empty list (200, not 404). `lab-generic-used` is called by `lab-usage`, an ag
 `days = 3650` so the nightly check covers both "used" and "no record" without drifting.
 **Not yet observed:** whether history is per project for a shared connection, and how long
 Azure DevOps keeps it.
+
+SEC019 (service connection open to all pipelines used by a run with a production deployment
+record) links three collections: `ServiceConnections` (open to all pipelines in project P),
+`ServiceConnectionUsage` (`_runs`: plan type, owner id, pipeline and time of the 50 latest
+history records; `_runsTruncated` when 50 came back or the page carries a continuation token,
+even a short one) and the new `EnvironmentDeployments`
+(`_deployments`: the same fields plus stage and result from
+`{project}/_apis/distributedtask/environments/{id}/environmentdeploymentrecords?top=50`, one
+call per environment; `_deploymentsTruncated`). Neither who ran it nor the run number is kept:
+a run number may contain the requester (`$(Build.RequestedFor)`); the finding names the run by
+its id. A path is reported when a use and a deployment record (not `skipped`) on a production
+environment of P, both in the last `days` (default 30, from collection time), have the same
+plan type and owner id: the same run. Production: the name matches `productionPatterns` (as
+PIP001), or `productionEnvironments` lists `<project GUID>/environment/<id>`; the detail says
+which, and the deployment result. Environments are project-scoped, so the deploying run
+belongs to P, where the connection must be open. One finding per connection and environment,
+Key the environment id, detail with the latest such run. Not proven: that the deploying stage
+or job used the connection (history `ownerDetails` was `__default #1` on both a stageless job
+and a deployment job, so its meaning is not established), and what the credential may do in
+the target (not read: ARM is outside the host allow-list). Only the same run counts: the same
+pipeline in different runs, or the same names, are not links. Only `planType: Build` (YAML)
+has been observed; environments receive no classic release deployments. Partial, never
+clean: history or production deployment records unreadable or absent (context saved before);
+a list cut (50 records or a continuation token) whose oldest record is inside the window
+(records in the window were not read; lower `days` for busy targets; what was read still
+links and is reported); an in-window record without plan type or owner id, or any record
+without a readable time (skipped deployments aside); a
+declared production environment not listed in an audited project. Name matching sees only
+the environments listed. A list without `value`, or a latest use without a time, is an
+error, not "no runs" (SEC014 then does not report "No recorded use"). **Observed live**
+2026-12-07 on the lab: a deployment job may run agentless (`pool: server`); the execution
+history and the deployment records give the same owner id (the build id) and `planType:
+Build` for the same run; both lists are newest first; the history record appeared about a
+minute after the run, the deployment record at once.
 
 PIP007 reads effective project `BuildGeneralSettings`. Its findings concern permission to
 create a classic build or release definition, not the presence of a definition or its use.
