@@ -14,7 +14,7 @@ Every finding explains **why it matters** and **how to fix it**, and every secur
 check is mapped to the [OWASP Top 10 CI/CD Security Risks](https://owasp.org/www-project-top-10-ci-cd-security-risks/).
 
 ```
-adoscope 0.6.0 - organization 'fabrikam' - data collected 2026-11-28 09:12 UTC (Live), 12 project(s)
+adoscope 0.7.0 - organization 'fabrikam' - data collected 2026-11-28 09:12 UTC (Live), 12 project(s)
 
 Critical (1)
   [SEC011] Credential stored as a plain-text variable in a pipeline definition (1)
@@ -32,7 +32,7 @@ High (2)
 Coverage gaps (1)
   [AGT001] NotEvaluated: Not configured: set Checks.Parameters.AGT001.trustGroups in the config, or disable AGT001.
 
-Summary - Critical: 1, High: 2, Medium: 0, Low: 0, Info: 0 | suppressed: 0 | checks: 33/34 fully evaluated
+Summary - Critical: 1, High: 2, Medium: 0, Low: 0, Info: 0 | suppressed: 0 | checks: 43/44 fully evaluated
 ```
 
 ## Why it is safe to run
@@ -133,9 +133,9 @@ Requires PowerShell 7.2+ on Windows, Linux or macOS (use a [supported release](h
 7.2 is out of support). No other dependencies.
 
 ```powershell
-Install-PSResource adoscope -Version 0.6.0     # or: Install-Module adoscope -RequiredVersion 0.6.0
+Install-PSResource adoscope -Version 0.7.0     # or: Install-Module adoscope -RequiredVersion 0.7.0
 Import-Module adoscope
-# Without the Gallery: git clone --branch v0.6.0 --depth 1 https://github.com/cescomar/adoscope.git
+# Without the Gallery: git clone --branch v0.7.0 --depth 1 https://github.com/cescomar/adoscope.git
 #                      Import-Module ./adoscope/adoscope.psd1
 
 # Credentials, first match wins: -AccessToken, -Pat, $env:AZURE_DEVOPS_EXT_PAT,
@@ -211,6 +211,22 @@ baseline was written is not accepted debt: it comes back when its suppression ex
 A known finding counts as *resolved* only when the run could have seen it (check fully
 evaluated, project in scope, same parameters). One that vanished because of a 403, a
 narrower scope or a changed threshold is reported as *unverified*, never as fixed.
+
+**Upgrading from 0.6:**
+
+- *Ten new checks* (SEC015 to SEC019, PIP006 to PIP008, IAM009, AGT004): with a baseline,
+  their findings are new and fail the gate once. Review them, then regenerate the baseline
+  with `-BaselineOutPath`, or disable the checks you do not want under `Checks.Disabled`.
+- *More data is read*: Git permissions (organization ACLs and principal names), branches,
+  completed pull requests of the last 90 days, environment deployment records, pipeline
+  permissions of environments and self-hosted queues. An identity that cannot read them
+  leaves those checks Partial or NotEvaluated, with the API listed in the report.
+- *Saved contexts from 0.6 lack these collections*: replaying one with `-ContextPath` leaves
+  the new checks NotEvaluated, and `adoscope.ps1` exits 2 for incomplete coverage. Collect a
+  new context, or pass `-AllowIncompleteCoverage` knowingly.
+- *Secrets found by name only are High, not Critical* (SEC009, SEC011, SEC012,
+  `nameOnlySeverity`): a gate on `-FailOn Critical` no longer fails on them. Set
+  `nameOnlySeverity = 'Critical'` to keep the old behavior. Fingerprints are unchanged.
 
 **Upgrading from 0.5 or earlier** (report schema 2):
 

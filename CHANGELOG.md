@@ -5,6 +5,11 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-07
+
+Verified on the live lab before release: all 32 expected findings, nothing else, every
+check with expected findings Evaluated (`lab/Test-AdoScopeLab.ps1`).
+
 ### Added
 
 - **SEC019** reports a service connection open to every pipeline that a run used while
@@ -415,7 +420,8 @@ coverage (NotEvaluated / Partial), console, JSON, SARIF 2.1.0 and HTML reports, 
 with exit codes, configuration with expiring suppressions, baseline gate, parallel
 collection, nightly lab verification.
 
-[Unreleased]: https://github.com/cescomar/adoscope/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/cescomar/adoscope/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/cescomar/adoscope/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/cescomar/adoscope/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/cescomar/adoscope/compare/v0.4.1...v0.5.0
 [0.4.1]: https://github.com/cescomar/adoscope/compare/v0.4.0...v0.4.1
