@@ -25,7 +25,7 @@ and to security engineers (credentials, permissions, pipeline risks).
    Adding a non-GET call requires asking first (§13).
 2. **Host allow-list.** The client only sends credentials to: `dev.azure.com`,
    `vsaex.dev.azure.com`, `vssps.dev.azure.com`, `vsrm.dev.azure.com`, `extmgmt.dev.azure.com`,
-   `*.visualstudio.com` (legacy org URLs returned in `_links`), and Entra ID
+   `auditservice.dev.azure.com`, `*.visualstudio.com` (legacy org URLs returned in `_links`), and Entra ID
    (`login.microsoftonline.com`). Anything else is rejected, including
    continuation/next links.
 3. **No secrets in code, logs or output.** Tokens come from parameters, environment
@@ -446,6 +446,25 @@ host allow-list with the owner's approval). **Observed:** built-in Microsoft ext
 check also ran live with a third-party extension installed (see above). `vso.extension.*`
 scopes (e.g. `vso.extension.data_write`, seen on marketplace extensions) only reach the
 extension's own data store and are ignored.
+
+SEC020 (audit events not streamed out of Azure DevOps, CICD-SEC-10) reads `AuditStreams` from
+`auditservice.dev.azure.com` (Streams - Query All Streams, `7.1-preview.1`, one request; host
+added to the allow-list with the owner's approval). Kept per stream: id, `consumerType`,
+status and status reason; never `consumerInputs` (destination URL, token, connection string)
+or `displayName` (the destination). The status is documented as a name and shown as a number
+in the official sample; numbers 0-5 are read as `unknown, enabled, disabledByUser,
+disabledBySystem, deleted, backfilling`. Enabled or backfilling streams deliver; deleted ones
+are ignored; each stream disabled by a user or by the system is a finding; with no delivering
+stream the organization gets one finding (`Audit streams`), or one per `requiredConsumerTypes`
+entry without a delivering stream of that type. A stream whose status is `unknown` (new) or
+not recognized makes the check Partial and never counts as missing. **Observed live**
+2026-12-07 on the lab organization: auditing on, the list answers `{"count":0,"value":[]}`.
+Creating a stream (POST, done by hand, not by adoscope) is refused with HTTP 400
+`StreamTestFailedException` when Azure DevOps cannot reach the destination, so the lab has
+no stream and the "stream present" cases are covered by offline tests only. Not verified:
+the answer when auditing is off (any HTTP error leaves the check NotEvaluated, never clean),
+and whether the SIEM actually receives and keeps the events. The audit log itself is not
+read.
 
 PAT checks (IAM006 full access, IAM007 lifetime above `maxDays`, IAM008 valid in all
 organizations) read `PersonalAccessTokens`: the Token Admin API on `vssps`, one call per

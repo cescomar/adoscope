@@ -56,6 +56,7 @@ Describe 'Built-in checks' {
         # web-ci deployed to production: BuildConfig only (the others are not settable); web-stale's settable variable is
         # not reported (it deployed to staging only); api-never-new deployed to prod-eu but its variable predates the setting.
         @{ Id = 'PIP009'; Expected = @('web-ci'); Status = 'Partial' }
+        @{ Id = 'SEC020'; Expected = @('Audit stream 2 (AzureMonitorLogs)') }   # Splunk delivers, so "no stream" is not reported; deleted stream ignored
     ) {
         ($result.Checks | Where-Object CheckId -eq $Id).Status | Should -Be ($Status ?? 'Evaluated')
         (@($result.Findings | Where-Object CheckId -eq $Id | ForEach-Object Resource | Sort-Object) -join ', ') | Should -Be ($Expected -join ', ')

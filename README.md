@@ -51,7 +51,7 @@ Summary - Critical: 1, High: 2, Medium: 0, Low: 0, Info: 0 | suppressed: 0 | che
 
 ## What it checks
 
-45 checks. Full list with rationale, remediation, data source, OWASP mapping and
+46 checks. Full list with rationale, remediation, data source, OWASP mapping and
 parameters: **[docs/checks.md](docs/checks.md)**.
 
 | Area | Examples |
@@ -167,7 +167,8 @@ Projects are collected 4 at a time by default (`-ThrottleLimit 1..16`). Expired 
 Az tokens are renewed automatically during long audits.
 
 **Permissions.** The identity needs read access to what is audited. Organization-wide
-data (agent pools, user licenses, administrator groups, personal access tokens) and
+data (agent pools, user licenses, administrator groups, personal access tokens, audit
+streams: "View audit log", and the Audit Log (Read) scope for a PAT) and
 pipeline permissions usually require Project Collection Administrator or equivalent
 read rights. Whatever it cannot read is listed with the API called and the checks
 affected, instead of passing silently. To see what a given identity can read, and how
@@ -343,7 +344,8 @@ Install-Module PSScriptAnalyzer -Scope CurrentUser
 - Azure DevOps Services only (not Azure DevOps Server).
 - Configuration audit, not a penetration test; it does not scan repository content
   for secrets.
-- 38 of 45 checks have been seen reporting on a live organization; SEC004, SEC006 and
+- 39 of 46 checks have been seen reporting on a live organization (SEC020 only with no
+  audit stream: Azure DevOps refuses a stream to an unreachable destination); SEC004, SEC006 and
   IAM003 are covered by offline tests only (SEC006 needs a GitHub or Bitbucket pipeline:
   Azure Repos pipelines have no fork settings). PIP006, AGT004, PIP007 and IAM009 have only
   been tested offline.

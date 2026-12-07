@@ -7,8 +7,9 @@ $script:PreviewApiVersion = @{
     Graph                = '7.1-preview.1'
     ExtensionManagement  = '7.1-preview.1'
     UserEntitlements     = '7.1-preview.3'
+    Audit                = '7.1-preview.1'
 }
-$script:AllowedHosts = @('dev.azure.com', 'vsaex.dev.azure.com', 'vssps.dev.azure.com', 'vsrm.dev.azure.com', 'extmgmt.dev.azure.com')
+$script:AllowedHosts = @('dev.azure.com', 'vsaex.dev.azure.com', 'vssps.dev.azure.com', 'vsrm.dev.azure.com', 'extmgmt.dev.azure.com', 'auditservice.dev.azure.com')
 $script:MaxAttempts = 5
 # Per-runspace counters read by tools/Measure-AdoScope.ps1 (parallel runspaces keep their own).
 $script:RequestStats = @{ Requests = 0; Retries = 0; ThrottlePauses = 0; ThrottleSeconds = 0 }
@@ -196,7 +197,7 @@ function Get-AdoScopeApiUri {
         [Parameter(Mandatory)][string]$Organization,
         [Parameter(Mandatory)][string]$Path,
         [hashtable]$Query = @{},
-        [ValidateSet('dev', 'vsaex', 'vssps', 'vsrm', 'extmgmt')][string]$Service = 'dev',
+        [ValidateSet('dev', 'vsaex', 'vssps', 'vsrm', 'extmgmt', 'auditservice')][string]$Service = 'dev',
         [string]$ApiVersion = $script:ApiVersion
     )
 

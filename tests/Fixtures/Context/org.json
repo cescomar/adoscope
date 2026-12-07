@@ -491,6 +491,14 @@
           "descriptor": "Microsoft.TeamFoundation.Identity;S-1-9-1-other", "allow": 128, "deny": 0, "effectiveAllow": 128, "effectiveDeny": 0,
           "identity": { "name": "[other]\\Contributors", "isContainer": true } }
       ]
+    },
+    "AuditStreams": {
+      "Status": "Ok",
+      "Items": [
+        { "id": 1, "consumerType": "Splunk", "status": "enabled", "statusReason": null },
+        { "id": 2, "consumerType": "AzureMonitorLogs", "status": "disabledBySystem", "statusReason": "Invalid credentials" },
+        { "id": 3, "consumerType": "AzureEventGrid", "status": "deleted", "statusReason": null }
+      ]
     }
   }
 }

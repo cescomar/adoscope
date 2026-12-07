@@ -2,7 +2,8 @@ name: lab
 
 # Nightly check against the live lab: detects Azure DevOps API changes that would make a
 # check stop working. Setup (once): run lab/Initialize-AdoScopeLab.ps1 with a write PAT,
-# then add repository variable ADO_LAB_ORGANIZATION and secret ADO_LAB_READ_PAT (read-only).
+# then add repository variable ADO_LAB_ORGANIZATION and secret ADO_LAB_READ_PAT (read-only;
+# include Audit Log (Read), or SEC020 is reported as not evaluated).
 on:
   schedule:
     - cron: '17 3 * * *'

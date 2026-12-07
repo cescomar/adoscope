@@ -11,6 +11,14 @@ versions follow [Semantic Versioning](https://semver.org/).
   ("Let users override this value"), on a pipeline with a recent deployment record on a
   production environment, or declared in `criticalPipelines`. The variable summary now keeps
   `allowOverride`, and deployment records the pipeline id: recollect the context.
+- **SEC020** (Medium, CICD-SEC-10) reports an organization without an enabled audit stream,
+  each audit stream disabled by a user or by the system, and, with `requiredConsumerTypes`,
+  each required destination type without an enabled stream. New `AuditStreams` collection
+  (`auditservice.dev.azure.com`, added to the host allow-list; id, type, status and status
+  reason only).
+  It needs "View audit log" and, for a PAT, the Audit Log (Read) scope: without them SEC020
+  is NotEvaluated and `adoscope.ps1` exits 2 unless SEC020 is disabled or
+  `-AllowIncompleteCoverage` is set.
 
 ### Changed
 
