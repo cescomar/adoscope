@@ -8,7 +8,10 @@ function Get-AdoGitPermission {
         Access control entries of the Git Repositories security namespace for the whole
         organization (token repoV2, recursive: organization, project, repository and branch
         scopes), one item per entry, with the principal's display name. Checks filter by the
-        projects in scope. Only entries are read: group membership is not expanded.
+        projects in scope. A group entry that allows ForcePush, a bypass or ManagePermissions
+        outside branch scopes also gets serviceMembers: the service identities (build services)
+        among its members, nested groups included, so SEC016 can see what a build identity
+        receives through a group ($null with _error when they cannot be read).
         https://learn.microsoft.com/en-us/rest/api/azure/devops/security/access-control-lists/query
     #>
     [CmdletBinding()]
@@ -48,8 +51,92 @@ function Get-AdoGitPermission {
         # A failed name lookup keeps the entry (SEC015 still reports it by descriptor) and makes the collection Partial.
         if ($identity -is [hashtable] -and $identity['_error']) { $e._error = $identity._error; $identity = $null }
         $e.identity = $identity
-        $e
     }
+    Add-AdoScopeGitServiceMember -Organization $Organization -Auth $Auth -Entry $entries
+    foreach ($e in $entries) { $e }
+}
+
+function Add-AdoScopeGitServiceMember {
+    <#
+    .SYNOPSIS
+        Adds serviceMembers to group entries whose allow of a SEC016 permission (outside branch
+        scopes) survives their own deny: one @{ descriptor; name; providerName; memberOf } per
+        service identity among the members, nested groups included. One identities read per such
+        group (queryMembership=Expanded: observed live 2026-12-07 to include members of nested
+        groups), and one per service member for memberOf (the groups it is in, so SEC016 can see a
+        deny given to any of them). Members come as descriptor strings (observed) or descriptor
+        objects (documented); anything else makes the group incomplete. Users are never kept.
+        Failures go to serviceMembersError, not _error: they concern SEC016 only.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string]$Organization,
+        [Parameter(Mandatory)][pscustomobject]$Auth,
+        [Parameter(Mandatory)][AllowEmptyCollection()][hashtable[]]$Entry
+    )
+
+    $bits = 0; foreach ($bit in $script:GitPermissionBit.Values) { $bits = $bits -bor $bit }
+    $groups = @($Entry | Where-Object {
+            $_.identity -is [hashtable] -and $_.identity['isContainer'] -eq $true -and -not $_.branch -and
+            ($_.allow -band $bits -band -bnot ($_.deny -bor $_.effectiveDeny))
+        })
+    $members = @{}
+    foreach ($descriptor in @($groups | ForEach-Object descriptor | Sort-Object -Unique)) {
+        try { $members[$descriptor] = @(Get-AdoScopeIdentityRelation -Organization $Organization -Auth $Auth -Descriptor $descriptor -Relation members | Where-Object { $_ -like 'Microsoft.TeamFoundation.ServiceIdentity;*' }) }
+        catch { $members[$descriptor] = "members of a group with Git permissions could not be read$(Get-AdoScopeHttpSuffix $_)" }
+    }
+    $service = @($members.Values | Where-Object { $_ -is [array] } | ForEach-Object { $_ } | Sort-Object -Unique)
+    $names = if ($service) { Resolve-AdoScopeIdentity -Organization $Organization -Auth $Auth -Descriptor $service } else { @{} }
+    $memberOf = @{}
+    foreach ($d in $service) {
+        try { $memberOf[$d] = @(Get-AdoScopeIdentityRelation -Organization $Organization -Auth $Auth -Descriptor $d -Relation memberOf) }
+        catch { $memberOf[$d] = $null }
+    }
+    foreach ($e in $groups) {
+        $found = $members[$e.descriptor]
+        if ($found -is [string]) { $e.serviceMembers = $null; $e.serviceMembersError = $found; continue }
+        $e.serviceMembers = @(foreach ($d in $found) {
+                $n = $names[$d]
+                $known = $n -is [hashtable] -and -not $n['_error']
+                @{ descriptor = $d; name = if ($known) { $n['name'] } else { $null }; providerName = if ($known) { $n['providerName'] } else { $null }; memberOf = $memberOf[$d] }
+            })
+    }
+}
+
+function Get-AdoScopeIdentityRelation {
+    <#
+    .SYNOPSIS
+        members or memberOf of one identity (queryMembership=Expanded) as legacy descriptor strings.
+        Accepts strings (observed live) and descriptor objects { identityType; identifier }
+        (documented); throws on anything else, so an unreadable element is never dropped.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param(
+        [Parameter(Mandatory)][string]$Organization,
+        [Parameter(Mandatory)][pscustomobject]$Auth,
+        [Parameter(Mandatory)][string]$Descriptor,
+        [Parameter(Mandatory)][ValidateSet('members', 'memberOf')][string]$Relation
+    )
+
+    $uri = Get-AdoScopeApiUri -Organization $Organization -Path '_apis/identities' -Service vssps -Query @{ descriptors = $Descriptor; queryMembership = 'Expanded' }
+    $identity = @(Invoke-AdoScopeListRequest -Uri $uri -Auth $Auth) | Select-Object -First 1
+    if ($identity -isnot [hashtable] -or $identity[$Relation] -isnot [System.Collections.IList]) { throw "the identity was returned without a $Relation list." }
+    foreach ($m in $identity[$Relation]) {
+        if ($m -is [string] -and $m.Contains(';')) { $m }
+        elseif ($m -is [hashtable] -and $m['identityType'] -is [string] -and $m['identifier'] -is [string]) { "$($m.identityType);$($m.identifier)" }
+        else { throw "the $Relation list has an element that is not a descriptor." }
+    }
+}
+
+function Get-AdoScopeHttpSuffix {
+    <# ' (HTTP nnn)' from a failed request, or nothing: the server's text is never kept. #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory)][System.Management.Automation.ErrorRecord]$ErrorRecord)
+
+    $status = $ErrorRecord.Exception.PSObject.Properties['StatusCode']?.Value
+    if ($status) { " (HTTP $([int]$status))" } else { '' }
 }
 
 function Resolve-AdoScopeIdentity {
@@ -102,7 +189,7 @@ function Resolve-AdoScopeIdentity {
 }
 
 function ConvertTo-AdoScopeIdentityName {
-    <# name (custom display name if set, else the provider's), providerName and isContainer of one identity; $null if it has none. #>
+    <# name (custom display name if set, else the provider's), providerName, isContainer and the identity's own descriptor (a well-known group's differs from the ACL's); $null if it has none. #>
     [CmdletBinding()]
     [OutputType([hashtable])]
     param([AllowNull()][object]$Identity)
@@ -110,7 +197,7 @@ function ConvertTo-AdoScopeIdentityName {
     if ($Identity -isnot [hashtable] -or -not $Identity['descriptor']) { return }
     $provider = [string]$Identity['providerDisplayName']
     $name = if ($Identity['customDisplayName']) { [string]$Identity.customDisplayName } else { $provider }
-    @{ name = $name; providerName = $provider; isContainer = $Identity['isContainer'] -eq $true }
+    @{ name = $name; providerName = $provider; isContainer = $Identity['isContainer'] -eq $true; descriptor = [string]$Identity.descriptor }
 }
 
 function ConvertFrom-AdoScopeGitToken {

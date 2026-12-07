@@ -215,7 +215,8 @@ Describe 'Get-AdoGitPermission' {
         }
         $items = @(InModuleScope adoscope { Get-AdoGitPermission -Organization 'o' -Auth ([pscustomobject]@{}) })
         $items[0].identity.name | Should -Be '[o]\Project Collection Administrators'
-        Should -Invoke Invoke-AdoScopeListRequest -ModuleName adoscope -Times 3 -Exactly   # ACLs, batch, single read
+        # ACLs, batch, single read, then the members of this group (it grants a bypass).
+        Should -Invoke Invoke-AdoScopeListRequest -ModuleName adoscope -Times 4 -Exactly
     }
 
     It 'keeps the entries, marked, when principal names cannot be read' {

@@ -61,14 +61,16 @@ Describe 'Built-in checks' {
         $f[0].Detail | Should -Be "Setting 'enforceJobAuthScope' is disabled."
     }
 
-    It 'SEC016 reports direct grants to build identities and is Partial when a principal has no name' {
+    It 'SEC016 reports direct and group grants to build identities and is Partial when a principal has no name' {
         # ForcePush and ManagePermissions on the project, one finding each, recognized by the provider name under a custom
         # display name; the branch-scope grant (creator default) is skipped; the nameless principal could be a build service.
+        # Through [data]\Release Managers: the data build service is reported, the collection build service is denied there,
+        # the agent pool service is not a build service.
         $check = $result.Checks | Where-Object CheckId -eq 'SEC016'
         $check.Status | Should -Be 'Partial'
         $check.Message | Should -Match 'could not be read'
         @($result.Findings | Where-Object CheckId -eq 'SEC016' | ForEach-Object { "$($_.Resource) $($_.Key -replace '^.*\|')" } | Sort-Object) |
-            Should -Be '(all repositories) :: Release Bot ForcePush', '(all repositories) :: Release Bot ManagePermissions'
+            Should -Be '(all repositories) :: data Build Service (contoso-sample) (via [data]\Release Managers) ForcePush', '(all repositories) :: Release Bot ForcePush', '(all repositories) :: Release Bot ManagePermissions'
     }
 
     It 'one finding per exposed variable: <Id> <Key>' -ForEach @(

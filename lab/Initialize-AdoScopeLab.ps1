@@ -14,7 +14,9 @@
 
     Requires a PAT in $env:AZURE_DEVOPS_EXT_PAT with rights to create projects, pipelines,
     service connections, push to the lab repository, create branches, edit branch policies,
-    run pipelines, change pipeline settings, read identities and manage repository permissions.
+    run pipelines, change pipeline settings, read identities, manage repository permissions and
+    manage group membership (Graph, vso.graph_manage: the build service joins Contributors).
+    The auditor itself never needs these write scopes.
 
     Also seeds two release branches and one build validation policy (critical-branches.psd1)
     for the read-only Test-AdoScopeLabPolicyMatch.ps1 probe. Existing ones are verified, never
@@ -233,6 +235,7 @@ function Initialize-LabGitPermission {
         @{ Name = "[$($Project.name)]\Contributors"; Search = "[$($Project.name)]\Contributors"; Permission = 'PullRequestBypassPolicy'; Bit = 32768; Group = $true }
         @{ Name = "$($Project.name) Build Service ($Organization)"; Search = [string]$Project.id; Permission = 'ForcePush'; Bit = 8; Group = $false }
     )
+    $found = @{}
     foreach ($grant in $grants) {
         # Use the legacy descriptor, not the Graph subjectDescriptor, for Security API ACEs.
         # https://learn.microsoft.com/en-us/rest/api/azure/devops/ims/identities/read-identities?view=azure-devops-rest-7.1
@@ -249,6 +252,7 @@ function Initialize-LabGitPermission {
             throw "Expected one exact identity '$($grant.Name)' with a legacy descriptor; found $($identities.Count). Confirm the identities API name before granting lab permissions."
         }
         $descriptor = $identities[0].descriptor
+        $found[$grant.Group] = $identities[0]
         $ace = if ($acl) { $acl.acesDictionary.PSObject.Properties[$descriptor]?.Value } else { $null }
         if ($ace -and ($ace.allow -band $grant.Bit) -eq $grant.Bit) { continue }
         if (-not $PSCmdlet.ShouldProcess("$($Repo.name) :: $($grant.Name)", "Grant $($grant.Permission)")) { continue }
@@ -260,6 +264,17 @@ function Initialize-LabGitPermission {
         }
         Write-Output "granted $($grant.Permission) to $($grant.Name) on $($Repo.name)"
     }
+    # SEC016 through a group: the build service joins Contributors, which may bypass policies on the
+    # repository (granted above). Graph memberships take subject descriptors, not ACL descriptors.
+    # https://learn.microsoft.com/en-us/rest/api/azure/devops/graph/memberships/add
+    $build = $found[$false]; $group = $found[$true]
+    if (-not $build -or -not $group) { return }
+    $membership = "https://vssps.dev.azure.com/$Organization/_apis/graph/memberships/$($build.subjectDescriptor)/$($group.subjectDescriptor)?api-version=7.1-preview.1"
+    try { $null = Invoke-RestMethod -Method GET -Uri $membership -Headers @{ Authorization = $authHeader }; return }   # already a member
+    catch { if ($_.Exception.Response.StatusCode -ne [System.Net.HttpStatusCode]::NotFound) { throw } }
+    if (-not $PSCmdlet.ShouldProcess("$($Project.name) Build Service", "Add to [$($Project.name)]\Contributors")) { return }
+    $null = Invoke-RestMethod -Method PUT -Uri $membership -Headers @{ Authorization = $authHeader }
+    Write-Output "added $($Project.name) Build Service to [$($Project.name)]\Contributors"
 }
 
 function Initialize-LabLibrary {

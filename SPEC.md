@@ -507,9 +507,26 @@ bypass or ManagePermissions at organization, project or repository scope; a gran
 those scopes to a principal without a name makes it Partial (it could be a build service);
 branch scopes are skipped (branch creators receive ForcePush and ManagePermissions on
 their branch). Findings: Resource `<repository | (all repositories) | (all projects)>[/branch]
-:: <principal>`, ResourceId the token, Key `<descriptor>|<permission>`. **Not evaluated:**
-group membership (a build identity added to a privileged group; a member of a bypass group
-denied elsewhere: SEC015 reports the group grant itself, not each member). **Observed live**
+:: <principal>`, ResourceId the token, Key `<descriptor>|<permission>`. **Through a group
+(SEC016):** a group entry whose allow of one of these permissions outside branch scopes
+survives its own deny gets `serviceMembers`: the service identities among its members, read
+with one `vssps: _apis/identities?descriptors=<group>&queryMembership=Expanded` per such group
+(observed live 2026-12-07 to include members of nested groups; members accepted as descriptor
+strings, as observed, or descriptor objects, as documented). Users are not kept. Each service
+member also gets `memberOf` (one more Expanded read), so a deny given to any group it is in
+can be seen. A build service among them is reported as `<scope> :: <build service> (via
+<group>)`, Key `<member>|<group>|<permission>`, the group named in the detail as what to
+change. Skipped when a deny reaches it at that token: on its own entry or on any group it is
+in (`deny` or `effectiveDeny`; entries are matched under the ACL descriptor and the identity's
+own, which differ for well-known groups), or when it already holds the grant directly.
+Membership failures are kept in `serviceMembersError`, not `_error`: the collection (and
+SEC015) stay complete, SEC016 becomes Partial. Also Partial, never clean: unreadable members or
+memberships, a deny on it or its groups at a parent scope (precedence over an explicit allow
+below is not verified), an unnamed service identity, or one with a GUID among its names and no
+build service name (a project build service has the project id as provider name, observed
+live, and may be renamed), or a context collected before members were. Cost observed on a
+7-project organization: 19 requests for the collection, 10 groups expanded. SEC015 reports a
+group grant itself, not each member. **Observed live**
 2026-12-07: one ACL request for the organization; groups resolve by name
 (`[project]\Contributors`); organization well-known groups come back under another descriptor
 and are read one by one; the project build service has the project id as provider name and

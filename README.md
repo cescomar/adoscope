@@ -331,8 +331,9 @@ Install-Module PSScriptAnalyzer -Scope CurrentUser
   IAM003 are covered by offline tests only (SEC006 needs a GitHub or Bitbucket pipeline:
   Azure Repos pipelines have no fork settings). PIP006, AGT004, PIP007 and IAM009 have only
   been tested offline.
-- SEC016 sees permissions granted to the build service identity directly, not those it gets
-  through a group it was added to.
+- SEC016 also sees what a build service identity receives through a group (nested groups
+  included) and names that group; a deny on the build service or on any group it is in, at
+  the same scope, cancels it. A deny from a parent scope makes SEC016 Partial for that grant.
 - IAM008 (token valid in all organizations) has nothing left to find in Azure DevOps
   Services after 2027-01-27, when Microsoft
   [stops supporting those tokens](https://devblogs.microsoft.com/devops/retirement-of-global-personal-access-tokens-in-azure-devops/).

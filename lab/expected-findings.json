@@ -25,6 +25,7 @@
   "SEC014 lab-generic",
   "SEC015 adoscope-lab :: [adoscope-lab]\\Contributors",
   "SEC016 adoscope-lab :: adoscope-lab Build Service ({organization})",
+  "SEC016 adoscope-lab :: adoscope-lab Build Service ({organization}) (via [adoscope-lab]\\Contributors)",
   "SEC017 adoscope-lab: refs/heads/main [review]",
   "SEC017 adoscope-lab: refs/heads/main [build]",
   "SEC017 lab-protected: refs/heads/main [build]"

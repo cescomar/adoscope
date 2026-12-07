@@ -38,9 +38,11 @@ function Get-AdoScopeGitGrant {
             if (($e['allow'] -band $bit) -and -not ($e['deny'] -band $bit) -and -not ($e['effectiveDeny'] -band $bit)) {
                 [pscustomobject]@{
                     Project = if ($e['projectId']) { $projects[[string]$e.projectId] } else { $null }
-                    Resource = "$where :: $principal"; Token = [string]$e['token']; Descriptor = [string]$e['descriptor']
+                    Resource = "$where :: $principal"; Where = $where; Token = [string]$e['token']; Descriptor = [string]$e['descriptor']
                     Principal = [string]$principal; Names = $names; Permission = $name; Branch = $e['branch']; IsGroup = $identity['isContainer'] -eq $true
                     Resolved = $names.Count -gt 0
+                    # Service identities in the group, nested groups included; absent in contexts saved before they were collected.
+                    HasMemberData = $e.ContainsKey('serviceMembers'); ServiceMembers = $e['serviceMembers']; MembersError = $e['serviceMembersError']
                 }
             }
         }

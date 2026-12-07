@@ -28,8 +28,9 @@ versions follow [Semantic Versioning](https://semver.org/).
   scope. One finding per scope, principal and permission.
 - **SEC016** (High, CICD-SEC-5): a build service identity allowed to force-push, bypass
   branch policies or manage permissions on repositories (organization, project or repository
-  scope; branch scopes, where branch creators get these by default, are skipped). Direct
-  grants only: permissions through group membership are not evaluated yet.
+  scope; branch scopes, where branch creators get these by default, are skipped), directly or
+  through a group it belongs to (nested groups included; the finding names the group). Groups
+  with these permissions are expanded once each; contexts saved before then make it Partial.
 - Both read the new `GitPermissions` collection: the Git security namespace ACLs
   (`_apis/accesscontrollists`, one request) and principal names (`vssps: _apis/identities`).
   Verified on the live lab (2026-12-07): the Contributors grant and the build service grant
