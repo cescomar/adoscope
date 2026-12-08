@@ -27,7 +27,7 @@ function ConvertTo-AdoScopeBaselineJson {
         Version       = $Report.Version
         Organization  = $Report.Organization
         GeneratedAt   = $Report.GeneratedAt
-        Scope         = $Report.Scope
+        Scope         = $Report.Scope | Select-Object CollectedAt, Mode, Projects, ProjectIds   # facts provenance is not compared
         Rules         = @($Report.Rules | ForEach-Object { [ordered]@{ Id = $_.Id; Parameters = $_.Parameters } })
         Findings      = @($Report.Findings | Sort-Object CheckId, Fingerprint | ForEach-Object {
                 [ordered]@{ CheckId = $_.CheckId; Project = $_.Project; ProjectId = $_.ProjectId; Key = $_.Key; Fingerprint = $_.Fingerprint; Suppressed = $_.Suppressed }

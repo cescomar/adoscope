@@ -36,6 +36,14 @@ function Invoke-AdoScope {
         and item (Key) names; no titles, details, resource or user names. Review it, then commit
         this one, not a full report.
 
+    .PARAMETER PipelineFactsPath
+        adotaint facts files (`adotaint scan --facts`), one per repository. Build definitions whose
+        repository and YAML file match a pipeline in them are checked with what adotaint read in the
+        code: PIP009 raises a variable expanded into a script to High, PIP010 and AGT005 need them
+        (NotEvaluated without). Read at each run, live or offline, and never saved into a context
+        (-SaveContextPath): facts describe a repository revision, shown in the report. A file that
+        is not adotaint PipelineFacts schema 1, or two files for one repository, stop the run.
+
     .EXAMPLE
         Invoke-AdoScope -Organization fabrikam
 
@@ -60,6 +68,11 @@ function Invoke-AdoScope {
         Invoke-AdoScope -Organization fabrikam -BaselineOutPath ./adoscope.baseline.json -Quiet
 
         Writes a baseline of today's findings to commit next to the pipeline, after reviewing them.
+
+    .EXAMPLE
+        Invoke-AdoScope -ContextPath ./context.json -PipelineFactsPath ./app.facts.json, ./infra.facts.json
+
+        Correlates the organization settings with what adotaint found in the pipeline code of two repositories.
     #>
     [CmdletBinding(DefaultParameterSetName = 'Live')]
     [OutputType([pscustomobject])]
@@ -72,6 +85,7 @@ function Invoke-AdoScope {
         [Parameter(Mandatory, ParameterSetName = 'Offline')][string]$ContextPath,
         [string]$ConfigPath,
         [string]$BaselinePath,
+        [string[]]$PipelineFactsPath,
         [Parameter(ParameterSetName = 'Live')][ValidateRange(1, 16)][int]$ThrottleLimit = 4,
         [string[]]$CheckPath = $script:CheckRoot,
         [string]$JsonPath,
@@ -102,6 +116,7 @@ function Invoke-AdoScopeAudit {
         [Parameter(Mandatory, ParameterSetName = 'Offline')][string]$ContextPath,
         [string]$ConfigPath,
         [string]$BaselinePath,
+        [string[]]$PipelineFactsPath,
         [Parameter(ParameterSetName = 'Live')][ValidateRange(1, 16)][int]$ThrottleLimit = 4,
         [string[]]$CheckPath = $script:CheckRoot
     )
@@ -114,7 +129,11 @@ function Invoke-AdoScopeAudit {
     foreach ($name in 'Organization', 'Project', 'AccessToken', 'Pat', 'SaveContextPath', 'ContextPath', 'ThrottleLimit') {
         if ($PSBoundParameters.ContainsKey($name)) { $contextParameters[$name] = $PSBoundParameters[$name] }
     }
+    # Facts first: a bad file fails before a long collection. Never saved into the context (read above).
+    $facts = if ($PipelineFactsPath) { Import-AdoScopePipelineFact -Path $PipelineFactsPath }
     $context = Get-AdoScopeAuditContext @contextParameters -Config $config -Check $checks
+    $context.Collections.Remove('PipelineFacts')   # only from -PipelineFactsPath, validated
+    if ($facts) { $context.Collections['PipelineFacts'] = $facts }
     $result = Invoke-AdoScopeCheck -Check $checks -Context $context -Parameters $config.Parameters
     New-AdoScopeReport -Catalog $catalog -Check $checks -Config $config -Context $context -Result $result -BaselinePath $BaselinePath -Mode $PSCmdlet.ParameterSetName
 }
@@ -173,6 +192,16 @@ function New-AdoScopeReport {
             CollectedAt = $collectedAt.ToString('o'); Mode = $Mode
             Projects    = @($Context.Collections['Projects']?['Items'] | Where-Object { $_ } | ForEach-Object { [string]$_['name'] } | Sort-Object)
             ProjectIds  = @($Context.Collections['Projects']?['Items'] | Where-Object { $_ -and $_['id'] } | ForEach-Object { [string]$_['id'] } | Sort-Object)
+            # adotaint facts (-PipelineFactsPath): which code revision the pipeline facts describe, as CollectedAt for the organization.
+            PipelineFacts = if ($Context.Collections['PipelineFacts']) {
+                [pscustomobject]@{
+                    Files                       = @($Context.Collections.PipelineFacts.Items | ForEach-Object {
+                            [pscustomobject]@{ RepositoryId = $_.repository.repositoryId; Revision = $_.repository.revision; GeneratedAt = $_.generatedAt; Version = [string]$_['version'] }
+                        })
+                    YamlDefinitionsWithoutFacts = if ($Context.Collections['BuildDefinitions']) { (Get-AdoScopePipelineFact -Context $Context).Without } else { $null }
+                }
+            }
+            else { $null }
         }
         # What could not be read, from where, and which enabled checks it weakens.
         Collections  = @($Context.Collections.Keys | Sort-Object | ForEach-Object {

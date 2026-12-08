@@ -12,6 +12,10 @@
 .EXAMPLE
     # Adopt the gate on an organization with existing findings: block only new ones.
     ./adoscope.ps1 -Organization fabrikam -BaselinePath ./baseline.json -JsonPath ./report.json
+
+.EXAMPLE
+    # With adotaint facts of the pipeline repositories: correlate code with organization settings.
+    ./adoscope.ps1 -Organization fabrikam -PipelineFactsPath ./app.facts.json, ./infra.facts.json
 #>
 [CmdletBinding(DefaultParameterSetName = 'Live')]
 param(
@@ -24,6 +28,7 @@ param(
     [Parameter(Mandatory, ParameterSetName = 'Offline')][string]$ContextPath,
     [string]$ConfigPath,
     [string]$BaselinePath,
+    [string[]]$PipelineFactsPath,
     [string[]]$CheckPath,
     [string]$JsonPath,
     [string]$SarifPath,

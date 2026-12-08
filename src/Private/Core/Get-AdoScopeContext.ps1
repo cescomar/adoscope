@@ -32,8 +32,9 @@ $script:OrganizationCollectors = [ordered]@{
     Feeds            = 'Get-AdoFeed'
     FeedPermissions  = 'Get-AdoFeedPermission'
 }
-# Collection -> REST endpoint read by its collector (GET only), in Markdown. Used by reports
-# (what could not be read) and by tools/Update-CheckDoc.ps1 (docs/checks.md).
+# Collection -> REST endpoint read by its collector (GET only), in Markdown; PipelineFacts comes from
+# files given at each run, not from the API. Used by reports (what could not be read) and by
+# tools/Update-CheckDoc.ps1 (docs/checks.md).
 $script:CollectionSource = [ordered]@{
     Projects             = '`_apis/projects`'
     BuildDefinitions     = '`{project}/_apis/build/definitions?includeLatestBuilds&includeAllProperties`'
@@ -64,6 +65,7 @@ $script:CollectionSource = [ordered]@{
     AuditStreams         = '`auditservice: _apis/audit/streams` (id, consumer type, status and status reason; never the destination or its credentials)'
     Feeds                = '`feeds: _apis/packaging/feeds` (organization and project feeds, upstream sources; never packages)'
     FeedPermissions      = '`feeds: _apis/packaging/feeds` + `{project}/_apis/packaging/feeds/{id}/permissions?includeIds=true` per feed (roles)'
+    PipelineFacts        = '`-PipelineFactsPath`: adotaint facts files (`adotaint scan --facts`), not the REST API'
 }
 
 function Get-AdoScopeContext {

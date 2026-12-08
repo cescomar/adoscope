@@ -7,10 +7,32 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
-- **PIP009** (Medium, CICD-SEC-4) reports a variable that can be set when a run is queued
+- **PIP009** (High, CICD-SEC-4) reports a variable that can be set when a run is queued
   ("Let users override this value"), on a pipeline with a recent deployment record on a
   production environment, or declared in `criticalPipelines`. The variable summary now keeps
-  `allowOverride`, and deployment records the pipeline id: recollect the context.
+  `allowOverride`, and deployment records the pipeline id: recollect the context. A finding
+  is High only when adotaint facts show the variable expanded into a script or shell-parsed
+  arguments; otherwise, and always without facts, it is `unconfirmedSeverity` (default Medium).
+- **`-PipelineFactsPath`** (Invoke-AdoScope and `adoscope.ps1`) reads adotaint facts files
+  (`adotaint scan --facts`, PipelineFacts schema 1), one per repository, live or offline. A
+  YAML build definition matches a facts pipeline by repository id and YAML path. Facts are
+  never saved into a context. Reports show each file's repository id, revision, generation
+  time and adotaint version next to the collection date (JSON `Scope.PipelineFacts`, console,
+  HTML; not in baseline files) and how many YAML definitions had no matching facts. A file
+  that is not adotaint PipelineFacts schema 1, lacks a field adoscope reads, or describes the
+  same repository as another file stops the run. `BuildDefinitions` now keeps
+  `process.yamlFilename`, `repository.id` and the default queue (`queue` id and name, its
+  pool id, name and `isHosted`): recollect the context to match saved ones.
+- **PIP010** (High, CICD-SEC-4) reports a pipeline that deploys to production (as PIP009)
+  whose adotaint facts count untrusted input expanded into its scripts (YML001; findings
+  suppressed in adotaint are not counted). **AGT005** (Medium, CICD-SEC-6) reports a
+  pipeline that persists checkout credentials (`persistCredentials: true`) and runs on a
+  self-hosted pool of its project (QueuePermissions): named in the YAML, or the definition's
+  default queue for jobs without `pool:` (adotaint pool kind `Default`). Both need
+  `-PipelineFactsPath`: without it they are NotEvaluated and `adoscope.ps1` exits 2 unless
+  they are disabled or `-AllowIncompleteCoverage` is set. Incomplete facts (coverage not
+  Evaluated, YML001 disabled, a pool that is an expression or not a self-hosted queue of the
+  project, an unknown default queue, persisting unknown) make them Partial, never clean.
 - **SEC020** (Medium, CICD-SEC-10) reports an organization without an enabled audit stream,
   each audit stream disabled by a user or by the system, and, with `requiredConsumerTypes`,
   each required destination type without an enabled stream. New `AuditStreams` collection

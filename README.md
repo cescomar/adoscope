@@ -51,16 +51,16 @@ Summary - Critical: 1, High: 2, Medium: 0, Low: 0, Info: 0 | suppressed: 0 | che
 
 ## What it checks
 
-48 checks. Full list with rationale, remediation, data source, OWASP mapping and
+50 checks. Full list with rationale, remediation, data source, OWASP mapping and
 parameters: **[docs/checks.md](docs/checks.md)**.
 
 | Area | Examples |
 |---|---|
 | Credentials | plain-text secrets in variable groups, pipeline and classic release variables; service connections, secret variable groups and secure files open to every pipeline; open service connections a run used while deploying to production; client secrets instead of workload identity federation; service connections unused for months |
-| Pipelines | production environments and classic release stages without approvals; production environments open to every pipeline; release creators approving their own deployments; required template missing; fork PR builds with secrets; variables settable at queue time on pipelines that deploy to production; weakened pipeline security settings; existing classic pipelines and projects that permit new ones |
+| Pipelines | production environments and classic release stages without approvals; production environments open to every pipeline; release creators approving their own deployments; required template missing; fork PR builds with secrets; variables settable at queue time on pipelines that deploy to production; untrusted input reaching scripts of pipelines that deploy to production (with adotaint facts); weakened pipeline security settings; existing classic pipelines and projects that permit new ones |
 | Code and extensions | default branches without required reviewers; release branches without required review or build validation; users or groups allowed to bypass branch policies, and pull requests actually completed with a bypass; overprivileged build service identities; public projects; third-party extensions with write or execute scopes |
 | Identity | too many collection or project administrators; inactive or guest administrators; organization not connected to Microsoft Entra ID; personal access tokens with full access, sensitive scopes outside the allowed profile, long lifetimes or access to all organizations |
-| Agents | self-hosted pools shared across trust groups; production self-hosted pools open to every pipeline; outdated or long-offline agents |
+| Agents | self-hosted pools shared across trust groups; production self-hosted pools open to every pipeline; job tokens left on self-hosted agents (with adotaint facts); outdated or long-offline agents |
 | Hygiene, cost, reliability | pipelines and repositories unused for months; paid licenses of inactive users; pipelines that fail too often |
 
 SEC017 checks existing `refs/heads/release/*` branches. To select a different set, put
@@ -110,6 +110,33 @@ allowed branches, require protection and reject unknown protection status. Requi
 template must specify a repository, ref and template path; this does not verify its contents.
 Missing expanded settings mean incomplete coverage, not a missing gate. This checks
 configuration, not who deployed. Collect a fresh context before replaying offline.
+
+**Pipeline code facts.** adoscope reads organization settings, not pipeline YAML. Its
+companion [adotaint](https://github.com/cescomar/adotaint) reads the YAML of a repository and
+writes a facts file (`adotaint scan --facts facts.json`); pass one file per repository with
+`-PipelineFactsPath ./app.facts.json, ./infra.facts.json`, live or offline. A YAML pipeline
+matches when its repository id equals the file's `repositoryId` and its YAML path (without
+the leading `/`, `\` read as `/`) equals an `entryPoint` (case-sensitive, as Git paths). Then:
+
+- **PIP009** reports a queue-time variable that adotaint saw expanded into a script or
+  shell-parsed arguments at High (the check severity); the others stay at
+  `unconfirmedSeverity` (Medium), as without facts. Fingerprints do not change.
+- **PIP010** (High) reports a pipeline that deploys to production (as PIP009) with untrusted
+  input reaching its scripts (adotaint YML001 findings). Findings suppressed in adotaint are
+  not counted: adoscope sees only what adotaint still reports.
+- **AGT005** (Medium) reports a pipeline that persists checkout credentials
+  (`persistCredentials: true`) and runs on a self-hosted pool of its project, named in the
+  YAML or, for jobs without `pool:`, the definition's default queue.
+
+Without `-PipelineFactsPath`, PIP010 and AGT005 are NotEvaluated and `adoscope.ps1` exits 2:
+pass the facts, or list them under `Checks.Disabled`. Facts that cannot prove absence
+(incomplete adotaint coverage, YML001 disabled, a pool name that is an expression or not a
+self-hosted queue of the project, a default queue not known as self-hosted or hosted) make
+the check Partial; YAML pipelines without matching
+facts are counted in the check's coverage note. Facts are read at each run and never saved
+into a context; reports show each file's repository, revision and generation time next to
+the collection date, so facts from an old commit do not read as current. A file that is not
+adotaint `PipelineFacts` schema 1, or two files for the same repository, stop the run (exit 3).
 
 ## How it works
 
@@ -185,7 +212,7 @@ collection), safe to share.
 |---|---|
 | 0 | No unsuppressed finding at or above `-FailOn` (default `High`), full coverage |
 | 1 | Findings at or above `-FailOn` |
-| 2 | Some checks could not be evaluated: data unreadable, or a check not configured such as AGT001 without `trustGroups` (configure or disable it, or use `-AllowIncompleteCoverage`) |
+| 2 | Some checks could not be evaluated: data unreadable, or a check not configured such as AGT001 without `trustGroups` or PIP010 and AGT005 without `-PipelineFactsPath` (configure or disable it, or use `-AllowIncompleteCoverage`) |
 | 3 | The audit failed (authentication, configuration, network, module not loadable) |
 
 Invalid or conflicting parameters are rejected by PowerShell before the script runs, and

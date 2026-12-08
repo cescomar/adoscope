@@ -79,8 +79,9 @@ Describe 'PIP009 variable settable at queue time on a pipeline that deploys to p
             $r = Invoke-Pip009 -Truncated $true
             $r.Checks.Status | Should -Be 'Partial'; $r.Findings.Key | Should -Be 'Target'
         }
-        It 'rejects a malformed criticalPipelines entry' {
-            @(& $check[0].Validate @{ productionPatterns = @(); productionEnvironments = @(); criticalPipelines = @('web/deploy') }) | Should -Match 'is not'
+        It 'rejects a malformed criticalPipelines entry and an unknown unconfirmedSeverity' {
+            @(& $check[0].Validate @{ productionPatterns = @(); productionEnvironments = @(); criticalPipelines = @('web/deploy'); unconfirmedSeverity = 'Medium' }) | Should -Match 'is not'
+            @(& $check[0].Validate @{ productionPatterns = @(); productionEnvironments = @(); criticalPipelines = @(); unconfirmedSeverity = 'medium' }) | Should -Match 'unconfirmedSeverity must be'
         }
     }
 }

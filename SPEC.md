@@ -168,8 +168,9 @@ adoscope.psm1
   - **Build definitions carry the same risk**: with `includeAllProperties` they include
     pipeline variables (plain-text values) and classic task inputs such as inline scripts.
     Reproduced in the lab: a synthetic credential reached the saved context. The collector
-    now keeps an allow-list of fields (id, name, path, project, process.type, createdDate,
-    queueStatus, repository.type, latestBuild dates/result, triggers type/forks) and
+    now keeps an allow-list of fields (id, name, path, project, process.type,
+    process.yamlFilename, createdDate, queueStatus, repository.type, repository.id,
+    default queue id/name and its pool id/name/isHosted, latestBuild dates/result, triggers type/forks) and
     summarizes variables with the shared `ConvertTo-AdoScopeVariableSummary`. A new check
     that needs another definition field must add it to the allow-list explicitly.
     SEC011 reports credentials in pipeline variables (variables written inside the YAML
@@ -565,15 +566,61 @@ last `days` (default 30, from collection time) carries its definition id (`defin
 kept from the record's `definition.id`, the build definition of the YAML pipeline: observed
 live); `criticalPipelines` adds others as `<project GUID>/definition/<id>`. One finding per
 settable variable, Key the variable name, ResourceId the definition id. Not read: the
-pipeline YAML (whether and how the variable is used, runtime parameters), release definitions
-(their "settable at release time" variables) and the project setting that limits queue-time
-variables (SEC005: when it is off, any variable is settable). Partial, never clean:
+pipeline YAML itself (runtime parameters), release definitions (their "settable at release
+time" variables) and the project setting that limits queue-time variables (SEC005: when it
+is off, any variable is settable). PIP009's severity is High; a finding is High only when
+the definition's adotaint facts (below) list the variable in `variablesInSinks` (names
+compared case-insensitively, as Azure DevOps variable names; positive evidence holds
+whatever the facts' coverage), otherwise `unconfirmedSeverity` (default Medium), so without
+facts every finding is Medium. Severity is not part of the fingerprint. Partial, never clean:
 production deployment records unreadable; a list cut at 50 records (or with a continuation
 token) whose oldest record is inside the window, as in SEC019, while what was read is still
 reported; an in-window record without a readable time, a definition id (contexts from
 0.7.0) or `planType: Build`; a variable of a critical pipeline without `allowOverride`
 (context collected before); or a declared pipeline or environment not listed in an audited
 project.
+
+**Pipeline facts (adotaint).** `-PipelineFactsPath <file[]>` reads facts files written by
+adotaint (`adotaint scan --facts`; contract: adotaint SPEC.md section 9 and
+`docs/schema/facts.schema.json`) into the `PipelineFacts` collection, one item per file.
+Files are read at each run, live or offline, and never saved into a context: they describe
+a repository revision, not the organization at `CollectedAt`; a `PipelineFacts` collection in
+a context file is ignored. Validation stops the run (no file content in the message): not
+`tool: adotaint`, `kind: PipelineFacts`, integer `schemaVersion: 1`; no valid `generatedAt`;
+`repository.repositoryId`/`revision` not a string or null; per pipeline, a missing
+`entryPoint` (or one repeated), `coverage.status`, `persistCredentials` (boolean or null),
+`variablesInSinks` (names), `untrustedSinkFindings` (count >= 0 or null) or `pools` (`kind`
+Hosted/Named/Default/Unknown, `name` string or null). Fields adoscope does not read are not
+validated. Two files with the same `repositoryId` (case-insensitive) stop the run: which one
+describes the code that runs cannot be told. A file without `repositoryId` matches nothing
+(warning). A YAML build definition (`process.type` 2) matches a facts pipeline when its
+`repository.id` equals `repositoryId` (case-insensitive) and its `process.yamlFilename`, with
+`\` as `/` and one leading `/` removed, equals `entryPoint` (ordinal, case-sensitive);
+`Get-AdoScopePipelineFact` does the matching for every check. A check relying on facts adds
+to its coverage message how many YAML definitions had none (`N of M YAML pipeline
+definition(s) have no matching adotaint facts`); a definition without facts changes nothing.
+
+PIP010 (untrusted input reaches scripts of a pipeline that deploys to production) reads
+`BuildDefinitions`, `EnvironmentDeployments` and `PipelineFacts`; production pipelines and
+parameters as PIP009 (`Get-AdoScopeProductionPipeline`, shared). One finding per matched
+production pipeline with `untrustedSinkFindings` > 0 (adotaint counts unsuppressed YML001
+findings: one suppressed there is not seen, by design). Partial: `untrustedSinkFindings` null
+(YML001 disabled in that adotaint run), or 0 with coverage not `Evaluated`, plus PIP009's
+production unknowns. AGT005 (pipeline leaves the job token on a self-hosted agent) reads
+`BuildDefinitions`, `QueuePermissions` and `PipelineFacts`: a matched pipeline with
+`persistCredentials: true` and a self-hosted pool: a `Named` pool whose name equals
+(case-insensitive) a queue or pool name of a self-hosted queue of the definition's project,
+or a `Default` pool (a job without `pool:`) whose definition default `queue` is self-hosted
+(its id among the project's QueuePermissions queues, else `queue.pool.isHosted` false;
+`isHosted` true is fine). One finding per pool, Key the pool name (for `Default`, the
+queue's pool name, else the queue name). Partial: with `persistCredentials: true`, a pool of
+kind `Unknown` or a name not found there (a Microsoft-hosted pool with a custom name lands
+here too), a `Default` pool whose queue is missing or neither found nor described (a context
+collected before the queue was kept), an empty pool list (unexpected: every job yields an
+entry), or coverage not `Evaluated` and no self-hosted pool found; `persistCredentials` null
+on a pipeline with a self-hosted or unresolved pool, or an empty pool list.
+Without `-PipelineFactsPath` both are NotEvaluated ("PipelineFacts (no -PipelineFactsPath
+given)").
 
 PIP007 reads effective project `BuildGeneralSettings`. Its findings concern permission to
 create a classic build or release definition, not the presence of a definition or its use.
@@ -685,10 +732,15 @@ File: `adoscope.config.psd1`, a PowerShell data file read with `Import-PowerShel
   fix once), colored, data not fully read, coverage gaps, stale suppressions, summary with
   suppressed and disabled counts. Suppressed findings are not listed.
 - **Json**: tool, `SchemaVersion`, version, timestamp, organization, `Scope`
-  (`CollectedAt`, `Mode` Live/Offline, analyzed `Projects` and `ProjectIds`), collections, check statuses,
+  (`CollectedAt`, `Mode` Live/Offline, analyzed `Projects` and `ProjectIds`, and
+  `PipelineFacts`: null, or `Files` with each facts file's `RepositoryId`, `Revision`,
+  `GeneratedAt` and adotaint `Version`, and `YamlDefinitionsWithoutFacts`), collections, check statuses,
   suppressions, findings (suppressed ones flagged). Console and HTML show the collection
-  date and mode too; an offline context older than 7 days prints a warning. A report from
-  old data must not read as a fresh audit.
+  date and mode too, and next to them the facts provenance (HTML: a chip per file with the
+  short revision; full detail in Coverage); an offline context older than 7 days prints a
+  warning. A report from old data must not read as a fresh audit, nor facts from an old
+  revision as current. SARIF carries no run provenance, so no facts provenance either. The
+  baseline file keeps only `CollectedAt`, `Mode`, `Projects` and `ProjectIds` of `Scope`.
 - **Sarif**: valid SARIF 2.1.0; one rule per check, one result per finding,
   `partialFingerprints` (`adoscope/v2`) from Fingerprint, `logicalLocations` with project and
   resource names, plus a synthetic `ado://{organization}/{project id or _org}/{resourceId}`

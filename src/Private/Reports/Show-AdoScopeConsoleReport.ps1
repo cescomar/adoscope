@@ -14,6 +14,14 @@ function Show-AdoScopeConsoleReport {
 
     $collected = ([datetime]$Report.Scope.CollectedAt).ToUniversalTime().ToString('yyyy-MM-dd HH:mm', [cultureinfo]::InvariantCulture)
     Show-AdoScopeConsoleLine "adoscope $($Report.Version) - organization '$($Report.Organization)' - data collected $collected UTC ($($Report.Scope.Mode)), $(@($Report.Scope.Projects).Count) project(s)"
+    $facts = if ($Report.Scope.PSObject.Properties['PipelineFacts']) { $Report.Scope.PipelineFacts }
+    if ($facts) {
+        foreach ($f in $facts.Files) {
+            $generated = ([datetime]$f.GeneratedAt).ToUniversalTime().ToString('yyyy-MM-dd HH:mm', [cultureinfo]::InvariantCulture)
+            Show-AdoScopeConsoleLine "pipeline facts: repository $(if ($f.RepositoryId) { $f.RepositoryId } else { '(none)' }) at revision $(if ($f.Revision) { $f.Revision } else { '(unknown)' }), generated $generated UTC by adotaint $($f.Version)"
+        }
+        if ($null -ne $facts.YamlDefinitionsWithoutFacts) { Show-AdoScopeConsoleLine "pipeline facts: $($facts.YamlDefinitionsWithoutFacts) YAML pipeline definition(s) without matching facts" }
+    }
     for ($i = $script:Severities.Count - 1; $i -ge 0; $i--) {
         $severity = $script:Severities[$i]
         $group = @($active | Where-Object Severity -eq $severity | Sort-Object CheckId, Project, Resource)

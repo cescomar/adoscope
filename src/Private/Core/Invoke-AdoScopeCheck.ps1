@@ -85,7 +85,7 @@ function Get-AdoScopeCheckReadiness {
     $partial = @()
     foreach ($name in $Check.Requires) {
         $collection = $Context.Collections[$name]
-        if ($null -eq $collection) { $unavailable += "$name (not collected)" }
+        if ($null -eq $collection) { $unavailable += if ($name -eq 'PipelineFacts') { "$name (no -PipelineFactsPath given)" } else { "$name (not collected)" } }
         elseif ($collection.Status -in 'Failed', 'Forbidden') { $unavailable += "$name ($($collection.Status))" }
         elseif ($collection.Status -eq 'Partial') { $partial += $name }
     }

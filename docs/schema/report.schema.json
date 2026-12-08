@@ -67,6 +67,29 @@
           "items": {
             "type": "string"
           }
+        },
+        "PipelineFacts": {
+          "description": "adotaint facts given with -PipelineFactsPath; null without.",
+          "type": ["object", "null"],
+          "additionalProperties": false,
+          "required": ["Files", "YamlDefinitionsWithoutFacts"],
+          "properties": {
+            "Files": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["RepositoryId", "Revision", "GeneratedAt", "Version"],
+                "properties": {
+                  "RepositoryId": { "type": ["string", "null"] },
+                  "Revision": { "type": ["string", "null"] },
+                  "GeneratedAt": { "type": "string", "format": "date-time" },
+                  "Version": { "type": "string" }
+                }
+              }
+            },
+            "YamlDefinitionsWithoutFacts": { "type": ["integer", "null"] }
+          }
         }
       }
     },

@@ -32,7 +32,9 @@ Describe 'Get-AdoBuildDefinition' {
         Mock Invoke-AdoScopeListRequest -ModuleName adoscope {
             @{
                 id = 9; name = 'classic'; createdDate = '2026-01-01T00:00:00Z'
-                process   = @{ type = 1; phases = @(@{ steps = @(@{ inputs = @{ script = "curl -u ci:$script:fakePat https://example.invalid" } }) }) }
+                process   = @{ type = 1; yamlFilename = '/ci.yml'; phases = @(@{ steps = @(@{ inputs = @{ script = "curl -u ci:$script:fakePat https://example.invalid" } }) }) }
+                repository = @{ id = 'r1'; type = 'TfsGit'; url = 'https://example.invalid/r1'; defaultBranch = 'refs/heads/main' }
+                queue     = @{ id = 4; name = 'Default'; url = 'https://example.invalid/q4'; _links = @{}; pool = @{ id = 1; name = 'Default'; isHosted = $false; size = 3 } }
                 variables = @{ DeployToken = @{ value = $script:fakePat }; Region = @{ value = 'eu-west' }; Locked = @{ isSecret = $true } }
                 triggers  = @(@{ triggerType = 'pullRequest'; branchFilters = @('+main'); forks = @{ enabled = $true; allowSecrets = $true } })
             }
@@ -40,6 +42,15 @@ Describe 'Get-AdoBuildDefinition' {
         $definition = InModuleScope adoscope { Get-AdoBuildDefinition -Organization 'o' -Auth ([pscustomobject]@{}) -Project @{ id = 'p'; name = 'web' } }
         ($definition | ConvertTo-Json -Depth 20) | Should -Not -Match "$script:fakePat|eu-west|curl"
         $definition.process.type | Should -Be 1
+        # adotaint facts matching: yamlFilename and repository.id, nothing else of the repository.
+        $definition.process.yamlFilename | Should -Be '/ci.yml'
+        @($definition.repository.Keys | Sort-Object) | Should -Be 'id', 'type'
+        $definition.repository.id | Should -Be 'r1'
+        # Default queue for adotaint 'Default' pools: ids, names and isHosted only.
+        $definition.queue.id | Should -Be 4
+        @($definition.queue.Keys | Sort-Object) | Should -Be 'id', 'name', 'pool'
+        @($definition.queue.pool.Keys | Sort-Object) | Should -Be 'id', 'isHosted', 'name'
+        $definition.queue.pool.isHosted | Should -BeFalse
         $definition.triggers[0].forks.allowSecrets | Should -BeTrue
         $definition.variables.DeployToken._valueLooksLikeCredential | Should -BeTrue
         $definition.variables.Locked.isSecret | Should -BeTrue

@@ -32,14 +32,19 @@ function ConvertTo-AdoScopeHtmlReport {
     $projects = @($Report.Scope.Projects)
     $collected = & $encode (& $when $Report.Scope.CollectedAt)
     $mode = & $encode $Report.Scope.Mode
+    $facts = if ($Report.Scope.PSObject.Properties['PipelineFacts']) { $Report.Scope.PipelineFacts }
+    # Next to the collection date: facts describe a code revision, which may be older.
+    $factChips = @($facts | Where-Object { $_ } | ForEach-Object { $_.Files } | ForEach-Object {
+            "<span class='chip'>Pipeline facts <b>$(& $encode $(if ($_.Revision) { $_.Revision.Substring(0, [math]::Min(12, $_.Revision.Length)) } else { 'unknown revision' }))</b> generated $(& $encode (& $when $_.GeneratedAt))</span>"
+        }) -join ''
     $body = @(
         "<header class='topbar'><div class='page'><div><div class='product'><svg aria-hidden='true'><use href='#shield'/></svg>adoscope &middot; Azure DevOps security report</div><h1>$org</h1></div>"
-        "<div class='chips'><span class='chip'>Data collected <b>$collected</b></span><span class='chip'>Mode <b>$mode</b></span><span class='chip'><b>$($projects.Count) project(s)</b> <a href='#coverage'>in scope</a></span></div></div></header>"
+        "<div class='chips'><span class='chip'>Data collected <b>$collected</b></span><span class='chip'>Mode <b>$mode</b></span>$factChips<span class='chip'><b>$($projects.Count) project(s)</b> <a href='#coverage'>in scope</a></span></div></div></header>"
         "<main class='page'>$(ConvertTo-AdoScopeHtmlMessage -Report $Report -When $when -Encode $encode)"
         "<section aria-labelledby='h-summary'><h2 id='h-summary'>Summary</h2>$(ConvertTo-AdoScopeHtmlTile -Report $Report -Order $order)$(ConvertTo-AdoScopeHtmlChart -Report $Report -Order $order)$(ConvertTo-AdoScopeHtmlCategory -Report $Report -Order $order -Encode $encode)</section>"
         "<section aria-labelledby='h-findings'><h2 id='h-findings'>Findings by check</h2><div class='filterbar'><label>Category <select id='category'><option value=''>All</option>$categories</select></label><label>Severity <select id='severity'><option value=''>All</option>$severity</select></label><label><input id='suppressed' type='checkbox'> Show suppressed findings</label><span id='count'>Showing $visible of $($groups.Count) checks, $($open.Count) findings</span></div>"
         "<p id='scope' class='meta'>Printed without filters: all open findings.</p>$index<div id='findings'>$checks</div><p id='empty' hidden>No findings match the filters.</p></section>"
-        ConvertTo-AdoScopeHtmlCoverage -Report $Report -Encode $encode
+        ConvertTo-AdoScopeHtmlCoverage -Report $Report -Encode $encode -When $when
         ConvertTo-AdoScopeHtmlSuppression -Report $Report -Encode $encode
         "<footer><span>Generated $(& $encode (& $when $Report.GeneratedAt)) by adoscope $(& $encode $Report.Version) &middot; report schema $(& $encode $Report.SchemaVersion)</span><span>Data collected $collected ($mode) &middot; organization $org</span></footer></main>"
     ) -join [Environment]::NewLine
@@ -207,9 +212,17 @@ function ConvertTo-AdoScopeHtmlCoverage {
     <# What was not checked and why: scope, incomplete or disabled checks, unreadable data, every data source. #>
     [CmdletBinding()]
     [OutputType([string])]
-    param([Parameter(Mandatory)][pscustomobject]$Report, [Parameter(Mandatory)][scriptblock]$Encode)
+    param([Parameter(Mandatory)][pscustomobject]$Report, [Parameter(Mandatory)][scriptblock]$Encode, [Parameter(Mandatory)][scriptblock]$When)
 
     $projects = @($Report.Scope.Projects)
+    $facts = if ($Report.Scope.PSObject.Properties['PipelineFacts']) { $Report.Scope.PipelineFacts }
+    $factText = if ($facts) {
+        $files = @($facts.Files | ForEach-Object {
+                "repository $(& $Encode $(if ($_.RepositoryId) { $_.RepositoryId } else { '(none)' })) at revision $(& $Encode $(if ($_.Revision) { $_.Revision } else { '(unknown)' })), generated $(& $Encode (& $When $_.GeneratedAt)) by adotaint $(& $Encode $_.Version)"
+            }) -join '; '
+        $without = if ($null -ne $facts.YamlDefinitionsWithoutFacts) { " $(& $Encode $facts.YamlDefinitionsWithoutFacts) YAML pipeline definition(s) without matching facts." } else { '' }
+        "<p class='meta'>Pipeline facts (adotaint): $files.$without</p>"
+    }
     $titles = @{}; foreach ($rule in $Report.Rules) { $titles[$rule.Id] = $rule.Title }
     $gaps = @($Report.Checks | Where-Object Status -ne 'Evaluated' | Sort-Object { $_.Status -eq 'Disabled' }, CheckId | ForEach-Object {
             # Disabled checks have no rule in the report, so no title.
@@ -229,7 +242,7 @@ function ConvertTo-AdoScopeHtmlCoverage {
     $all = @($Report.Collections | ForEach-Object {
             "<tr><td>$(ConvertTo-AdoScopeHtmlStatus -Status $_.Status)</td><td>$(& $Encode $_.Name)</td><td class='n'>$(& $Encode $_.Count)</td><td class='wrap'>$(& $Encode $_.Source)</td><td class='wrap'>$(& $Encode $_.Error)</td></tr>"
         }) -join ''
-    "<section id='coverage' aria-labelledby='h-coverage'><h2 id='h-coverage'>Coverage</h2><p class='meta'>Scope: $($projects.Count) project(s): $(& $Encode ($projects -join ', ')).</p>$notes$gapTable$brokenTable" +
+    "<section id='coverage' aria-labelledby='h-coverage'><h2 id='h-coverage'>Coverage</h2><p class='meta'>Scope: $($projects.Count) project(s): $(& $Encode ($projects -join ', ')).</p>$factText$notes$gapTable$brokenTable" +
     "<div class='card flush'><details class='sources'><summary>Data sources: $(@($Report.Collections).Count) collection(s), $($broken.Count) not fully read</summary><div class='tablewrap'><table><thead><tr><th scope='col'>Status</th><th scope='col'>Data</th><th scope='col' class='n'>Items</th><th scope='col'>Read from</th><th scope='col'>Error</th></tr></thead><tbody>$all</tbody></table></div></details></div></section>"
 }
 

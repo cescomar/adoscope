@@ -13,7 +13,7 @@
     "BuildDefinitions": {
       "Status": "Ok",
       "Items": [
-        { "id": 1, "name": "web-ci", "project": { "id": "00000000-0000-0000-0000-0000000000a1", "name": "web" }, "process": { "type": 2, "yamlFilename": "/azure-pipelines.yml" },
+        { "id": 1, "name": "web-ci", "project": { "id": "00000000-0000-0000-0000-0000000000a1", "name": "web" }, "process": { "type": 2, "yamlFilename": "/azure-pipelines.yml" }, "repository": { "type": "TfsGit", "id": "00000000-0000-0000-0000-0000000000r1" },
           "createdDate": "2025-01-01T00:00:00Z", "latestBuild": { "queueTime": "2026-05-25T09:00:00Z", "finishTime": "2026-05-25T10:00:00Z" },
           "triggers": [ { "triggerType": "pullRequest", "forks": { "enabled": true, "allowSecrets": true, "allowFullAccessToken": false } } ],
           "variables": { "DeployToken": { "isSecret": false, "_valueLooksLikeCredential": false, "allowOverride": false },

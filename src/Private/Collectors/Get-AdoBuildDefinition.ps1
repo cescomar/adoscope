@@ -26,8 +26,15 @@ function Get-AdoBuildDefinition {
             queueStatus = $d['queueStatus']
             createdDate = $d['createdDate']
             project     = @{ id = $Project.id; name = $Project.name }
-            process     = @{ type = $d['process']?['type'] }
-            repository  = @{ type = $d['repository']?['type'] }
+            # yamlFilename and repository.id match the definition with adotaint pipeline facts.
+            process     = @{ type = $d['process']?['type']; yamlFilename = $d['process']?['yamlFilename'] }
+            repository  = @{ type = $d['repository']?['type']; id = $d['repository']?['id'] }
+            # Default queue (names and ids only): where a YAML job without pool runs (AGT005, adotaint kind Default).
+            queue       = if ($d['queue'] -is [hashtable]) {
+                $pool = $d.queue['pool']
+                @{ id = $d.queue['id']; name = $d.queue['name']; pool = if ($pool -is [hashtable]) { @{ id = $pool['id']; name = $pool['name']; isHosted = $pool['isHosted'] } } else { $null } }
+            }
+            else { $null }
             latestBuild = if ($latest -is [hashtable]) { @{ queueTime = $latest['queueTime']; finishTime = $latest['finishTime']; result = $latest['result'] } } else { $null }
             triggers    = @(@($d['triggers']) | Where-Object { $_ -is [hashtable] } | ForEach-Object {
                     $forks = $_['forks']
