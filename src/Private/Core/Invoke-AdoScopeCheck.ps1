@@ -5,8 +5,10 @@ function Invoke-AdoScopeCheck {
 
     .DESCRIPTION
         Check status:
-          Evaluated    - all required collections Ok.
-          Partial      - ran, but at least one required collection is Partial.
+          Evaluated    - all required and optional collections Ok.
+          Partial      - ran, but a required collection is Partial, or an Optional one is not Ok
+                         (missing, Partial, Failed or Forbidden): the check reports what it can
+                         prove without it.
           NotEvaluated - a required collection is missing, Failed or Forbidden, or a parameter
                          listed in RequiredParameters is empty (the check could find nothing).
                          Never reported as "clean": zero findings would be a lie.
@@ -88,6 +90,12 @@ function Get-AdoScopeCheckReadiness {
         if ($null -eq $collection) { $unavailable += if ($name -eq 'PipelineFacts') { "$name (no -PipelineFactsPath given)" } else { "$name (not collected)" } }
         elseif ($collection.Status -in 'Failed', 'Forbidden') { $unavailable += "$name ($($collection.Status))" }
         elseif ($collection.Status -eq 'Partial') { $partial += $name }
+    }
+    # Optional collections: the check runs without them on independent evidence, so their absence is a gap, not a stop.
+    foreach ($name in @($Check['Optional'] | Where-Object { $_ })) {
+        $collection = $Context.Collections[$name]
+        if ($null -eq $collection) { $partial += "$name (not collected)" }
+        elseif ($collection.Status -ne 'Ok') { $partial += "$name ($($collection.Status))" }
     }
 
     if ($unavailable) {

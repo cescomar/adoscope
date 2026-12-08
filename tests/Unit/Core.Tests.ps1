@@ -37,6 +37,7 @@ Describe 'Import-AdoScopeCheck' {
         @{ Case = 'missing Test'; File = 'XXX001'; Replace = 'Test = {'; With = 'NoTest = {'; Expected = "*'Test'*" }
         @{ Case = 'empty Requires'; File = 'XXX001'; Replace = "@('Projects')"; With = '@()'; Expected = "*'Requires'*" }
         @{ Case = 'an unknown standard id'; File = 'XXX001'; Replace = "Category = 'c'"; With = "Category = 'c'; Standards = @('CICD-SEC-11')"; Expected = '*invalid Standards*' }
+        @{ Case = 'an Optional collection also in Requires'; File = 'XXX001'; Replace = "Category = 'c'"; With = "Category = 'c'; Optional = @('Projects')"; Expected = "*'Optional'*" }
     ) {
         InModuleScope adoscope -Parameters @{ Root = $TestDrive; Body = $script:valid.Replace($Replace, $With); File = $File; Expected = $Expected } {
             param($Root, $Body, $File, $Expected)
@@ -120,6 +121,23 @@ Describe 'Invoke-AdoScopeCheck' {
             ($result.Checks | Where-Object CheckId -eq 'BAD001').Status | Should -Be 'Error'
             ($result.Checks | Where-Object CheckId -eq 'BAD002').Status | Should -Be 'Error'
             ($result.Checks | Where-Object CheckId -eq 'TST001').Status | Should -Be 'Evaluated'
+            @($result.Findings).Count | Should -Be 1
+        }
+    }
+
+    It 'runs a check whose Optional data is <Status>, as Partial, and keeps its findings' -ForEach @(
+        @{ Status = 'Forbidden' }
+        @{ Status = $null }   # not collected
+    ) {
+        InModuleScope adoscope -Parameters @{ F = $script:fixtures; Status = $Status } {
+            param($F, $Status)
+            $context = Import-AdoScopeContext -Path "$F/Context/sample.json"
+            if ($Status) { $context.Collections.Extra = @{ Status = $Status; Items = @(); Error = 'denied' } }
+            $check = Import-AdoScopeCheck -Path "$F/Checks" | Where-Object Id -eq 'TST001'
+            $check.Optional = @('Extra')
+            $result = Invoke-AdoScopeCheck -Check $check -Context $context
+            $result.Checks[0].Status | Should -Be 'Partial'
+            $result.Checks[0].Message | Should -Match "Extra \($(if ($Status) { $Status } else { 'not collected' })\)"
             @($result.Findings).Count | Should -Be 1
         }
     }

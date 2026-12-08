@@ -284,7 +284,9 @@ One per check in every report: `Evaluated | Partial | NotEvaluated | Error`, wit
 a message. `Error` = the check threw or emitted something that is not a finding;
 other checks continue. `NotEvaluated` also covers a check that is not configured: a
 parameter in its `RequiredParameters` is empty (AGT001 without `trustGroups`), so it could
-not find anything. Disable the check instead of leaving it unconfigured.
+not find anything. Disable the check instead of leaving it unconfigured. A check whose
+`Optional` collection is not `Ok` (missing, Partial, Failed or Forbidden) still runs on what
+it can prove without it and is `Partial`, naming the collection.
 
 ### Check file
 
@@ -303,6 +305,7 @@ Each check is a hashtable returned by its file; file name = `Id`:
     Validate    = { param($Parameters) }   # optional: return error strings for bad values (meaning, coherence)
     Standards   = @('CICD-SEC-1')  # optional: OWASP Top 10 CI/CD ids, validated at load
     Requires    = @('BuildDefinitions')   # context collections needed
+    Optional    = @('EnvironmentDeployments')   # optional: read when available, else Partial (not in Requires)
     Test = {
         param($Context, $Parameters)
         # emit zero or more findings via New-AdoScopeFinding
@@ -310,8 +313,8 @@ Each check is a hashtable returned by its file; file name = `Id`:
 }
 ```
 
-Collectors only run if at least one enabled check `Requires` their collection.
-Invalid or duplicate checks are terminating errors at load time.
+Collectors only run if at least one enabled check `Requires` their collection or lists it
+in `Optional`. Invalid or duplicate checks are terminating errors at load time.
 
 ## 6. Check catalog
 
@@ -557,7 +560,8 @@ Build` for the same run; both lists are newest first; the history record appeare
 minute after the run, the deployment record at once.
 
 PIP009 (variable settable at queue time on a pipeline that deploys to production) reads
-`BuildDefinitions` and `EnvironmentDeployments`. The variable summary keeps `allowOverride`
+`BuildDefinitions` and, optionally, `EnvironmentDeployments` (unreadable: the pipelines in
+`criticalPipelines` are still checked and the check is Partial). The variable summary keeps `allowOverride`
 ("Let users override this value when running this pipeline"): observed live 2026-12-07 as
 `allowOverride: true` on the definition variable, and absent, not `false`, when off; only a
 strict boolean `true` counts. A pipeline deploys to production when a deployment record (not
@@ -585,40 +589,58 @@ adotaint (`adotaint scan --facts`; contract: adotaint SPEC.md section 9 and
 `docs/schema/facts.schema.json`) into the `PipelineFacts` collection, one item per file.
 Files are read at each run, live or offline, and never saved into a context: they describe
 a repository revision, not the organization at `CollectedAt`; a `PipelineFacts` collection in
-a context file is ignored. Validation stops the run (no file content in the message): not
-`tool: adotaint`, `kind: PipelineFacts`, integer `schemaVersion: 1`; no valid `generatedAt`;
-`repository.repositoryId`/`revision` not a string or null; per pipeline, a missing
-`entryPoint` (or one repeated), `coverage.status`, `persistCredentials` (boolean or null),
-`variablesInSinks` (names), `untrustedSinkFindings` (count >= 0 or null) or `pools` (`kind`
-Hosted/Named/Default/Unknown, `name` string or null). Fields adoscope does not read are not
-validated. Two files with the same `repositoryId` (case-insensitive) stop the run: which one
-describes the code that runs cannot be told. A file without `repositoryId` matches nothing
-(warning). A YAML build definition (`process.type` 2) matches a facts pipeline when its
-`repository.id` equals `repositoryId` (case-insensitive) and its `process.yamlFilename`, with
-`\` as `/` and one leading `/` removed, equals `entryPoint` (ordinal, case-sensitive);
-`Get-AdoScopePipelineFact` does the matching for every check. A check relying on facts adds
-to its coverage message how many YAML definitions had none (`N of M YAML pipeline
-definition(s) have no matching adotaint facts`); a definition without facts changes nothing.
+a context file is dropped before the context is validated. Facts are parsed with
+System.Text.Json, not ConvertFrom-Json (which turns ISO-looking strings into dates and
+unwraps a one-element root array on PowerShell 7.2 to 7.4): every JSON kind is kept as
+written. Validation stops the run (file name made safe for CI logs, no file content in the
+message): a root that is not an object or a property repeated in one object; not string
+`tool: adotaint` and string `kind: PipelineFacts`; not integer `schemaVersion: 1`; no string
+`version`; no `generatedAt` string that is an ISO 8601 date and time with seconds and an
+offset (read with the invariant culture, kept as UTC); any of `repository.provider`,
+`projectId`, `repositoryId`, `revision` missing or not a string or null; per pipeline, a
+missing `entryPoint` (or one repeated), `coverage.status`, `persistCredentials` (present,
+boolean or null), `variablesInSinks` (a list whose every element is a string),
+`untrustedSinkFindings` (present, integer >= 0 or null) or `pools` (`kind`
+Hosted/Named/Default/Agentless/Unknown, `name` present, string or null). Fields adoscope does
+not read are not validated. Two files with the same `repositoryId` (case-insensitive) stop
+the run: which one describes the code that runs cannot be told. A file without
+`repositoryId` matches nothing (warning). A YAML build definition (`process.type` 2) matches
+a facts pipeline when its `repository.id` equals `repositoryId` (case-insensitive) and its
+`process.yamlFilename`, with `\` as `/` and then one leading `/` removed, equals `entryPoint`
+(ordinal, case-sensitive); `Get-AdoScopePipelineFact` does the matching for every check.
+PIP009 notes how many YAML definitions had no facts (a definition without facts changes
+nothing there). PIP010 and AGT005 are Partial when an applicable YAML definition has none
+(`N of M ... YAML pipeline definition(s) have no matching adotaint facts`): a finding that
+disappears because its facts no longer match is then never counted as resolved by a baseline.
+The report's `YamlDefinitionsWithoutFacts` is null (unknown) unless `BuildDefinitions` is `Ok`.
 
 PIP010 (untrusted input reaches scripts of a pipeline that deploys to production) reads
-`BuildDefinitions`, `EnvironmentDeployments` and `PipelineFacts`; production pipelines and
-parameters as PIP009 (`Get-AdoScopeProductionPipeline`, shared). One finding per matched
-production pipeline with `untrustedSinkFindings` > 0 (adotaint counts unsuppressed YML001
-findings: one suppressed there is not seen, by design). Partial: `untrustedSinkFindings` null
-(YML001 disabled in that adotaint run), or 0 with coverage not `Evaluated`, plus PIP009's
-production unknowns. AGT005 (pipeline leaves the job token on a self-hosted agent) reads
-`BuildDefinitions`, `QueuePermissions` and `PipelineFacts`: a matched pipeline with
-`persistCredentials: true` and a self-hosted pool: a `Named` pool whose name equals
-(case-insensitive) a queue or pool name of a self-hosted queue of the definition's project,
-or a `Default` pool (a job without `pool:`) whose definition default `queue` is self-hosted
-(its id among the project's QueuePermissions queues, else `queue.pool.isHosted` false;
-`isHosted` true is fine). One finding per pool, Key the pool name (for `Default`, the
+`BuildDefinitions`, `PipelineFacts` and, optionally, `EnvironmentDeployments`; production
+pipelines and parameters as PIP009 (`Get-AdoScopeProductionPipeline`, shared). One finding
+per matched production pipeline with `untrustedSinkFindings` > 0 (adotaint counts
+unsuppressed YML001 findings: one suppressed there is not seen, by design). Partial:
+`untrustedSinkFindings` null (YML001 disabled in that adotaint run), or 0 with coverage not
+`Evaluated`; a production YAML definition without matching facts; deployment records
+unreadable (critical pipelines still checked); plus PIP009's production unknowns.
+
+AGT005 (pipeline that persists checkout credentials runs jobs on a self-hosted agent) reads
+`BuildDefinitions`, `PipelineFacts` and, optionally, `QueuePermissions`. Facts are
+pipeline-wide, so a finding is a potential exposure: some checkout persists credentials and
+some job runs on the self-hosted pool, not proof that they are the same job (Medium,
+worded so). Self-hosted needs a strict `isHosted: false`: a `Named` pool whose name equals
+(case-insensitive) a queue or pool name of the definition's project in QueuePermissions,
+every such match `isHosted: false`; a `Default` pool (a job without `pool:`) whose definition
+default queue is shown not hosted by the QueuePermissions entry with its id or by
+`queue.pool.isHosted` (either; both must agree). `isHosted` absent or null is unknown, not
+self-hosted, and disagreeing evidence is unknown; true is fine. `Hosted` and `Agentless`
+(`pool: server`) pools are fine. One finding per pool, Key the pool name (for `Default`, the
 queue's pool name, else the queue name). Partial: with `persistCredentials: true`, a pool of
-kind `Unknown` or a name not found there (a Microsoft-hosted pool with a custom name lands
-here too), a `Default` pool whose queue is missing or neither found nor described (a context
-collected before the queue was kept), an empty pool list (unexpected: every job yields an
-entry), or coverage not `Evaluated` and no self-hosted pool found; `persistCredentials` null
-on a pipeline with a self-hosted or unresolved pool, or an empty pool list.
+kind `Unknown` (an expression, or a deployment job without pool that may target VM
+resources), a name not resolved, a `Default` pool whose queue is unknown, an empty pool list
+(unexpected: every job yields an entry), or coverage not `Evaluated` (findings are kept: the
+list may miss pools); `persistCredentials` null with any non-hosted, unresolved or missing
+pool or coverage not `Evaluated`; a YAML definition without matching facts; QueuePermissions
+unreadable (a default queue the definition describes is still resolved).
 Without `-PipelineFactsPath` both are NotEvaluated ("PipelineFacts (no -PipelineFactsPath
 given)").
 

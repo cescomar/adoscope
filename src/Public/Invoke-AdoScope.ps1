@@ -129,10 +129,10 @@ function Invoke-AdoScopeAudit {
     foreach ($name in 'Organization', 'Project', 'AccessToken', 'Pat', 'SaveContextPath', 'ContextPath', 'ThrottleLimit') {
         if ($PSBoundParameters.ContainsKey($name)) { $contextParameters[$name] = $PSBoundParameters[$name] }
     }
-    # Facts first: a bad file fails before a long collection. Never saved into the context (read above).
+    # Facts first: a bad file fails before a long collection. Never saved into the context (read above); a
+    # PipelineFacts collection in a context file is dropped when it is loaded (Import-AdoScopeContext).
     $facts = if ($PipelineFactsPath) { Import-AdoScopePipelineFact -Path $PipelineFactsPath }
     $context = Get-AdoScopeAuditContext @contextParameters -Config $config -Check $checks
-    $context.Collections.Remove('PipelineFacts')   # only from -PipelineFactsPath, validated
     if ($facts) { $context.Collections['PipelineFacts'] = $facts }
     $result = Invoke-AdoScopeCheck -Check $checks -Context $context -Parameters $config.Parameters
     New-AdoScopeReport -Catalog $catalog -Check $checks -Config $config -Context $context -Result $result -BaselinePath $BaselinePath -Mode $PSCmdlet.ParameterSetName
@@ -158,7 +158,7 @@ function Get-AdoScopeAuditContext {
     $projects = if ($Project) { $Project } else { $Config.Projects }
     $auth = Resolve-AdoScopeAuth -AccessToken $AccessToken -Pat $Pat
     Write-Verbose "Authenticated with $($auth.Source)."
-    $required = @($Check | ForEach-Object { $_.Requires } | Sort-Object -Unique)
+    $required = @($Check | ForEach-Object { $_.Requires; $_['Optional'] } | Where-Object { $_ } | Sort-Object -Unique)
     $context = Get-AdoScopeContext -Organization (ConvertTo-AdoScopeOrganization $org) -Auth $auth -Collection $required -Project $projects -ThrottleLimit $ThrottleLimit
     if ($SaveContextPath) { $context | ConvertTo-Json -Depth 100 | Set-Content -LiteralPath $SaveContextPath -Encoding utf8NoBOM }
     $context
@@ -198,7 +198,8 @@ function New-AdoScopeReport {
                     Files                       = @($Context.Collections.PipelineFacts.Items | ForEach-Object {
                             [pscustomobject]@{ RepositoryId = $_.repository.repositoryId; Revision = $_.repository.revision; GeneratedAt = $_.generatedAt; Version = [string]$_['version'] }
                         })
-                    YamlDefinitionsWithoutFacts = if ($Context.Collections['BuildDefinitions']) { (Get-AdoScopePipelineFact -Context $Context).Without } else { $null }
+                    # Unknown ($null) unless every build definition was read: a count of what was seen would read as complete.
+                    YamlDefinitionsWithoutFacts = if ($Context.Collections['BuildDefinitions']?['Status'] -eq 'Ok') { (Get-AdoScopePipelineFact -Context $Context).Without } else { $null }
                 }
             }
             else { $null }
@@ -207,7 +208,7 @@ function New-AdoScopeReport {
         Collections  = @($Context.Collections.Keys | Sort-Object | ForEach-Object {
                 $name = $_; $collection = $Context.Collections[$name]
                 # @(): an if-expression unrolls a one-element array (JSON would get a string, or null for none).
-                $affected = @(if ($collection.Status -ne 'Ok') { $Check | Where-Object { $name -in $_.Requires } | ForEach-Object Id | Sort-Object })
+                $affected = @(if ($collection.Status -ne 'Ok') { $Check | Where-Object { $name -in $_.Requires -or $name -in @($_['Optional']) } | ForEach-Object Id | Sort-Object })
                 [pscustomobject]@{ Name = $name; Status = $collection.Status; Count = @($collection.Items).Count; Error = $collection.Error; Source = ($script:CollectionSource[$name] -replace '`'); AffectedChecks = $affected }
             })
         Rules        = @($Check | ForEach-Object { New-AdoScopeReportRule -Check $_ -Override $Config.Parameters[$_.Id] })

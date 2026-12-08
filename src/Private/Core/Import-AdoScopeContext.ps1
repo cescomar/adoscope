@@ -32,6 +32,9 @@ function Import-AdoScopeContext {
         throw "$where has SchemaVersion '$($context.SchemaVersion)'; this adoscope reads 1 to $($script:ContextSchemaVersion). Update adoscope or collect again."
     }
 
+    # PipelineFacts come only from -PipelineFactsPath, validated at each run: one in a file (hand-edited or
+    # from another tool) is ignored before validation, so it can neither feed checks nor stop the run.
+    $context.Collections.Remove('PipelineFacts')
     foreach ($name in @($context.Collections.Keys)) {
         $collection = $context.Collections[$name]
         if ($collection -isnot [hashtable] -or $collection['Status'] -notin $script:CollectionStatuses) {

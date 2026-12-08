@@ -21,7 +21,9 @@
         Get-AdoScopeProductionParameterError -Parameters $Parameters
         if ($Parameters.unconfirmedSeverity -cnotin 'Info', 'Low', 'Medium', 'High', 'Critical') { 'unconfirmedSeverity must be one of Info, Low, Medium, High, Critical' }
     }
-    Requires    = @('BuildDefinitions', 'EnvironmentDeployments')
+    Requires    = @('BuildDefinitions')
+    # Without deployment records, criticalPipelines still names production pipelines: those are checked, the run is Partial.
+    Optional    = @('EnvironmentDeployments')
     Test        = {
         param($Context, $Parameters)
         $production = Get-AdoScopeProductionPipeline -Context $Context -Parameters $Parameters

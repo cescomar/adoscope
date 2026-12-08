@@ -34,7 +34,7 @@ Standards: [OWASP Top 10 CI/CD Security Risks](https://owasp.org/www-project-top
 | [SEC019](#sec019) | High | Security | Service connection open to all pipelines used by a run with a production deployment record | CICD-SEC-5 |
 | [AGT002](#agt002) | Medium | Agents | Self-hosted agent below minimum version | CICD-SEC-7 |
 | [AGT004](#agt004) | Medium | Agents | Production self-hosted agent pool open to all pipelines | CICD-SEC-5 |
-| [AGT005](#agt005) | Medium | Agents | Pipeline leaves the job token on a self-hosted agent | CICD-SEC-6 |
+| [AGT005](#agt005) | Medium | Agents | Pipeline that persists checkout credentials runs jobs on a self-hosted agent | CICD-SEC-6 |
 | [CST001](#cst001) | Medium | Cost | Paid license assigned to an inactive user |  |
 | [IAM004](#iam004) | Medium | Identity | Too many Project Administrators | CICD-SEC-2 |
 | [IAM005](#iam005) | Medium | Identity | Organization not connected to Microsoft Entra ID | CICD-SEC-2 |
@@ -125,13 +125,15 @@ Standards: [OWASP Top 10 CI/CD Security Risks](https://owasp.org/www-project-top
 
 ## AGT005
 
-**Pipeline leaves the job token on a self-hosted agent**: Medium, Agents
+**Pipeline that persists checkout credentials runs jobs on a self-hosted agent**: Medium, Agents
 
-**Why it matters.** A checkout with persistCredentials: true writes the job access token into the Git configuration of the working folder, so every later step of the job, including scripts from the repository and third-party tasks, can read it from disk. On a self-hosted agent that disk is shared with other jobs and outlives the job: anyone else running code on the machine can pick the token up and act as the pipeline while it is valid. Needs adotaint facts (-PipelineFactsPath): without them the check is NotEvaluated, and a pipeline without matching facts is not evaluated (the coverage note counts them).
+**Why it matters.** A checkout with persistCredentials: true writes the job access token into the Git configuration of the working folder, so every later step of the job, including scripts from the repository and third-party tasks, can read it from disk. On a self-hosted agent that disk is shared with other jobs and outlives the job: anyone else running code on the machine can pick the token up and act as the pipeline while it is valid. The facts are pipeline-wide: a finding means that some checkout persists credentials and some job runs on the self-hosted pool, a potential exposure; check that the persisting checkout runs in such a job. Needs adotaint facts (-PipelineFactsPath): without them the check is NotEvaluated, and a YAML pipeline without matching facts makes it Partial (the message counts them).
 
 **How to fix.** Remove persistCredentials: true from the checkout steps. A step that must push or tag gets the token only for itself (env: SYSTEM_ACCESSTOKEN: $(System.AccessToken) and git -c http.extraheader=...). Prefer ephemeral agents (scale-set agents torn down after each use) for pipelines that need it.
 
-**Data.** BuildDefinitions (`{project}/_apis/build/definitions?includeLatestBuilds&includeAllProperties`); QueuePermissions (`{project}/_apis/distributedtask/queues` + pipeline permissions of self-hosted queues); PipelineFacts (`-PipelineFactsPath`: adotaint facts files (`adotaint scan --facts`), not the REST API)
+**Data.** BuildDefinitions (`{project}/_apis/build/definitions?includeLatestBuilds&includeAllProperties`); PipelineFacts (`-PipelineFactsPath`: adotaint facts files (`adotaint scan --facts`), not the REST API)
+
+**Optional data** (read when available; without it the check is Partial and reports what it can prove). QueuePermissions (`{project}/_apis/distributedtask/queues` + pipeline permissions of self-hosted queues)
 
 **Standards.** OWASP Top 10 CI/CD: CICD-SEC-6
 
@@ -445,7 +447,9 @@ Standards: [OWASP Top 10 CI/CD Security Risks](https://owasp.org/www-project-top
 
 **How to fix.** In the pipeline, Edit > Variables > the variable, clear "Let users override this value when running this pipeline". If a choice at queue time is needed, use a runtime parameter with a fixed list of values. Keep "Limit variables that can be set at queue time" on (SEC005): without it any variable can be set at queue time.
 
-**Data.** BuildDefinitions (`{project}/_apis/build/definitions?includeLatestBuilds&includeAllProperties`); EnvironmentDeployments (`{project}/_apis/distributedtask/environments` + `{project}/_apis/distributedtask/environments/{id}/environmentdeploymentrecords` (50 latest, run references only))
+**Data.** BuildDefinitions (`{project}/_apis/build/definitions?includeLatestBuilds&includeAllProperties`)
+
+**Optional data** (read when available; without it the check is Partial and reports what it can prove). EnvironmentDeployments (`{project}/_apis/distributedtask/environments` + `{project}/_apis/distributedtask/environments/{id}/environmentdeploymentrecords` (50 latest, run references only))
 
 **Standards.** OWASP Top 10 CI/CD: CICD-SEC-4
 
@@ -461,11 +465,13 @@ Standards: [OWASP Top 10 CI/CD Security Risks](https://owasp.org/www-project-top
 
 **Untrusted input reaches scripts of a pipeline that deploys to production**: High, Pipelines
 
-**Why it matters.** adotaint found input that people outside the team can set (a pull request title or branch name, a commit message, a value from a pull request run) expanded into a script or shell-parsed arguments of this pipeline, and this pipeline deploys to production. Whoever sets that input can make the script run commands of their choice with the credentials, agents and service connections of a production deployment. Needs adotaint facts (-PipelineFactsPath): without them the check is NotEvaluated, and a pipeline without matching facts is not evaluated (the coverage note counts them). Findings suppressed in adotaint are not counted: adoscope sees only what adotaint still reports.
+**Why it matters.** adotaint found input that people outside the team can set (a pull request title or branch name, a commit message, a value from a pull request run) expanded into a script or shell-parsed arguments of this pipeline, and this pipeline deploys to production. Whoever sets that input can make the script run commands of their choice with the credentials, agents and service connections of a production deployment. Needs adotaint facts (-PipelineFactsPath): without them the check is NotEvaluated, and a production YAML pipeline without matching facts makes the check Partial (the message counts them). Findings suppressed in adotaint are not counted: adoscope sees only what adotaint still reports.
 
 **How to fix.** Fix the adotaint YML001 findings of the entry point: pass the value to the script through an environment variable (env:) and quote it there, instead of $(...) or ${{ }} in the script text; validate it against a fixed pattern if it must drive a command. Then run adotaint again and pass the new facts file.
 
-**Data.** BuildDefinitions (`{project}/_apis/build/definitions?includeLatestBuilds&includeAllProperties`); EnvironmentDeployments (`{project}/_apis/distributedtask/environments` + `{project}/_apis/distributedtask/environments/{id}/environmentdeploymentrecords` (50 latest, run references only)); PipelineFacts (`-PipelineFactsPath`: adotaint facts files (`adotaint scan --facts`), not the REST API)
+**Data.** BuildDefinitions (`{project}/_apis/build/definitions?includeLatestBuilds&includeAllProperties`); PipelineFacts (`-PipelineFactsPath`: adotaint facts files (`adotaint scan --facts`), not the REST API)
+
+**Optional data** (read when available; without it the check is Partial and reports what it can prove). EnvironmentDeployments (`{project}/_apis/distributedtask/environments` + `{project}/_apis/distributedtask/environments/{id}/environmentdeploymentrecords` (50 latest, run references only))
 
 **Standards.** OWASP Top 10 CI/CD: CICD-SEC-4
 

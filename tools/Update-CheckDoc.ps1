@@ -20,7 +20,7 @@ $checks = & (Get-Module adoscope) { Import-AdoScopeCheck -Path $script:CheckRoot
 $endpoints = & (Get-Module adoscope) { $script:CollectionSource }
 $severityRank = @{ Critical = 0; High = 1; Medium = 2; Low = 3; Info = 4 }
 
-$unmapped = @($checks.Requires | Sort-Object -Unique | Where-Object { -not $endpoints.Contains($_) })
+$unmapped = @(@($checks.Requires) + @($checks | ForEach-Object { $_.Optional }) | Sort-Object -Unique | Where-Object { -not $endpoints.Contains($_) })
 if ($unmapped) { throw "Add the endpoint of collection(s) $($unmapped -join ', ') to `$script:CollectionSource in src/Private/Core/Get-AdoScopeContext.ps1." }
 
 $lines = [System.Collections.Generic.List[string]]::new()
@@ -48,6 +48,10 @@ foreach ($c in $checks) {
     $lines.Add("**How to fix.** $($c.Remediation)")
     $lines.Add('')
     $lines.Add("**Data.** $(($c.Requires | ForEach-Object { "$_ ($($endpoints[$_]))" }) -join '; ')")
+    if (@($c.Optional).Count) {
+        $lines.Add('')
+        $lines.Add("**Optional data** (read when available; without it the check is Partial and reports what it can prove). $(($c.Optional | ForEach-Object { "$_ ($($endpoints[$_]))" }) -join '; ')")
+    }
     if (@($c.Standards).Count) {
         $lines.Add('')
         $lines.Add("**Standards.** OWASP Top 10 CI/CD: $(@($c.Standards) -join ', ')")

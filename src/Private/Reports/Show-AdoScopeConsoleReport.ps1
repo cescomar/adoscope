@@ -20,7 +20,8 @@ function Show-AdoScopeConsoleReport {
             $generated = ([datetime]$f.GeneratedAt).ToUniversalTime().ToString('yyyy-MM-dd HH:mm', [cultureinfo]::InvariantCulture)
             Show-AdoScopeConsoleLine "pipeline facts: repository $(if ($f.RepositoryId) { $f.RepositoryId } else { '(none)' }) at revision $(if ($f.Revision) { $f.Revision } else { '(unknown)' }), generated $generated UTC by adotaint $($f.Version)"
         }
-        if ($null -ne $facts.YamlDefinitionsWithoutFacts) { Show-AdoScopeConsoleLine "pipeline facts: $($facts.YamlDefinitionsWithoutFacts) YAML pipeline definition(s) without matching facts" }
+        $without = if ($null -ne $facts.YamlDefinitionsWithoutFacts) { $facts.YamlDefinitionsWithoutFacts } else { 'unknown (build definitions not fully read)' }
+        Show-AdoScopeConsoleLine "pipeline facts: YAML pipeline definitions without matching facts: $without"
     }
     for ($i = $script:Severities.Count - 1; $i -ge 0; $i--) {
         $severity = $script:Severities[$i]

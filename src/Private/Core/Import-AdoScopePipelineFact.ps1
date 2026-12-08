@@ -6,66 +6,128 @@ function Import-AdoScopePipelineFact {
         into a context: they describe a repository revision, not the organization at CollectedAt.
 
     .DESCRIPTION
-        A file that is not adotaint PipelineFacts schema 1, or lacks a field the checks read, is a
-        terminating error: a misread file must not make checks look clean. Messages name the file
-        and the field, never the content. Two files for the same repository are an error too: which
-        one describes the code that runs cannot be told, so neither wins silently.
+        A file that is not adotaint PipelineFacts schema 1, or has a field adoscope reads or reports
+        with the wrong type, is a terminating error: a misread file must not make checks look clean.
+        Types are exact (a string is a string, a count an integer, a nullable field must be present)
+        and every list element is checked. Messages name the file and the field, never the content.
+        Two files for the same repository are an error too: which one describes the code that runs
+        cannot be told, so neither wins silently. Fields adoscope does not read are not validated.
         Contract: adotaint SPEC.md section 9 and docs/schema/facts.schema.json.
     #>
     [CmdletBinding()]
     [OutputType([hashtable])]
     param([Parameter(Mandatory)][string[]]$Path)
 
-    $isInteger = { param($Value) $Value -is [long] -or $Value -is [int] }
-    $isList = { param($Value) $Value -is [array] }
     $owner = @{}
     $items = foreach ($file in $Path) {
-        $where = "Facts file '$file'"
+        # The path is shown in errors and CI logs: break up logging commands in it.
+        $shown = ConvertTo-AdoScopeLogText $file
+        $where = "Facts file '$shown'"
         if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { throw "$where not found." }
-        # The parser's message quotes the offending text: not shown.
-        try { $facts = Get-Content -LiteralPath $file -Raw | ConvertFrom-Json -AsHashtable -Depth 100 }
-        catch { throw "$where is not valid JSON." }
-        if ($facts -isnot [hashtable] -or $facts['tool'] -cne 'adotaint' -or $facts['kind'] -cne 'PipelineFacts') {
-            throw "$where is not an adotaint PipelineFacts file (tool 'adotaint', kind 'PipelineFacts'); write it with 'adotaint scan --facts'."
-        }
-        if (-not ((& $isInteger $facts['schemaVersion']) -and $facts['schemaVersion'] -eq 1)) {
-            throw "$where has an unsupported schemaVersion; this adoscope reads adotaint PipelineFacts schema 1."
-        }
-        # ConvertFrom-Json turns an ISO 8601 string into a DateTime.
-        $generated = $facts['generatedAt']
-        if ($generated -isnot [datetime] -and -not ($generated -is [string] -and $generated -as [datetime])) { throw "$where has no valid 'generatedAt' timestamp." }
-        $facts.generatedAt = ([datetime]$generated).ToUniversalTime().ToString('o')
-        $repository = $facts['repository']
-        if ($repository -isnot [hashtable]) { throw "$where has no 'repository' object." }
-        foreach ($name in 'repositoryId', 'revision') {
-            if (-not $repository.ContainsKey($name) -or ($null -ne $repository[$name] -and $repository[$name] -isnot [string])) { throw "$where has no 'repository.$name' (a string or null)." }
-        }
-        if (-not (& $isList $facts['pipelines'])) { throw "$where has no 'pipelines' list." }
-        $entryPoints = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
-        for ($i = 0; $i -lt $facts.pipelines.Count; $i++) {
-            $p = $facts.pipelines[$i]
-            $at = "$where, pipelines[$i]"
-            if ($p -isnot [hashtable] -or $p['entryPoint'] -isnot [string] -or -not $p['entryPoint']) { throw "$at has no 'entryPoint'." }
-            if (-not $entryPoints.Add($p.entryPoint)) { throw "$at repeats an entry point listed before it." }
-            if ($p['coverage'] -isnot [hashtable] -or $p.coverage['status'] -cnotin 'Evaluated', 'Partial', 'NotEvaluated') { throw "$at has no 'coverage.status' (Evaluated, Partial or NotEvaluated)." }
-            if (-not $p.ContainsKey('persistCredentials') -or ($null -ne $p['persistCredentials'] -and $p['persistCredentials'] -isnot [bool])) { throw "$at has no 'persistCredentials' (true, false or null)." }
-            if (-not (& $isList $p['variablesInSinks']) -or @($p.variablesInSinks | Where-Object { $_ -isnot [string] })) { throw "$at has no 'variablesInSinks' list of names." }
-            $count = $p['untrustedSinkFindings']
-            if (-not $p.ContainsKey('untrustedSinkFindings') -or ($null -ne $count -and -not ((& $isInteger $count) -and $count -ge 0))) { throw "$at has no 'untrustedSinkFindings' (a count or null)." }
-            if (-not (& $isList $p['pools'])) { throw "$at has no 'pools' list." }
-            foreach ($pool in $p.pools) {
-                if ($pool -isnot [hashtable] -or $pool['kind'] -cnotin 'Hosted', 'Named', 'Default', 'Unknown' -or ($null -ne $pool['name'] -and $pool['name'] -isnot [string])) {
-                    throw "$at has a pool without a valid 'kind' (Hosted, Named, Default or Unknown) and 'name' (a string or null)."
-                }
-            }
-        }
-        $id = $repository['repositoryId']
+        $facts = ConvertFrom-AdoScopeFactJson -Text (Get-Content -LiteralPath $file -Raw) -Where $where
+        Assert-AdoScopePipelineFact -Facts $facts -Where $where
+        $id = $facts.repository.repositoryId
         if (-not $id) { Write-Warning "$where has no repository.repositoryId: no build definition can match its pipelines." }
-        elseif ($owner.ContainsKey($id)) { throw "Facts files '$($owner[$id])' and '$file' describe the same repository: pass one facts file per repository." }
-        else { $owner[$id] = $file }   # hashtable keys: case-insensitive, as GUIDs compare
+        elseif ($owner.ContainsKey($id)) { throw "Facts files '$($owner[$id])' and '$shown' describe the same repository: pass one facts file per repository." }
+        else { $owner[$id] = $shown }   # hashtable keys: case-insensitive, as GUIDs compare
         $facts
     }
     @{ Status = 'Ok'; Items = @($items); Error = $null }
+}
+
+function ConvertFrom-AdoScopeFactJson {
+    <#
+    .SYNOPSIS
+        JSON text to hashtables, object[], string, long, double, bool and $null, keeping every JSON
+        kind as written: ConvertFrom-Json turns ISO-looking strings into DateTime (no -DateKind before
+        PowerShell 7.5) and unwraps a one-element root array; System.Text.Json keeps them apart. A
+        root that is not an object, and a property repeated in one object, are errors.
+    #>
+    [CmdletBinding()]
+    [OutputType([hashtable])]
+    param([AllowNull()][AllowEmptyString()][string]$Text, [Parameter(Mandatory)][string]$Where)
+
+    # The parser's message quotes the offending text: not shown.
+    try { $document = [System.Text.Json.JsonDocument]::Parse([string]$Text) }
+    catch { throw "$Where is not valid JSON." }
+    try {
+        if ($document.RootElement.ValueKind -ne [System.Text.Json.JsonValueKind]::Object) { throw "$Where must contain a JSON object." }
+        ConvertFrom-AdoScopeJsonElement -Element $document.RootElement -Where $Where
+    }
+    finally { $document.Dispose() }
+}
+
+function ConvertFrom-AdoScopeJsonElement {
+    [CmdletBinding()]
+    [OutputType([hashtable], [object[]], [string], [long], [double], [bool])]
+    param([Parameter(Mandatory)][System.Text.Json.JsonElement]$Element, [Parameter(Mandatory)][string]$Where)
+
+    switch ($Element.ValueKind.ToString()) {
+        'Object' {
+            $table = @{}
+            foreach ($property in $Element.EnumerateObject()) {
+                if ($table.ContainsKey($property.Name)) { throw "$Where repeats a property name in one object." }
+                $table[$property.Name] = ConvertFrom-AdoScopeJsonElement -Element $property.Value -Where $Where
+            }
+            return $table
+        }
+        # Unary commas: an array (empty, of one element, or nested) stays an array.
+        'Array' { return , [object[]]@(foreach ($item in $Element.EnumerateArray()) { , (ConvertFrom-AdoScopeJsonElement -Element $item -Where $Where) }) }
+        'String' { return $Element.GetString() }
+        'Number' { $long = 0L; if ($Element.TryGetInt64([ref]$long)) { return $long }; return $Element.GetDouble() }
+        'True' { return $true }
+        'False' { return $false }
+        default { return $null }
+    }
+}
+
+function Assert-AdoScopePipelineFact {
+    <# Validates what adoscope reads or reports of one facts file; normalizes generatedAt to UTC 'o'. Field-only messages. #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][hashtable]$Facts, [Parameter(Mandatory)][string]$Where)
+
+    # Present, and a string or (with -Nullable) null. Never truth-tested: false, 0 and '' are values.
+    $isText = { param([hashtable]$Table, [string]$Key, [switch]$Nullable) $Table.ContainsKey($Key) -and ($Table[$Key] -is [string] -or ($Nullable -and $null -eq $Table[$Key])) }
+    $isList = { param($Value) $Value -is [object[]] }
+    if (-not (& $isText $Facts 'tool') -or $Facts.tool -cne 'adotaint' -or -not (& $isText $Facts 'kind') -or $Facts.kind -cne 'PipelineFacts') {
+        throw "$Where is not an adotaint PipelineFacts file (tool 'adotaint', kind 'PipelineFacts'); write it with 'adotaint scan --facts'."
+    }
+    if (-not ($Facts['schemaVersion'] -is [long] -and $Facts.schemaVersion -eq 1)) { throw "$Where has an unsupported schemaVersion; this adoscope reads adotaint PipelineFacts schema 1." }
+    if (-not (& $isText $Facts 'version')) { throw "$Where has no 'version' string." }
+    # ISO 8601 date and time with seconds and an offset, read with the invariant culture: '10:00' is not a date.
+    $generated = [datetimeoffset]::MinValue
+    if (-not (& $isText $Facts 'generatedAt') -or $Facts.generatedAt -notmatch '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,7})?(Z|[+-]\d{2}:\d{2})$' -or
+        -not [datetimeoffset]::TryParse($Facts.generatedAt, [cultureinfo]::InvariantCulture, [System.Globalization.DateTimeStyles]::None, [ref]$generated)) {
+        throw "$Where has no valid 'generatedAt' (an ISO 8601 date and time with an offset, such as 2027-01-15T10:00:00Z)."
+    }
+    $Facts.generatedAt = $generated.UtcDateTime.ToString('o', [cultureinfo]::InvariantCulture)
+    $repository = $Facts['repository']
+    if ($repository -isnot [hashtable]) { throw "$Where has no 'repository' object." }
+    foreach ($name in 'provider', 'projectId', 'repositoryId', 'revision') {
+        if (-not (& $isText $repository $name -Nullable)) { throw "$Where has no 'repository.$name' (a string or null)." }
+    }
+    if (-not (& $isList $Facts['pipelines'])) { throw "$Where has no 'pipelines' list." }
+    $entryPoints = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    for ($i = 0; $i -lt $Facts.pipelines.Count; $i++) {
+        $p = $Facts.pipelines[$i]
+        $at = "$Where, pipelines[$i]"
+        if ($p -isnot [hashtable] -or -not (& $isText $p 'entryPoint') -or $p.entryPoint.Length -eq 0) { throw "$at has no 'entryPoint'." }
+        if (-not $entryPoints.Add($p.entryPoint)) { throw "$at repeats an entry point listed before it." }
+        if ($p['coverage'] -isnot [hashtable] -or -not (& $isText $p.coverage 'status') -or $p.coverage.status -cnotin 'Evaluated', 'Partial', 'NotEvaluated') {
+            throw "$at has no 'coverage.status' (Evaluated, Partial or NotEvaluated)."
+        }
+        if (-not $p.ContainsKey('persistCredentials') -or -not ($null -eq $p.persistCredentials -or $p.persistCredentials -is [bool])) { throw "$at has no 'persistCredentials' (true, false or null)." }
+        if (-not (& $isList $p['variablesInSinks'])) { throw "$at has no 'variablesInSinks' list." }
+        foreach ($name in $p.variablesInSinks) { if ($name -isnot [string]) { throw "$at has a 'variablesInSinks' entry that is not a string." } }
+        $count = $p['untrustedSinkFindings']
+        if (-not $p.ContainsKey('untrustedSinkFindings') -or -not ($null -eq $count -or ($count -is [long] -and $count -ge 0))) { throw "$at has no 'untrustedSinkFindings' (a count or null)." }
+        if (-not (& $isList $p['pools'])) { throw "$at has no 'pools' list." }
+        foreach ($pool in $p.pools) {
+            if ($pool -isnot [hashtable] -or -not (& $isText $pool 'kind') -or $pool.kind -cnotin 'Hosted', 'Named', 'Default', 'Agentless', 'Unknown' -or -not (& $isText $pool 'name' -Nullable)) {
+                throw "$at has a pool without a valid 'kind' (Hosted, Named, Default, Agentless or Unknown) and 'name' (a string or null)."
+            }
+        }
+    }
 }
 
 function Get-AdoScopePipelineFact {

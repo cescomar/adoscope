@@ -24,6 +24,7 @@ function Import-AdoScopeCheck {
         }
         $seen[$check.Id] = $file.FullName
         if (-not $check.ContainsKey('Parameters')) { $check.Parameters = @{} }
+        $check.Optional = @($check['Optional'] | Where-Object { $_ })
         $check.Standards = @($check['Standards'])
         $check
     }
@@ -50,6 +51,11 @@ function Assert-AdoScopeCheck {
     if ($Check.Test -isnot [scriptblock]) { throw "$where is missing scriptblock 'Test'." }
     if (@($Check.Requires).Count -eq 0 -or @($Check.Requires | Where-Object { $_ -isnot [string] })) {
         throw "$where must declare 'Requires' as one or more collection names."
+    }
+    # Optional: collections read when available. Collected like Requires; unavailable, the check still runs on
+    # what it can prove without them and is Partial (Get-AdoScopeCheckReadiness), never NotEvaluated or clean.
+    if ($Check.ContainsKey('Optional') -and @($Check.Optional | Where-Object { $_ -isnot [string] -or $_ -in $Check.Requires }).Count) {
+        throw "$where must declare 'Optional' as collection names not in 'Requires'."
     }
     if ($Check.ContainsKey('Parameters') -and $Check.Parameters -isnot [hashtable]) {
         throw "$where has 'Parameters' that is not a hashtable."

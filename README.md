@@ -125,18 +125,23 @@ the leading `/`, `\` read as `/`) equals an `entryPoint` (case-sensitive, as Git
   input reaching its scripts (adotaint YML001 findings). Findings suppressed in adotaint are
   not counted: adoscope sees only what adotaint still reports.
 - **AGT005** (Medium) reports a pipeline that persists checkout credentials
-  (`persistCredentials: true`) and runs on a self-hosted pool of its project, named in the
-  YAML or, for jobs without `pool:`, the definition's default queue.
+  (`persistCredentials: true`) and runs jobs on a self-hosted pool of its project, named in
+  the YAML or, for jobs without `pool:`, the definition's default queue. The facts are
+  pipeline-wide, so this is a potential exposure: check that the persisting checkout runs in
+  a job on that pool.
 
 Without `-PipelineFactsPath`, PIP010 and AGT005 are NotEvaluated and `adoscope.ps1` exits 2:
-pass the facts, or list them under `Checks.Disabled`. Facts that cannot prove absence
-(incomplete adotaint coverage, YML001 disabled, a pool name that is an expression or not a
-self-hosted queue of the project, a default queue not known as self-hosted or hosted) make
-the check Partial; YAML pipelines without matching
-facts are counted in the check's coverage note. Facts are read at each run and never saved
-into a context; reports show each file's repository, revision and generation time next to
-the collection date, so facts from an old commit do not read as current. A file that is not
-adotaint `PipelineFacts` schema 1, or two files for the same repository, stop the run (exit 3).
+pass the facts, or list them under `Checks.Disabled`. What facts cannot prove makes the
+check Partial, never clean: a YAML pipeline (for PIP010, a production one) without matching
+facts, incomplete adotaint coverage, YML001 disabled, a pool that is an expression or whose
+hosting is not known for sure (only `isHosted: false` counts as self-hosted). PIP009 and
+PIP010 still check `criticalPipelines` when deployment records cannot be read, and AGT005 a
+default queue the definition describes when queue data cannot be read; both are then
+Partial. Facts are read at each run and never saved into a context; reports show each file's
+repository, revision and generation time next to the collection date, so facts from an old
+commit do not read as current. A file that is not adotaint `PipelineFacts` schema 1 (or has
+a field adoscope reads with the wrong type), or two files for the same repository, stop the
+run (exit 3).
 
 ## How it works
 

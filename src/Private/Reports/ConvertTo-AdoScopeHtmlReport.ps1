@@ -220,7 +220,7 @@ function ConvertTo-AdoScopeHtmlCoverage {
         $files = @($facts.Files | ForEach-Object {
                 "repository $(& $Encode $(if ($_.RepositoryId) { $_.RepositoryId } else { '(none)' })) at revision $(& $Encode $(if ($_.Revision) { $_.Revision } else { '(unknown)' })), generated $(& $Encode (& $When $_.GeneratedAt)) by adotaint $(& $Encode $_.Version)"
             }) -join '; '
-        $without = if ($null -ne $facts.YamlDefinitionsWithoutFacts) { " $(& $Encode $facts.YamlDefinitionsWithoutFacts) YAML pipeline definition(s) without matching facts." } else { '' }
+        $without = if ($null -ne $facts.YamlDefinitionsWithoutFacts) { " $(& $Encode $facts.YamlDefinitionsWithoutFacts) YAML pipeline definition(s) without matching facts." } else { ' YAML pipeline definitions without matching facts: unknown (build definitions not fully read).' }
         "<p class='meta'>Pipeline facts (adotaint): $files.$without</p>"
     }
     $titles = @{}; foreach ($rule in $Report.Rules) { $titles[$rule.Id] = $rule.Title }

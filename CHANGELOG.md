@@ -13,26 +13,36 @@ versions follow [Semantic Versioning](https://semver.org/).
   `allowOverride`, and deployment records the pipeline id: recollect the context. A finding
   is High only when adotaint facts show the variable expanded into a script or shell-parsed
   arguments; otherwise, and always without facts, it is `unconfirmedSeverity` (default Medium).
+  With deployment records unreadable it still checks `criticalPipelines`, as Partial.
 - **`-PipelineFactsPath`** (Invoke-AdoScope and `adoscope.ps1`) reads adotaint facts files
   (`adotaint scan --facts`, PipelineFacts schema 1), one per repository, live or offline. A
   YAML build definition matches a facts pipeline by repository id and YAML path. Facts are
-  never saved into a context. Reports show each file's repository id, revision, generation
-  time and adotaint version next to the collection date (JSON `Scope.PipelineFacts`, console,
-  HTML; not in baseline files) and how many YAML definitions had no matching facts. A file
-  that is not adotaint PipelineFacts schema 1, lacks a field adoscope reads, or describes the
-  same repository as another file stops the run. `BuildDefinitions` now keeps
-  `process.yamlFilename`, `repository.id` and the default queue (`queue` id and name, its
-  pool id, name and `isHosted`): recollect the context to match saved ones.
+  never saved into a context (one inside a context file is ignored). Reports show each file's
+  repository id, revision, generation time and adotaint version next to the collection date
+  (JSON `Scope.PipelineFacts`, console, HTML; not in baseline files) and how many YAML
+  definitions had no matching facts (unknown when build definitions were not fully read).
+  Files are parsed keeping every JSON type as written (an ISO-looking string stays a string)
+  and checked strictly: a file that is not adotaint PipelineFacts schema 1, has a field
+  adoscope reads with the wrong type, a `generatedAt` that is not an ISO 8601 date and time
+  with an offset, or describes the same repository as another file stops the run.
+  `BuildDefinitions` now keeps `process.yamlFilename`, `repository.id` and the default queue
+  (`queue` id and name, its pool id, name and `isHosted`): recollect the context to match
+  saved ones.
 - **PIP010** (High, CICD-SEC-4) reports a pipeline that deploys to production (as PIP009)
   whose adotaint facts count untrusted input expanded into its scripts (YML001; findings
   suppressed in adotaint are not counted). **AGT005** (Medium, CICD-SEC-6) reports a
-  pipeline that persists checkout credentials (`persistCredentials: true`) and runs on a
-  self-hosted pool of its project (QueuePermissions): named in the YAML, or the definition's
-  default queue for jobs without `pool:` (adotaint pool kind `Default`). Both need
-  `-PipelineFactsPath`: without it they are NotEvaluated and `adoscope.ps1` exits 2 unless
-  they are disabled or `-AllowIncompleteCoverage` is set. Incomplete facts (coverage not
-  Evaluated, YML001 disabled, a pool that is an expression or not a self-hosted queue of the
-  project, an unknown default queue, persisting unknown) make them Partial, never clean.
+  pipeline that persists checkout credentials (`persistCredentials: true`) and runs jobs on a
+  self-hosted pool of its project: named in the YAML, or the definition's default queue for
+  jobs without `pool:` (adotaint pool kind `Default`); `Agentless` jobs are ignored. The facts
+  are pipeline-wide, so it is a potential exposure. Only a strict `isHosted: false` makes a
+  queue self-hosted. Both need `-PipelineFactsPath`: without it they are NotEvaluated and
+  `adoscope.ps1` exits 2 unless they are disabled or `-AllowIncompleteCoverage` is set.
+  Partial, never clean: an applicable YAML pipeline without matching facts (so a baseline
+  finding is not counted as resolved), incomplete facts (coverage not Evaluated, YML001
+  disabled, a pool that is an expression or of unknown hosting, persisting unknown).
+- A check can list `Optional` collections: collected like `Requires`, and when one cannot be
+  read the check still reports what it can prove without it and is Partial. PIP009 and
+  PIP010 read `EnvironmentDeployments` this way, AGT005 `QueuePermissions`.
 - **SEC020** (Medium, CICD-SEC-10) reports an organization without an enabled audit stream,
   each audit stream disabled by a user or by the system, and, with `requiredConsumerTypes`,
   each required destination type without an enabled stream. New `AuditStreams` collection
