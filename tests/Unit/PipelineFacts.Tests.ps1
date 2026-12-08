@@ -50,11 +50,18 @@ Describe 'Import-AdoScopePipelineFact' {
         @($collection.Items[0].pipelines[0].pools.kind) | Should -Be 'Default', 'Agentless'
     }
 
+    It 'accepts an RFC 3339 time with more than 7 fraction digits' {
+        $path = New-FactsFile -Override @{ generatedAt = '2027-01-15T10:00:00.123456789Z' }
+        $collection = InModuleScope adoscope -Parameters @{ Path = $path } { param($Path) Import-AdoScopePipelineFact -Path $Path }
+        $collection.Items[0].generatedAt | Should -BeLike '2027-01-15T10:00:00.123456*Z'
+    }
+
     It 'stops the run when <Case>, without echoing the content' -ForEach @(
         @{ Case = 'the file is missing'; Missing = $true; Message = 'not found' }
         @{ Case = 'the file is not JSON'; Json = '{ "tool": "SENTINEL-SECRET"'; Message = 'not valid JSON' }
         @{ Case = 'the root is an array'; Json = '[{ "tool": "adotaint", "kind": "PipelineFacts", "schemaVersion": 1, "SENTINEL-SECRET": 1 }]'; Message = 'must contain a JSON object' }
         @{ Case = 'a property is repeated'; Json = '{ "tool": "adotaint", "tool": "SENTINEL-SECRET" }'; Message = 'repeats a property name' }
+        @{ Case = 'a string holds a lone surrogate'; Json = '{ "tool": "adotaint", "extra": "SENTINEL-SECRET\ud800" }'; Message = 'not valid JSON' }
         @{ Case = 'another tool wrote it'; Json = '{ "tool": "SENTINEL-SECRET", "kind": "PipelineFacts", "schemaVersion": 1 }'; Message = 'not an adotaint PipelineFacts file' }
         @{ Case = 'it is an adotaint report, not facts'; Json = '{ "tool": "adotaint", "kind": "SENTINEL-SECRET", "schemaVersion": 1 }'; Message = 'not an adotaint PipelineFacts file' }
         @{ Case = 'tool is a boolean'; Override = @{ tool = $true }; Message = 'not an adotaint PipelineFacts file' }

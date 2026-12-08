@@ -54,6 +54,8 @@ function ConvertFrom-AdoScopeFactJson {
         if ($document.RootElement.ValueKind -ne [System.Text.Json.JsonValueKind]::Object) { throw "$Where must contain a JSON object." }
         ConvertFrom-AdoScopeJsonElement -Element $document.RootElement -Where $Where
     }
+    # A .NET error while reading values (a lone surrogate escape, ...): name the file, not the text.
+    catch [System.Management.Automation.MethodInvocationException] { throw "$Where is not valid JSON." }
     finally { $document.Dispose() }
 }
 
@@ -94,9 +96,9 @@ function Assert-AdoScopePipelineFact {
     }
     if (-not ($Facts['schemaVersion'] -is [long] -and $Facts.schemaVersion -eq 1)) { throw "$Where has an unsupported schemaVersion; this adoscope reads adotaint PipelineFacts schema 1." }
     if (-not (& $isText $Facts 'version')) { throw "$Where has no 'version' string." }
-    # ISO 8601 date and time with seconds and an offset, read with the invariant culture: '10:00' is not a date.
+    # RFC 3339 date and time with seconds and an offset, read with the invariant culture: '10:00' is not a date.
     $generated = [datetimeoffset]::MinValue
-    if (-not (& $isText $Facts 'generatedAt') -or $Facts.generatedAt -notmatch '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,7})?(Z|[+-]\d{2}:\d{2})$' -or
+    if (-not (& $isText $Facts 'generatedAt') -or $Facts.generatedAt -notmatch '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$' -or
         -not [datetimeoffset]::TryParse($Facts.generatedAt, [cultureinfo]::InvariantCulture, [System.Globalization.DateTimeStyles]::None, [ref]$generated)) {
         throw "$Where has no valid 'generatedAt' (an ISO 8601 date and time with an offset, such as 2027-01-15T10:00:00Z)."
     }

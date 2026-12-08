@@ -89,7 +89,7 @@ function Get-AdoScopeCheckReadiness {
         $collection = $Context.Collections[$name]
         if ($null -eq $collection) { $unavailable += if ($name -eq 'PipelineFacts') { "$name (no -PipelineFactsPath given)" } else { "$name (not collected)" } }
         elseif ($collection.Status -in 'Failed', 'Forbidden') { $unavailable += "$name ($($collection.Status))" }
-        elseif ($collection.Status -eq 'Partial') { $partial += $name }
+        elseif ($collection.Status -eq 'Partial') { $partial += "$name (Partial)" }
     }
     # Optional collections: the check runs without them on independent evidence, so their absence is a gap, not a stop.
     foreach ($name in @($Check['Optional'] | Where-Object { $_ })) {
