@@ -65,12 +65,12 @@ variables:
     value: adoscope-reader
   - name: organization               # your organization (or set Organization in the config)
     value: fabrikam
-  # Pinned to the reviewed commit of release v0.8.0: a tag can be moved, a commit SHA cannot.
+  # Pinned to the reviewed commit of release v0.9.0: a tag can be moved, a commit SHA cannot.
   # To upgrade, replace both values in a reviewed pull request.
   - name: adoscopeVersion
-    value: v0.8.0
+    value: v0.9.0
   - name: adoscopeCommit
-    value: 0ef7a3b335f46efbaa344c9eebd574fdaf2f0b65
+    value: e3f7d0aadaedf75113e63fac31b8203e8542af4f
   # adotaint, pinned by version and by the SHA-256 of adotaint_<version>_linux_amd64.tar.gz
   # in the release's checksums.txt. Upgrade both together in a reviewed pull request.
   - name: adotaintVersion

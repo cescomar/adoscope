@@ -5,6 +5,10 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- `templates/azure-pipelines.yml` pinned to the commit of release v0.9.0.
+
 ## [0.9.0] - 2026-12-09
 
 Companion release of [adotaint](https://github.com/cescomar/adotaint) v0.2.0. Verified on the
