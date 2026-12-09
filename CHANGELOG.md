@@ -5,9 +5,28 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+Expect PIP010 and AGT005 to be Partial where they were Evaluated if a build definition's
+process type was not read (unknown is no longer classic), and AGT005 to be Evaluated where a
+403 on a queue's pipeline permissions made it Partial.
+
 ### Changed
 
 - `templates/azure-pipelines.yml` pinned to the commit of release v0.8.0.
+- `templates/azure-pipelines.yml` produces adotaint facts in the audit run: repositories
+  listed in the new `pipelineRepositories` parameter are checked out, read by adotaint v0.2.0
+  (pinned and checksum-verified) with their repository id and checked-out commit, and passed
+  with `-PipelineFactsPath`. The adoscope repository is checked out to a fixed path (`self`).
+- AGT005 reads the project's queue list (`AgentQueues`, hosted queues included) instead of
+  `QueuePermissions`: a 403 on a queue's pipeline permissions no longer makes it Partial.
+- The nightly lab generates adotaint facts for the lab repositories and requires every lab
+  YAML definition to match them, with PIP009, PIP010 and AGT005 Evaluated
+  (`lab/New-AdoScopeLabFact.ps1`; the lab PAT needs Code (Read)). Its output is log-safe.
+
+### Fixed
+
+- A build definition whose process type was not read was skipped as classic by PIP010,
+  AGT005 and the facts coverage count, so they could read clean; it now counts as a possible
+  YAML definition (Partial without matching facts).
 
 ## [0.8.0] - 2026-12-09
 

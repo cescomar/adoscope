@@ -24,6 +24,13 @@
 # the run. baseline.json holds fingerprints, project names, variable or setting names (Key)
 # and check parameters, no details or user names: review it before committing. Set
 # BaselineExpires in adoscope.config.psd1 so accepted debt is reviewed again on a date you choose.
+#
+# Pipeline code facts (PIP009 High, PIP010, AGT005): declare each repository that holds YAML
+# pipelines under resources.repositories and list its alias in pipelineRepositories. The run
+# checks it out (read-only, no credentials kept), runs adotaint on it with the repository's
+# id and checked-out commit, and passes the facts to adoscope; they stay on the agent. The
+# first run asks you to authorize the repositories. With no repository listed, disable PIP010
+# and AGT005 under Checks.Disabled in adoscope.config.psd1, or the run exits 2.
 
 trigger: none
 pr: none
@@ -41,20 +48,53 @@ parameters:
     type: string
     default: High
     values: [Critical, High, Medium, Low, Info, None]
+  - name: pipelineRepositories
+    displayName: Pipeline repositories (aliases) to read with adotaint
+    type: object
+    default: []          # for example [app, infra]
+
+# resources:
+#   repositories:
+#     - repository: app              # alias, listed in pipelineRepositories
+#       type: git
+#       name: MyProject/app          # project/repository
+#       ref: refs/heads/main         # the branch its pipelines run from
 
 variables:
-  serviceConnection: adoscope-reader        # name of the workload identity federation connection
-  organization: fabrikam                    # your organization (or set Organization in the config)
+  - name: serviceConnection          # name of the workload identity federation connection
+    value: adoscope-reader
+  - name: organization               # your organization (or set Organization in the config)
+    value: fabrikam
   # Pinned to the reviewed commit of release v0.8.0: a tag can be moved, a commit SHA cannot.
   # To upgrade, replace both values in a reviewed pull request.
-  adoscopeVersion: v0.8.0
-  adoscopeCommit: 0ef7a3b335f46efbaa344c9eebd574fdaf2f0b65
+  - name: adoscopeVersion
+    value: v0.8.0
+  - name: adoscopeCommit
+    value: 0ef7a3b335f46efbaa344c9eebd574fdaf2f0b65
+  # adotaint, pinned by version and by the SHA-256 of adotaint_<version>_linux_amd64.tar.gz
+  # in the release's checksums.txt. Upgrade both together in a reviewed pull request.
+  - name: adotaintVersion
+    value: v0.2.0
+  - name: adotaintSha256
+    value: e2e3f23744098dd4be296bca9fdcea4374cb6ea641afaaf75e5e315df25d87b0
+  # Id and checked-out commit of each pipeline repository, known when the run starts.
+  - ${{ each repo in parameters.pipelineRepositories }}:
+    - name: facts.${{ repo }}.id
+      value: $[ resources.repositories['${{ repo }}'].id ]
+    - name: facts.${{ repo }}.version
+      value: $[ resources.repositories['${{ repo }}'].version ]
 
 pool:
   vmImage: ubuntu-latest
 
 steps:
+  # A fixed path: with several checkouts this repository would otherwise move to s/<name>.
   - checkout: self
+    path: self
+  - ${{ each repo in parameters.pipelineRepositories }}:
+    - checkout: ${{ repo }}
+      path: repos/${{ repo }}
+      fetchDepth: 1
 
   - script: |
       set -eu
@@ -65,12 +105,40 @@ steps:
       test "$(git rev-parse HEAD)" = "$(adoscopeCommit)"
     displayName: Get adoscope $(adoscopeVersion) ($(adoscopeCommit))
 
+  - ${{ if ne(length(parameters.pipelineRepositories), 0) }}:
+    - script: |
+        set -eu
+        curl -sSfL -o adotaint.tar.gz "https://github.com/cescomar/adotaint/releases/download/$(adotaintVersion)/adotaint_$(adotaintVersion)_linux_amd64.tar.gz"
+        echo "$(adotaintSha256)  adotaint.tar.gz" | sha256sum -c -
+        tar -xzf adotaint.tar.gz --strip-components=1 "adotaint_$(adotaintVersion)_linux_amd64/adotaint"
+        rm adotaint.tar.gz
+        mkdir -p facts
+      workingDirectory: $(Agent.TempDirectory)
+      displayName: Get adotaint $(adotaintVersion)
+    - ${{ each repo in parameters.pipelineRepositories }}:
+      - script: |
+          set -u
+          # Exit 0 (clean), 1 (findings) or 2 (incomplete coverage): the facts are written and
+          # record their coverage. 3: no facts, the audit does not run. Findings go to the
+          # repository's own adotaint run, not to this log.
+          "$(Agent.TempDirectory)/adotaint" scan --root "$(Pipeline.Workspace)/repos/$ALIAS" \
+            --repository-id "$REPOSITORY_ID" --revision "$REVISION" \
+            --facts "$(Agent.TempDirectory)/facts/$ALIAS.json" > /dev/null
+          code=$?
+          if [ "$code" -gt 2 ]; then exit "$code"; fi
+        displayName: adotaint facts of ${{ repo }}
+        env:
+          ALIAS: ${{ repo }}
+          REPOSITORY_ID: $(facts.${{ repo }}.id)
+          REVISION: $(facts.${{ repo }}.version)
+
   - task: AzureCLI@2
     displayName: Audit $(organization)
     inputs:
       azureSubscription: $(serviceConnection)
       scriptType: pscore
       scriptLocation: inlineScript
+      workingDirectory: $(Pipeline.Workspace)/self
       inlineScript: |
         $out = '$(Build.ArtifactStagingDirectory)'
         $arguments = @{
@@ -84,10 +152,10 @@ steps:
             # this log is parsed for logging commands. Read the published reports instead.
             Quiet        = $true
         }
-        # PIP010 and AGT005 need adotaint facts: without them they are NotEvaluated and the run
-        # exits 2. Generate one file per pipeline repository (adotaint scan --facts), commit or
-        # download them here, and pass them; or list both checks under Checks.Disabled.
-        # $arguments.PipelineFactsPath = @('facts/app.facts.json', 'facts/infra.facts.json')
+        # adotaint facts written above, one per pipeline repository (none: PIP010 and AGT005 exit 2
+        # unless disabled in the config).
+        $facts = @(Get-ChildItem -Path '$(Agent.TempDirectory)/facts' -Filter *.json -File -ErrorAction Ignore | ForEach-Object FullName)
+        if ($facts) { $arguments.PipelineFactsPath = $facts }
         if (Test-Path adoscope.config.psd1) { $arguments.ConfigPath = 'adoscope.config.psd1' }
         if (Test-Path adoscope.baseline.json) { $arguments.BaselinePath = 'adoscope.baseline.json' }
         # Exit codes: 0 ok, 1 findings at or above FailOn, 2 incomplete coverage, 3 audit error.

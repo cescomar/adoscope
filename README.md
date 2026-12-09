@@ -134,14 +134,22 @@ Without `-PipelineFactsPath`, PIP010 and AGT005 are NotEvaluated and `adoscope.p
 pass the facts, or list them under `Checks.Disabled`. What facts cannot prove makes the
 check Partial, never clean: a YAML pipeline (for PIP010, a production one) without matching
 facts, incomplete adotaint coverage, YML001 disabled, a pool that is an expression or whose
-hosting is not known for sure (only `isHosted: false` counts as self-hosted). PIP009 and
+hosting is not known for sure (only `isHosted: false` in the project's queue list counts as
+self-hosted), a definition whose process type is unknown. PIP009 and
 PIP010 still check `criticalPipelines` when deployment records cannot be read, and AGT005 a
-default queue the definition describes when queue data cannot be read; both are then
+default queue the definition describes when the queue list cannot be read; both are then
 Partial. Facts are read at each run and never saved into a context; reports show each file's
 repository, revision and generation time next to the collection date, so facts from an old
 commit do not read as current. A file that is not adotaint `PipelineFacts` schema 1 (or has
 a field adoscope reads with the wrong type), or two files for the same repository, stop the
 run (exit 3).
+
+In CI, `templates/azure-pipelines.yml` produces the facts in the audit run itself: list the
+repositories that hold YAML pipelines under `resources.repositories` and their aliases in the
+`pipelineRepositories` parameter. Each is checked out, read by a pinned and checksum-verified
+adotaint with its repository id and checked-out commit (`--repository-id`, `--revision`:
+adotaint takes them from the environment only for the pipeline's own checkout), and passed to
+adoscope; an adotaint error (exit 3) stops the run before the audit.
 
 ## How it works
 

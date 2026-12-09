@@ -25,7 +25,7 @@
         foreach ($definition in @($Context.Collections.BuildDefinitions.Items)) {
             if ($definition -isnot [hashtable]) { continue }
             $key = "$($definition['project']?['id'])/definition/$($definition['id'])"
-            if (-not $production.Pipelines.ContainsKey($key) -or $definition['process']?['type'] -ne 2) { continue }
+            if (-not $production.Pipelines.ContainsKey($key) -or -not (Test-AdoScopeMaybeYaml $definition)) { continue }
             $yaml++
             $match = $facts.Match[$key]
             if (-not $match) { $unmatched++; continue }   # not read by adotaint: unknown, not clean

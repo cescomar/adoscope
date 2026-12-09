@@ -133,7 +133,7 @@ Standards: [OWASP Top 10 CI/CD Security Risks](https://owasp.org/www-project-top
 
 **Data.** BuildDefinitions (`{project}/_apis/build/definitions?includeLatestBuilds&includeAllProperties`); PipelineFacts (`-PipelineFactsPath`: adotaint facts files (`adotaint scan --facts`), not the REST API)
 
-**Optional data** (read when available; without it the check is Partial and reports what it can prove). QueuePermissions (`{project}/_apis/distributedtask/queues` + pipeline permissions of self-hosted queues)
+**Optional data** (read when available; without it the check is Partial and reports what it can prove). AgentQueues (`{project}/_apis/distributedtask/queues`)
 
 **Standards.** OWASP Top 10 CI/CD: CICD-SEC-6
 

@@ -7,17 +7,18 @@
     Rationale   = 'A checkout with persistCredentials: true writes the job access token into the Git configuration of the working folder, so every later step of the job, including scripts from the repository and third-party tasks, can read it from disk. On a self-hosted agent that disk is shared with other jobs and outlives the job: anyone else running code on the machine can pick the token up and act as the pipeline while it is valid. The facts are pipeline-wide: a finding means that some checkout persists credentials and some job runs on the self-hosted pool, a potential exposure; check that the persisting checkout runs in such a job. Needs adotaint facts (-PipelineFactsPath): without them the check is NotEvaluated, and a YAML pipeline without matching facts makes it Partial (the message counts them).'
     Remediation = 'Remove persistCredentials: true from the checkout steps. A step that must push or tag gets the token only for itself (env: SYSTEM_ACCESSTOKEN: $(System.AccessToken) and git -c http.extraheader=...). Prefer ephemeral agents (scale-set agents torn down after each use) for pipelines that need it.'
     Requires    = @('BuildDefinitions', 'PipelineFacts')
-    # Without queue data, a default queue the definition describes as not hosted is still resolved; named pools are not.
-    Optional    = @('QueuePermissions')
+    # Hosting comes from the project's queue list (hosted queues included), never from permissions: a 403 on a queue's
+    # pipeline permissions is not a gap here. Without the list, a default queue the definition describes is still resolved.
+    Optional    = @('AgentQueues')
     Test        = {
         param($Context, $Parameters)
         $null = $Parameters
         $facts = Get-AdoScopePipelineFact -Context $Context
         # Hosting of each project's queues: pool and queue names -> isHosted values seen, queue id -> isHosted.
-        # Only a strict boolean is evidence: being listed (QueuePermissions skips hosted queues) is not.
+        # Only a strict boolean is evidence: a queue listed without isHosted proves nothing.
         # Hashtable keys: case-insensitive, as Azure DevOps names compare.
         $byName = @{}; $byId = @{}
-        foreach ($queue in @($Context.Collections['QueuePermissions']?['Items'])) {
+        foreach ($queue in @($Context.Collections['AgentQueues']?['Items'])) {
             if ($queue -isnot [hashtable]) { continue }
             $project = [string]$queue['_project']?['id']
             $hosted = if ($queue['pool'] -is [hashtable] -and $queue.pool['isHosted'] -is [bool]) { $queue.pool['isHosted'] } else { $null }

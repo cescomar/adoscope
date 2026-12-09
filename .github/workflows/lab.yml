@@ -1,9 +1,10 @@
 name: lab
 
 # Nightly check against the live lab: detects Azure DevOps API changes that would make a
-# check stop working. Setup (once): run lab/Initialize-AdoScopeLab.ps1 with a write PAT,
-# then add repository variable ADO_LAB_ORGANIZATION and secret ADO_LAB_READ_PAT (read-only;
-# include Audit Log (Read) for SEC020 and Packaging (Read) for SEC021/SEC022).
+# check stop working, and proves the adotaint facts join (PIP009, PIP010, AGT005) live. Setup
+# (once): run lab/Initialize-AdoScopeLab.ps1 with a write PAT, then add repository variable
+# ADO_LAB_ORGANIZATION and secret ADO_LAB_READ_PAT (read-only; include Audit Log (Read) for
+# SEC020, Packaging (Read) for SEC021/SEC022 and Code (Read) for the lab repositories' facts).
 on:
   schedule:
     - cron: '17 3 * * *'
@@ -27,10 +28,18 @@ jobs:
         shell: pwsh
         run: |
           throw 'Lab not configured: set the repository variable ADO_LAB_ORGANIZATION and the secret ADO_LAB_READ_PAT (see lab.yml header).'
+      # adotaint pinned by version and archive checksum (checksums.txt of the release).
+      - name: Get adotaint v0.2.0
+        run: |
+          curl -sSfL -o adotaint.tar.gz https://github.com/cescomar/adotaint/releases/download/v0.2.0/adotaint_v0.2.0_linux_amd64.tar.gz
+          echo "e2e3f23744098dd4be296bca9fdcea4374cb6ea641afaaf75e5e315df25d87b0  adotaint.tar.gz" | sha256sum -c -
+          tar -xzf adotaint.tar.gz -C "$RUNNER_TEMP" --strip-components=1 adotaint_v0.2.0_linux_amd64/adotaint
       # No report artifact on purpose: it would expose organization-wide data on a public repository.
       - name: Verify lab findings
         shell: pwsh
         env:
           AZURE_DEVOPS_EXT_PAT: ${{ secrets.ADO_LAB_READ_PAT }}
           ADO_LAB_ORGANIZATION: ${{ vars.ADO_LAB_ORGANIZATION }}
-        run: ./lab/Test-AdoScopeLab.ps1 -Organization $env:ADO_LAB_ORGANIZATION
+        run: |
+          $facts = @(./lab/New-AdoScopeLabFact.ps1 -Organization $env:ADO_LAB_ORGANIZATION -AdotaintPath "$env:RUNNER_TEMP/adotaint" -OutputDirectory "$env:RUNNER_TEMP/facts")
+          ./lab/Test-AdoScopeLab.ps1 -Organization $env:ADO_LAB_ORGANIZATION -PipelineFactsPath $facts

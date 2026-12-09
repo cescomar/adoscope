@@ -178,7 +178,8 @@ Describe 'Checks using pipeline facts' {
             # ('absent': not returned). -Queue: the definition's default queue. *Status: collection status.
             function Invoke-FactCheck {
                 param([string]$Id, [hashtable]$Pipeline = @{}, [switch]$NoFacts, [string[]]$SelfHosted = @('linux-selfhosted'), [string]$Environment = 'production',
-                    [string]$EntryPoint = 'pipelines/release.yml', [hashtable]$Queue, $QueueHosted = $false, [string]$QueueStatus = 'Ok', [string]$DeploymentStatus = 'Ok', [hashtable]$Parameters = @{})
+                    [string]$EntryPoint = 'pipelines/release.yml', [hashtable]$Queue, $QueueHosted = $false, [string]$QueueStatus = 'Ok', [string]$DeploymentStatus = 'Ok', [hashtable]$Parameters = @{},
+                    $Type = 2)
                 $project = @{ id = $script:guid; name = 'web' }
                 $facts = @{
                     entryPoint = $EntryPoint; coverage = @{ status = 'Evaluated'; reasons = @() }
@@ -189,14 +190,16 @@ Describe 'Checks using pipeline facts' {
                 $deployments = if ($DeploymentStatus -eq 'Ok') { @(@{ id = 7; name = $Environment; _project = $project; _deploymentsTruncated = $false
                             _deployments = @(@{ planType = 'Build'; definitionId = 8; time = '2026-12-07T00:00:00Z'; result = 'succeeded' }) }) } else { @() }
                 $queues = if ($QueueStatus -eq 'Ok') { @($SelfHosted | ForEach-Object {
-                            $pool = @{ id = 1; name = $_ }; if ($QueueHosted -ne 'absent') { $pool.isHosted = $QueueHosted }
+                            $pool = @{ id = 1; name = $_ }; if ('absent' -ne $QueueHosted) { $pool.isHosted = $QueueHosted }   # string on the left: $true -ne 'absent' is false
                             @{ id = 1; name = $_; pool = $pool; _project = $project } }) } else { @() }
                 $collections = @{
                     Projects               = @{ Status = 'Ok'; Items = @($project) }
-                    BuildDefinitions       = @{ Status = 'Ok'; Items = @(@{ id = 8; name = 'deploy'; project = $project; process = @{ type = 2; yamlFilename = '/pipelines/release.yml' }; repository = @{ type = 'TfsGit'; id = $script:repo }; queue = $Queue
+                    BuildDefinitions       = @{ Status = 'Ok'; Items = @(@{ id = 8; name = 'deploy'; project = $project; process = @{ type = $Type; yamlFilename = '/pipelines/release.yml' }; repository = @{ type = 'TfsGit'; id = $script:repo }; queue = $Queue
                                 variables = @{ Target = @{ isSecret = $false; allowOverride = $true }; Region = @{ isSecret = $false; allowOverride = $true } } }) }
                     EnvironmentDeployments = @{ Status = $DeploymentStatus; Items = $deployments }
-                    QueuePermissions       = @{ Status = $QueueStatus; Items = $queues }
+                    AgentQueues            = @{ Status = $QueueStatus; Items = $queues }
+                    # A 403 on one queue's pipeline permissions: AGT005 does not read them, so it is no gap.
+                    QueuePermissions       = @{ Status = 'Partial'; Items = @() }
                 }
                 if (-not $NoFacts) { $collections.PipelineFacts = @{ Status = 'Ok'; Items = @(@{ repository = @{ repositoryId = $script:repo; revision = 'abc123' }; pipelines = @($facts) }) } }
                 Invoke-AdoScopeCheck -Context @{ CollectedAt = '2026-12-08T00:00:00Z'; Collections = $collections } -Check @($script:catalog | Where-Object Id -eq $Id) -Parameters @{ $Id = $Parameters }
@@ -269,6 +272,7 @@ Describe 'Checks using pipeline facts' {
                 @{ Case = 'incomplete facts show no untrusted input'; Splat = @{ Pipeline = @{ untrustedSinkFindings = 0; coverage = @{ status = 'Partial'; reasons = @() } } }; Reason = 'not fully evaluated' }
                 @{ Case = 'YML001 was disabled in the adotaint run'; Splat = @{ Pipeline = @{ untrustedSinkFindings = $null } }; Reason = 'YML001 disabled' }
                 @{ Case = 'a production pipeline has no matching facts'; Splat = @{ EntryPoint = 'other.yml' }; Reason = '1 of 1 production YAML pipeline definition\(s\) have no matching adotaint facts' }
+                @{ Case = 'a production definition of unknown type has no matching facts'; Splat = @{ EntryPoint = 'other.yml'; Type = $null }; Reason = '1 of 1 production YAML pipeline definition\(s\) have no matching adotaint facts' }
                 @{ Case = 'deployment records are unreadable'; Splat = @{ DeploymentStatus = 'Forbidden' }; Reason = 'EnvironmentDeployments \(Forbidden\)' }
             ) {
                 $r = Invoke-FactCheck -Id PIP010 @Splat
@@ -324,10 +328,17 @@ Describe 'Checks using pipeline facts' {
                 $r = Invoke-FactCheck -Id AGT005 -Pipeline $Pipeline -Queue $(if ($_.ContainsKey('Queue')) { $_.Queue })
                 $r.Checks.Status | Should -Be 'Evaluated'; $r.Findings.Count | Should -Be 0
             }
+            It 'reports nothing for a named pool the queue list shows Microsoft-hosted' {
+                $r = Invoke-FactCheck -Id AGT005 -QueueHosted $true
+                $r.Checks.Status | Should -Be 'Evaluated'; $r.Findings.Count | Should -Be 0
+            }
+            It 'evaluates a definition of unknown process type that matches facts like a YAML one' {
+                (Invoke-FactCheck -Id AGT005 -Type $null).Findings.Key | Should -Be 'Linux-SelfHosted'
+            }
             It 'is Partial, never clean, when <Case>' -ForEach @(
                 @{ Case = 'a pool name is not a queue of the project'; Splat = @{ SelfHosted = @('other') }; Reason = 'not known as self-hosted' }
                 @{ Case = 'a named queue does not say whether it is hosted'; Splat = @{ QueueHosted = 'absent' }; Reason = 'not known as self-hosted' }
-                @{ Case = 'queue data is unreadable'; Splat = @{ QueueStatus = 'Forbidden' }; Reason = 'QueuePermissions \(Forbidden\)' }
+                @{ Case = 'queue data is unreadable'; Splat = @{ QueueStatus = 'Forbidden' }; Reason = 'AgentQueues \(Forbidden\)' }
                 @{ Case = 'a pool is an expression (or a deployment job that may target VMs)'; Splat = @{ Pipeline = @{ pools = @(@{ kind = 'Unknown'; name = $null; file = 'a.yml'; line = 1 }) } }; Reason = 'expressions' }
                 @{ Case = 'the facts list no pool (unexpected)'; Splat = @{ Pipeline = @{ pools = @() } }; Reason = 'list no pool' }
                 @{ Case = 'a job runs on a default queue that is not read'; Splat = @{ Pipeline = @{ pools = @(@{ kind = 'Default'; name = $null; file = 'a.yml'; line = 3 }) } }; Reason = 'default queue' }
@@ -338,6 +349,7 @@ Describe 'Checks using pipeline facts' {
                 @{ Case = 'persisting is unknown and incomplete facts show only hosted pools'; Splat = @{ Pipeline = @{ persistCredentials = $null; coverage = @{ status = 'Partial'; reasons = @() }; pools = @(@{ kind = 'Hosted'; name = $null; file = 'a.yml'; line = 1 }) } }; Reason = 'could not tell' }
                 @{ Case = 'credentials persist and incomplete facts show only hosted pools'; Splat = @{ Pipeline = @{ coverage = @{ status = 'Partial'; reasons = @() }; pools = @(@{ kind = 'Hosted'; name = $null; file = 'a.yml'; line = 1 }) } }; Reason = 'not fully evaluated' }
                 @{ Case = 'a YAML definition has no matching facts'; Splat = @{ EntryPoint = 'other.yml' }; Reason = '1 of 1 YAML pipeline definition\(s\) have no matching adotaint facts' }
+                @{ Case = 'a definition of unknown type has no matching facts'; Splat = @{ EntryPoint = 'other.yml'; Type = $null }; Reason = '1 of 1 YAML pipeline definition\(s\) have no matching adotaint facts' }
             ) {
                 $r = Invoke-FactCheck -Id AGT005 @Splat
                 $r.Checks.Status | Should -Be 'Partial'; $r.Checks.Message | Should -Match $Reason

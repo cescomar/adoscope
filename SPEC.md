@@ -620,17 +620,18 @@ pipelines and parameters as PIP009 (`Get-AdoScopeProductionPipeline`, shared). O
 per matched production pipeline with `untrustedSinkFindings` > 0 (adotaint counts
 unsuppressed YML001 findings: one suppressed there is not seen, by design). Partial:
 `untrustedSinkFindings` null (YML001 disabled in that adotaint run), or 0 with coverage not
-`Evaluated`; a production YAML definition without matching facts; deployment records
+`Evaluated`; a production YAML definition (or one of unknown process type) without matching facts; deployment records
 unreadable (critical pipelines still checked); plus PIP009's production unknowns.
 
 AGT005 (pipeline that persists checkout credentials runs jobs on a self-hosted agent) reads
-`BuildDefinitions`, `PipelineFacts` and, optionally, `QueuePermissions`. Facts are
+`BuildDefinitions`, `PipelineFacts` and, optionally, `AgentQueues` (the project's queue list,
+hosted queues included; never queue permissions, so a 403 on a queue's permissions is no gap). Facts are
 pipeline-wide, so a finding is a potential exposure: some checkout persists credentials and
 some job runs on the self-hosted pool, not proof that they are the same job (Medium,
 worded so). Self-hosted needs a strict `isHosted: false`: a `Named` pool whose name equals
-(case-insensitive) a queue or pool name of the definition's project in QueuePermissions,
+(case-insensitive) a queue or pool name of the definition's project in AgentQueues,
 every such match `isHosted: false`; a `Default` pool (a job without `pool:`) whose definition
-default queue is shown not hosted by the QueuePermissions entry with its id or by
+default queue is shown not hosted by the AgentQueues entry with its id or by
 `queue.pool.isHosted` (either; both must agree). `isHosted` absent or null is unknown, not
 self-hosted, and disagreeing evidence is unknown; true is fine. `Hosted` and `Agentless`
 (`pool: server`) pools are fine. One finding per pool, Key the pool name (for `Default`, the
@@ -639,7 +640,8 @@ kind `Unknown` (an expression, or a deployment job without pool that may target 
 resources), a name not resolved, a `Default` pool whose queue is unknown, an empty pool list
 (unexpected: every job yields an entry), or coverage not `Evaluated` (findings are kept: the
 list may miss pools); `persistCredentials` null with any non-hosted, unresolved or missing
-pool or coverage not `Evaluated`; a YAML definition without matching facts; QueuePermissions
+pool or coverage not `Evaluated`; a YAML definition (or one of unknown process type: absent
+data is never read as classic) without matching facts; AgentQueues
 unreadable (a default queue the definition describes is still resolved).
 Without `-PipelineFactsPath` both are NotEvaluated ("PipelineFacts (no -PipelineFactsPath
 given)").

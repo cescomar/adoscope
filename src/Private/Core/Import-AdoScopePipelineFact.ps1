@@ -138,8 +138,9 @@ function Get-AdoScopePipelineFact {
         Matches build definitions with adotaint pipeline facts. A definition matches a pipeline when
         its repository.id equals the facts' repository.repositoryId (case-insensitive GUID) and its
         process.yamlFilename, with '\' as '/' and without the leading '/', equals entryPoint
-        (case-sensitive: Git paths are). Returns Match ('<project id>/definition/<id>' ->
-        @{ Pipeline; Revision }), Yaml (YAML definitions), Without (YAML definitions without facts)
+        (case-sensitive: Git paths are). A definition of unknown process type may be YAML: it is
+        matched and counted like one, never skipped as classic. Returns Match ('<project id>/definition/<id>'
+        -> @{ Pipeline; Revision }), Yaml (YAML definitions), Without (YAML definitions without facts)
         and Note (the coverage note of a check relying on facts; $null when every one has facts).
     #>
     [CmdletBinding()]
@@ -155,7 +156,7 @@ function Get-AdoScopePipelineFact {
     $match = @{}
     $yaml = 0
     foreach ($definition in @($Context.Collections['BuildDefinitions']?['Items'])) {
-        if ($definition -isnot [hashtable] -or $definition['process']?['type'] -ne 2) { continue }
+        if ($definition -isnot [hashtable] -or -not (Test-AdoScopeMaybeYaml $definition)) { continue }
         $yaml++
         $file = $definition['process']?['yamlFilename']
         $repositoryId = $definition['repository']?['id']
@@ -170,4 +171,14 @@ function Get-AdoScopePipelineFact {
         Match = $match; Yaml = $yaml; Without = $without
         Note  = if ($without) { "$without of $yaml YAML pipeline definition(s) have no matching adotaint facts (-PipelineFactsPath) and were not evaluated with them." } else { $null }
     }
+}
+
+function Test-AdoScopeMaybeYaml {
+    <# A build definition that is YAML (process type 2) or of unknown type: absent data is never read as classic. #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param([Parameter(Mandatory)][hashtable]$Definition)
+
+    $type = $Definition['process']?['type']
+    $null -eq $type -or $type -eq 2
 }
