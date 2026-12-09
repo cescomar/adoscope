@@ -5,6 +5,14 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-09
+
+Companion release of [adotaint](https://github.com/cescomar/adotaint) v0.2.0. Verified on the
+live lab before release: all 35 expected findings, nothing else, every check with expected
+findings Evaluated; with adotaint v0.2.0 facts of the lab repositories
+(`lab/New-AdoScopeLabFact.ps1`), every lab YAML definition matched its facts and PIP009,
+PIP010 and AGT005 were Evaluated.
+
 Expect PIP010 and AGT005 to be Partial where they were Evaluated if a build definition's
 process type was not read (unknown is no longer classic), and AGT005 to be Evaluated where a
 403 on a queue's pipeline permissions made it Partial.
@@ -524,7 +532,8 @@ coverage (NotEvaluated / Partial), console, JSON, SARIF 2.1.0 and HTML reports, 
 with exit codes, configuration with expiring suppressions, baseline gate, parallel
 collection, nightly lab verification.
 
-[Unreleased]: https://github.com/cescomar/adoscope/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/cescomar/adoscope/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/cescomar/adoscope/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/cescomar/adoscope/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/cescomar/adoscope/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/cescomar/adoscope/compare/v0.5.0...v0.6.0

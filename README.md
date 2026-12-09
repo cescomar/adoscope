@@ -14,7 +14,7 @@ Every finding explains **why it matters** and **how to fix it**, and every secur
 check is mapped to the [OWASP Top 10 CI/CD Security Risks](https://owasp.org/www-project-top-10-ci-cd-security-risks/).
 
 ```
-adoscope 0.8.0 - organization 'fabrikam' - data collected 2026-11-28 09:12 UTC (Live), 12 project(s)
+adoscope 0.9.0 - organization 'fabrikam' - data collected 2026-11-28 09:12 UTC (Live), 12 project(s)
 
 Critical (1)
   [SEC011] Credential stored as a plain-text variable in a pipeline definition (1)
@@ -173,9 +173,9 @@ Requires PowerShell 7.2+ on Windows, Linux or macOS (use a [supported release](h
 7.2 is out of support). No other dependencies.
 
 ```powershell
-Install-PSResource adoscope -Version 0.8.0     # or: Install-Module adoscope -RequiredVersion 0.8.0
+Install-PSResource adoscope -Version 0.9.0     # or: Install-Module adoscope -RequiredVersion 0.9.0
 Import-Module adoscope
-# Without the Gallery: git clone --branch v0.8.0 --depth 1 https://github.com/cescomar/adoscope.git
+# Without the Gallery: git clone --branch v0.9.0 --depth 1 https://github.com/cescomar/adoscope.git
 #                      Import-Module ./adoscope/adoscope.psd1
 
 # Credentials, first match wins: -AccessToken, -Pat, $env:AZURE_DEVOPS_EXT_PAT,
@@ -256,6 +256,17 @@ baseline was written is not accepted debt: it comes back when its suppression ex
 A known finding counts as *resolved* only when the run could have seen it (check fully
 evaluated, project in scope, same parameters). One that vanished because of a 403, a
 narrower scope or a changed threshold is reported as *unverified*, never as fixed.
+
+**Upgrading from 0.8:**
+
+- *The CI template changed*: it checks this repository out to a fixed path (`self`) and can
+  produce adotaint facts itself (`pipelineRepositories`). Copy the new
+  `templates/azure-pipelines.yml` and carry over your variables, rather than editing the pin
+  alone.
+- *AGT005 reads the project's queue list* (`AgentQueues`) instead of queue permissions: a 403
+  on a queue's pipeline permissions no longer makes it Partial.
+- *A build definition whose process type is unknown counts as possibly YAML*: PIP010 and
+  AGT005 are Partial for it without matching facts, never clean.
 
 **Upgrading from 0.7:**
 
