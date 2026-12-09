@@ -14,7 +14,7 @@ Every finding explains **why it matters** and **how to fix it**, and every secur
 check is mapped to the [OWASP Top 10 CI/CD Security Risks](https://owasp.org/www-project-top-10-ci-cd-security-risks/).
 
 ```
-adoscope 0.7.0 - organization 'fabrikam' - data collected 2026-11-28 09:12 UTC (Live), 12 project(s)
+adoscope 0.8.0 - organization 'fabrikam' - data collected 2026-11-28 09:12 UTC (Live), 12 project(s)
 
 Critical (1)
   [SEC011] Credential stored as a plain-text variable in a pipeline definition (1)
@@ -32,7 +32,7 @@ High (2)
 Coverage gaps (1)
   [AGT001] NotEvaluated: Not configured: set Checks.Parameters.AGT001.trustGroups in the config, or disable AGT001.
 
-Summary - Critical: 1, High: 2, Medium: 0, Low: 0, Info: 0 | suppressed: 0 | checks: 43/44 fully evaluated
+Summary - Critical: 1, High: 2, Medium: 0, Low: 0, Info: 0 | suppressed: 0 | checks: 49/50 fully evaluated
 ```
 
 ## Why it is safe to run
@@ -165,9 +165,9 @@ Requires PowerShell 7.2+ on Windows, Linux or macOS (use a [supported release](h
 7.2 is out of support). No other dependencies.
 
 ```powershell
-Install-PSResource adoscope -Version 0.7.0     # or: Install-Module adoscope -RequiredVersion 0.7.0
+Install-PSResource adoscope -Version 0.8.0     # or: Install-Module adoscope -RequiredVersion 0.8.0
 Import-Module adoscope
-# Without the Gallery: git clone --branch v0.7.0 --depth 1 https://github.com/cescomar/adoscope.git
+# Without the Gallery: git clone --branch v0.8.0 --depth 1 https://github.com/cescomar/adoscope.git
 #                      Import-Module ./adoscope/adoscope.psd1
 
 # Credentials, first match wins: -AccessToken, -Pat, $env:AZURE_DEVOPS_EXT_PAT,

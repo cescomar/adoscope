@@ -5,6 +5,16 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-09
+
+Companion release of [adotaint](https://github.com/cescomar/adotaint) v0.1.0, which writes the
+facts files read by `-PipelineFactsPath`.
+
+Verified on the live lab before release: all 35 expected findings, nothing else, every
+check with expected findings Evaluated (`lab/Test-AdoScopeLab.ps1`). With adotaint v0.1.0
+facts of the lab repositories, every lab YAML definition matched its facts and PIP009,
+PIP010 and AGT005 were Evaluated.
+
 **Upgrading:** PIP010 and AGT005 need adotaint facts (`-PipelineFactsPath`), and SEC020 to
 SEC022 need audit log and Packaging read access: without them those checks are
 NotEvaluated and a CI job that exited 0 now exits 2. Pass the facts and grant the access,
@@ -491,7 +501,8 @@ coverage (NotEvaluated / Partial), console, JSON, SARIF 2.1.0 and HTML reports, 
 with exit codes, configuration with expiring suppressions, baseline gate, parallel
 collection, nightly lab verification.
 
-[Unreleased]: https://github.com/cescomar/adoscope/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/cescomar/adoscope/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/cescomar/adoscope/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/cescomar/adoscope/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/cescomar/adoscope/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/cescomar/adoscope/compare/v0.4.1...v0.5.0
