@@ -5,6 +5,11 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+**Upgrading:** PIP010 and AGT005 need adotaint facts (`-PipelineFactsPath`), and SEC020 to
+SEC022 need audit log and Packaging read access: without them those checks are
+NotEvaluated and a CI job that exited 0 now exits 2. Pass the facts and grant the access,
+or list the checks under `Checks.Disabled`; see "Upgrading from 0.7" in the README.
+
 ### Added
 
 - **PIP009** (High, CICD-SEC-4) reports a variable that can be set when a run is queued

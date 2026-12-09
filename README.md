@@ -220,6 +220,9 @@ collection), safe to share.
 | 2 | Some checks could not be evaluated: data unreadable, or a check not configured such as AGT001 without `trustGroups` or PIP010 and AGT005 without `-PipelineFactsPath` (configure or disable it, or use `-AllowIncompleteCoverage`) |
 | 3 | The audit failed (authentication, configuration, network, module not loadable) |
 
+A finding at or above `-FailOn` exits 1 even when coverage is incomplete; 2 means no such
+finding, but some checks could not be fully evaluated.
+
 Invalid or conflicting parameters are rejected by PowerShell before the script runs, and
 `pwsh -File` then exits with 1: check the job log for a parameter error before reading a 1
 as a policy failure.
@@ -245,6 +248,24 @@ baseline was written is not accepted debt: it comes back when its suppression ex
 A known finding counts as *resolved* only when the run could have seen it (check fully
 evaluated, project in scope, same parameters). One that vanished because of a 403, a
 narrower scope or a changed threshold is reported as *unverified*, never as fixed.
+
+**Upgrading from 0.7:**
+
+- *PIP010 and AGT005 are enabled and need adotaint facts*: without `-PipelineFactsPath`
+  both are NotEvaluated, so a job that exited 0 now exits 2 (a new finding at or above
+  `-FailOn` still exits 1 first). To cover them, run `adotaint scan --facts <repo>.facts.json`
+  in each pipeline repository and pass the files to every audit, offline replays included.
+  To audit organization settings only, add `'PIP010', 'AGT005'` to `Checks.Disabled`:
+  prefer that to `-AllowIncompleteCoverage`, which waives exit 2 for every check. PIP009
+  runs without facts (Medium; High when facts show the variable reaching a script).
+- *SEC020 to SEC022 read audit streams and feeds*: without "View audit log" or, for a PAT,
+  the Audit Log (Read) and Packaging (Read) scopes they are NotEvaluated and exit 2 as well.
+  Grant the access, or disable the checks.
+- *Saved contexts from 0.7 lack audit streams, feeds, `allowOverride` of pipeline variables
+  and the repository, YAML path and default queue of build definitions*: collect a new
+  context before replaying with `-ContextPath`.
+- *New checks* (PIP009, PIP010, AGT005, SEC020 to SEC022): with a baseline, their findings
+  are new and fail the gate once. Review them, then regenerate the baseline.
 
 **Upgrading from 0.6:**
 
