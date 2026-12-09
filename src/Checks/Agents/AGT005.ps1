@@ -4,7 +4,7 @@
     Category    = 'Agents'
     Standards   = @('CICD-SEC-6')
     Severity    = 'Medium'
-    Rationale   = 'A checkout with persistCredentials: true writes the job access token into the Git configuration of the working folder, so every later step of the job, including scripts from the repository and third-party tasks, can read it from disk. On a self-hosted agent that disk is shared with other jobs and outlives the job: anyone else running code on the machine can pick the token up and act as the pipeline while it is valid. The facts are pipeline-wide: a finding means that some checkout persists credentials and some job runs on the self-hosted pool, a potential exposure; check that the persisting checkout runs in such a job. Needs adotaint facts (-PipelineFactsPath): without them the check is NotEvaluated, and a YAML pipeline without matching facts makes it Partial (the message counts them).'
+    Rationale   = 'A checkout with persistCredentials: true writes the job access token into the Git configuration of the working folder, so every later step of the job, including scripts from the repository and third-party tasks, can read it from disk. On a self-hosted agent that disk is shared with other jobs and outlives the job: anyone else running code on the machine can pick the token up and act as the pipeline while it is valid. Facts of adotaint v0.3.0 or later say which pool the persisting job runs on. Older facts are pipeline-wide: a finding then means that some checkout persists credentials and some job runs on the self-hosted pool, a potential exposure; check that the persisting checkout runs in such a job. Needs adotaint facts (-PipelineFactsPath): without them the check is NotEvaluated, and a YAML pipeline without matching facts makes it Partial (the message counts them).'
     Remediation = 'Remove persistCredentials: true from the checkout steps. A step that must push or tag gets the token only for itself (env: SYSTEM_ACCESSTOKEN: $(System.AccessToken) and git -c http.extraheader=...). Prefer ephemeral agents (scale-set agents torn down after each use) for pipelines that need it.'
     Requires    = @('BuildDefinitions', 'PipelineFacts')
     # Hosting comes from the project's queue list (hosted queues included), never from permissions: a 403 on a queue's
@@ -48,36 +48,49 @@
             $defaultSelfHosted = if ($evidence.Count) { & $resolve $evidence } else { $null }
             $defaultName = if ($listed -and $listed.Name) { $listed.Name } elseif ($default -is [hashtable] -and $default['pool']?['name']) { $default.pool['name'] } elseif ($default -is [hashtable]) { $default['name'] }
             $found = [System.Collections.Generic.SortedSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
-            $unknownPools = 0; $unknownDefault = 0
+            $unknownPools = 0; $unknownDefault = 0; $undecidedPools = 0
+            # adotaint v0.3.0+ says per pool whether a job running on it persists credentials; an older facts file has
+            # only the pipeline-wide value, so every pool of a persisting pipeline counts (a potential exposure).
+            $perPool = @($pipeline.pools).Count -and -not @($pipeline.pools | Where-Object { -not $_.ContainsKey('persistCredentials') }).Count
             foreach ($pool in $pipeline.pools) {
                 if ($pool.kind -in 'Hosted', 'Agentless') { continue }   # a fresh machine, or no agent at all
                 if ($pool.kind -eq 'Default') {
-                    if ($null -eq $defaultSelfHosted -or ($defaultSelfHosted -and -not $defaultName)) { $unknownDefault++ }
-                    elseif ($defaultSelfHosted) { $null = $found.Add([string]$defaultName) }
-                    continue
+                    $name = $defaultName
+                    $selfHosted = if ($defaultSelfHosted -and -not $defaultName) { $null } else { $defaultSelfHosted }
                 }
-                $seen = $null   # assigned, not from an if-expression: that would unroll the list
-                if ($pool.kind -eq 'Named' -and $pool.name -is [string] -and $byName.ContainsKey($projectId)) { $seen = $byName[$projectId][$pool.name] }
-                $selfHosted = if ($null -ne $seen) { & $resolve $seen.ToArray() } else { $null }
-                if ($selfHosted) { $null = $found.Add($pool.name) }
-                elseif ($null -eq $selfHosted) { $unknownPools++ }   # an expression, a name not listed, or hosting not known
+                else {
+                    $seen = $null   # assigned, not from an if-expression: that would unroll the list
+                    if ($pool.kind -eq 'Named' -and $pool.name -is [string] -and $byName.ContainsKey($projectId)) { $seen = $byName[$projectId][$pool.name] }
+                    $selfHosted = if ($null -ne $seen) { & $resolve $seen.ToArray() } else { $null }
+                    $name = $pool.name
+                }
+                if ($selfHosted -eq $false) { continue }
+                $persist = if ($perPool) { $pool.persistCredentials } else { $true }   # pipeline-wide: decided below
+                if ($persist -eq $false) { continue }   # no job on this pool persists credentials
+                if ($null -eq $persist) { $undecidedPools++; continue }   # its jobs could not tell
+                if ($selfHosted) { $null = $found.Add([string]$name) }
+                elseif ($pool.kind -eq 'Default') { $unknownDefault++ }
+                else { $unknownPools++ }   # an expression, a name not listed, or hosting not known
             }
             $partialFacts = $pipeline.coverage.status -ne 'Evaluated'   # the pool list may miss jobs (contract)
             # Every job yields a pool entry (Default and Agentless included): an empty list is unexpected, so unknown.
             $empty = -not @($pipeline.pools).Count
             if ($pipeline.persistCredentials -ne $true) {
                 # null: adotaint could not tell; it matters only where the pipeline may run on a self-hosted agent.
-                if ($found.Count -or $unknownPools -or $unknownDefault -or $empty -or $partialFacts) { $undecided++ }
+                if ($found.Count -or $unknownPools -or $unknownDefault -or $undecidedPools -or $empty -or $partialFacts) { $undecided++ }
                 continue
             }
+            if ($undecidedPools) { $undecided++ }
             $unresolved += $unknownPools
             if ($unknownDefault) { $unresolvedDefault++ }
             if ($empty) { $noPool++ }
             if ($partialFacts) { $incomplete++ }   # findings below stay; another self-hosted pool may be missing
             $revision = if ($match.Revision) { $match.Revision } else { 'unknown' }
             foreach ($name in $found) {
+                $where = if ($perPool) { "a job on self-hosted pool '$name' persists checkout credentials (persistCredentials: true in '$($pipeline.entryPoint)', adotaint revision $revision): the job token may be left on those agents." }
+                else { "Pipeline '$($definition['name'])' persists checkout credentials (persistCredentials: true in '$($pipeline.entryPoint)', adotaint revision $revision) and runs jobs on self-hosted pool '$name': the job token may be left on those agents (the facts do not tell whether the persisting checkout runs in one of those jobs)." }
                 New-AdoScopeFinding -Project $definition['project']?['name'] -Resource $definition['name'] -ResourceId ([string]$definition['id']) -Key $name `
-                    -Detail "Pipeline '$($definition['name'])' persists checkout credentials (persistCredentials: true in '$($pipeline.entryPoint)', adotaint revision $revision) and runs jobs on self-hosted pool '$name': the job token may be left on those agents (the facts do not tell whether the persisting checkout runs in one of those jobs)."
+                    -Detail $(if ($perPool) { "In pipeline '$($definition['name'])', $where" } else { $where })
             }
         }
         if ($unresolved) { New-AdoScopeUnknown -Reason "$unresolved pool reference(s) of pipelines persisting checkout credentials are expressions, or names not known as self-hosted or Microsoft-hosted queues of the project" }

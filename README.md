@@ -119,16 +119,18 @@ matches when its repository id equals the file's `repositoryId` and its YAML pat
 the leading `/`, `\` read as `/`) equals an `entryPoint` (case-sensitive, as Git paths). Then:
 
 - **PIP009** reports a queue-time variable that adotaint saw expanded into a script or
-  shell-parsed arguments at High (the check severity); the others stay at
-  `unconfirmedSeverity` (Medium), as without facts. Fingerprints do not change.
+  shell-parsed arguments at High (the check severity); the others, including one passed only
+  as program arguments without a shell (adotaint v0.3.0+), stay at `unconfirmedSeverity`
+  (Medium), as without facts. Fingerprints do not change.
 - **PIP010** (High) reports a pipeline that deploys to production (as PIP009) with untrusted
-  input reaching its scripts (adotaint YML001 findings). Findings suppressed in adotaint are
-  not counted: adoscope sees only what adotaint still reports.
-- **AGT005** (Medium) reports a pipeline that persists checkout credentials
-  (`persistCredentials: true`) and runs jobs on a self-hosted pool of its project, named in
-  the YAML or, for jobs without `pool:`, the definition's default queue. The facts are
-  pipeline-wide, so this is a potential exposure: check that the persisting checkout runs in
-  a job on that pool.
+  input reaching its scripts (adotaint YML001 findings); input only in program arguments
+  without a shell is reported at Medium. Findings suppressed in adotaint are not counted:
+  adoscope sees only what adotaint still reports.
+- **AGT005** (Medium) reports a job that persists checkout credentials
+  (`persistCredentials: true`) on a self-hosted pool of its project, named in the YAML or, for
+  jobs without `pool:`, the definition's default queue. Facts older than adotaint v0.3.0 are
+  pipeline-wide: the finding is then a potential exposure (some job persists, some job runs on
+  that pool); check that the persisting checkout runs in a job on that pool.
 
 Without `-PipelineFactsPath`, PIP010 and AGT005 are NotEvaluated and `adoscope.ps1` exits 2:
 pass the facts, or list them under `Checks.Disabled`. What facts cannot prove makes the

@@ -601,8 +601,11 @@ offset (read with the invariant culture, kept as UTC); any of `repository.provid
 missing `entryPoint` (or one repeated), `coverage.status`, `persistCredentials` (present,
 boolean or null), `variablesInSinks` (a list whose every element is a string),
 `untrustedSinkFindings` (present, integer >= 0 or null) or `pools` (`kind`
-Hosted/Named/Default/Agentless/Unknown, `name` present, string or null). Fields adoscope does
-not read are not validated. Two files with the same `repositoryId` (case-insensitive) stop
+Hosted/Named/Default/Agentless/Unknown, `name` present, string or null). The fields added by
+adotaint v0.3.0 within schema 1 are optional and checked when present: `variablesInCodeSinks`
+(a list of strings), `untrustedCodeSinkFindings` (an integer from 0 to `untrustedSinkFindings`,
+null exactly when that is null) and each pool's `persistCredentials` (true, false or null).
+Fields adoscope does not read are not validated. Two files with the same `repositoryId` (case-insensitive) stop
 the run: which one describes the code that runs cannot be told. A file without
 `repositoryId` matches nothing (warning). A YAML build definition (`process.type` 2) matches
 a facts pipeline when its `repository.id` equals `repositoryId` (case-insensitive) and its
@@ -618,17 +621,23 @@ PIP010 (untrusted input reaches scripts of a pipeline that deploys to production
 `BuildDefinitions`, `PipelineFacts` and, optionally, `EnvironmentDeployments`; production
 pipelines and parameters as PIP009 (`Get-AdoScopeProductionPipeline`, shared). One finding
 per matched production pipeline with `untrustedSinkFindings` > 0 (adotaint counts
-unsuppressed YML001 findings: one suppressed there is not seen, by design). Partial:
-`untrustedSinkFindings` null (YML001 disabled in that adotaint run), or 0 with coverage not
+unsuppressed YML001 findings: one suppressed there is not seen, by design): High when
+`untrustedCodeSinkFindings` (absent in older facts: the total) is > 0, else Medium (only
+arguments passed to a program without a shell). PIP009 likewise raises a variable to High only
+when it is in `variablesInCodeSinks` (absent: `variablesInSinks`); one only in arguments stays at
+`unconfirmedSeverity`, with the evidence in its detail. Partial:
+`untrustedSinkFindings` null (YML001 disabled in that adotaint run), or no code-sink finding with coverage not
 `Evaluated`; a production YAML definition (or one of unknown process type) without matching facts; deployment records
 unreadable (critical pipelines still checked); plus PIP009's production unknowns.
 
 AGT005 (pipeline that persists checkout credentials runs jobs on a self-hosted agent) reads
 `BuildDefinitions`, `PipelineFacts` and, optionally, `AgentQueues` (the project's queue list,
-hosted queues included; never queue permissions, so a 403 on a queue's permissions is no gap). Facts are
-pipeline-wide, so a finding is a potential exposure: some checkout persists credentials and
-some job runs on the self-hosted pool, not proof that they are the same job (Medium,
-worded so). Self-hosted needs a strict `isHosted: false`: a `Named` pool whose name equals
+hosted queues included; never queue permissions, so a 403 on a queue's permissions is no gap).
+When every pool of the facts carries `persistCredentials` (adotaint v0.3.0+), a pool counts
+only if a job running on it persists credentials (true; null on a pool that may be self-hosted
+is Partial; false is skipped), and the finding says so. Older facts are pipeline-wide, so a
+finding is a potential exposure: some checkout persists credentials and some job runs on the
+self-hosted pool, not proof that they are the same job (Medium, worded so). Self-hosted needs a strict `isHosted: false`: a `Named` pool whose name equals
 (case-insensitive) a queue or pool name of the definition's project in AgentQueues,
 every such match `isHosted: false`; a `Default` pool (a job without `pool:`) whose definition
 default queue is shown not hosted by the AgentQueues entry with its id or by

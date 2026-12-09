@@ -87,6 +87,10 @@ Describe 'Import-AdoScopePipelineFact' {
         @{ Case = 'a pool kind is unknown'; Pipeline = @{ Pools = @(@{ kind = 'SENTINEL-SECRET'; name = $null; file = 'a.yml'; line = 1 }) }; Message = 'pool' }
         @{ Case = 'a pool has no name key'; Pipeline = @{ Pools = @(@{ kind = 'Named'; file = 'a.yml'; line = 1 }) }; Message = 'pool' }
         @{ Case = 'a pool name is a number'; Pipeline = @{ Pools = @(@{ kind = 'Named'; name = 7; file = 'a.yml'; line = 1 }) }; Message = 'pool' }
+        @{ Case = 'variablesInCodeSinks is not a list of strings'; Edit = { param($f) $f.pipelines[0].variablesInCodeSinks = 'SENTINEL-SECRET' }; Message = "'variablesInCodeSinks'" }
+        @{ Case = 'untrustedCodeSinkFindings exceeds the total'; Edit = { param($f) $f.pipelines[0].untrustedCodeSinkFindings = 2 }; Message = "'untrustedCodeSinkFindings'" }
+        @{ Case = 'untrustedCodeSinkFindings is null while the total is a count'; Edit = { param($f) $f.pipelines[0].untrustedCodeSinkFindings = $null }; Message = "'untrustedCodeSinkFindings'" }
+        @{ Case = 'a pool persistCredentials is a string'; Pipeline = @{ Pools = @(@{ kind = 'Named'; name = 'p'; file = 'a.yml'; line = 1; persistCredentials = 'SENTINEL-SECRET' }) }; Message = "'persistCredentials'" }
     ) {
         $data = $_
         $path = if ($data['Missing']) { Join-Path $TestDrive 'missing.json' }
@@ -234,6 +238,13 @@ Describe 'Checks using pipeline facts' {
                 @($r.Findings.Severity | Sort-Object -Unique) | Should -Be 'Medium'
                 $r.Checks.Message | Should -Match '1 of 1 YAML pipeline definition'
             }
+            It 'keeps unconfirmed severity for a variable that facts show only in program arguments (no shell)' {
+                $r = Invoke-FactCheck -Id PIP009 -Pipeline @{ variablesInCodeSinks = @() }
+                $target = $r.Findings | Where-Object Key -eq 'Target'
+                $target.Severity | Should -Be 'Medium'
+                $target.Detail | Should -Match 'passed as program arguments without a shell'
+                ((Invoke-FactCheck -Id PIP009 -Pipeline @{ variablesInCodeSinks = @('TARGET') }).Findings | Where-Object Key -eq 'Target').Severity | Should -Be 'High'
+            }
             It 'still reports a declared critical pipeline when deployment records are unreadable, as Partial' {
                 $r = Invoke-FactCheck -Id PIP009 -DeploymentStatus Forbidden -Parameters $script:critical
                 $r.Checks.Status | Should -Be 'Partial'; $r.Checks.Message | Should -Match 'EnvironmentDeployments \(Forbidden\)'
@@ -267,6 +278,20 @@ Describe 'Checks using pipeline facts' {
             ) {
                 $r = Invoke-FactCheck -Id PIP010 @Splat
                 $r.Checks.Status | Should -Be 'Evaluated'; $r.Findings.Count | Should -Be 0
+            }
+            It 'reports untrusted input only in program arguments (no shell) at Medium, and in scripts at High' {
+                $argv = Invoke-FactCheck -Id PIP010 -Pipeline @{ untrustedCodeSinkFindings = 0 }
+                $argv.Checks.Status | Should -Be 'Evaluated'
+                $argv.Findings.Severity | Should -Be 'Medium'
+                $argv.Findings.Detail | Should -Match '2 finding\(s\) of untrusted input passed as program arguments without a shell'
+                $code = Invoke-FactCheck -Id PIP010 -Pipeline @{ untrustedCodeSinkFindings = 1 }
+                $code.Findings.Severity | Should -Be 'High'
+                $code.Findings.Detail | Should -Match '1 finding\(s\) of untrusted input expanded into scripts'
+                @($argv.Findings.Fingerprint) | Should -Be @($code.Findings.Fingerprint)
+            }
+            It 'keeps an argument finding and is Partial when incomplete facts show no script finding' {
+                $r = Invoke-FactCheck -Id PIP010 -Pipeline @{ untrustedCodeSinkFindings = 0; coverage = @{ status = 'Partial'; reasons = @() } }
+                $r.Checks.Status | Should -Be 'Partial'; $r.Findings.Severity | Should -Be 'Medium'
             }
             It 'is Partial, never clean, when <Case>' -ForEach @(
                 @{ Case = 'incomplete facts show no untrusted input'; Splat = @{ Pipeline = @{ untrustedSinkFindings = 0; coverage = @{ status = 'Partial'; reasons = @() } } }; Reason = 'not fully evaluated' }
@@ -303,6 +328,16 @@ Describe 'Checks using pipeline facts' {
                 $r = Invoke-FactCheck -Id AGT005 -Pipeline @{ pools = @($script:hosted, @{ kind = 'Named'; name = 'linux-selfhosted'; file = 'b.yml'; line = 4 }) }
                 $r.Checks.Status | Should -Be 'Evaluated'
                 $r.Findings.Detail | Should -Match 'facts do not tell whether the persisting checkout runs in one of those jobs'
+            }
+            It 'uses per-pool persistence when the facts carry it: <Case>' -ForEach @(
+                @{ Case = 'only a hosted job persists'; Pools = @(@{ kind = 'Named'; name = 'linux-selfhosted'; file = 'a.yml'; line = 1; persistCredentials = $false }, @{ kind = 'Hosted'; name = $null; file = 'a.yml'; line = 5; persistCredentials = $true }); Status = 'Evaluated'; Keys = @() }
+                @{ Case = 'a job on the self-hosted pool persists'; Pools = @(@{ kind = 'Named'; name = 'linux-selfhosted'; file = 'a.yml'; line = 1; persistCredentials = $true }); Status = 'Evaluated'; Keys = @('linux-selfhosted') }
+                @{ Case = 'the self-hosted pool''s jobs could not tell'; Pools = @(@{ kind = 'Named'; name = 'linux-selfhosted'; file = 'a.yml'; line = 1; persistCredentials = $null }, @{ kind = 'Hosted'; name = $null; file = 'a.yml'; line = 5; persistCredentials = $true }); Status = 'Partial'; Keys = @() }
+            ) {
+                $r = Invoke-FactCheck -Id AGT005 -Pipeline @{ pools = $Pools }
+                $r.Checks.Status | Should -Be $Status
+                @($r.Findings | ForEach-Object Key) | Should -Be $Keys
+                if ($Keys) { $r.Findings.Detail | Should -Match "a job on self-hosted pool 'linux-selfhosted' persists checkout credentials" }
             }
             It 'resolves a job without pool to the default queue when <Case>' -ForEach @(
                 @{ Case = 'the queue is listed as self-hosted'; Splat = @{ Queue = @{ id = 1; name = 'linux-selfhosted' } }; Key = 'linux-selfhosted'; Status = 'Evaluated' }

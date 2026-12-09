@@ -8,6 +8,15 @@ versions follow [Semantic Versioning](https://semver.org/).
 ### Changed
 
 - `templates/azure-pipelines.yml` pinned to the commit of release v0.9.0.
+- With facts of adotaint v0.3.0 or later (older facts read as before):
+  - PIP009 raises a variable to High only when it reaches a script or shell; one passed only
+    as program arguments without a shell (PythonScript, Azure CLI with bash) stays at
+    `unconfirmedSeverity`, and its detail says so.
+  - PIP010 reports untrusted input only in such arguments at Medium instead of High.
+  - AGT005 reports a self-hosted pool only when a job running on it persists checkout
+    credentials, no longer every self-hosted pool of a persisting pipeline; a pool whose jobs
+    adotaint could not decide makes it Partial.
+  Fingerprints do not change; only severities and details do.
 
 ## [0.9.0] - 2026-12-09
 

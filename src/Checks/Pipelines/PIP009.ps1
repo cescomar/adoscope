@@ -43,8 +43,15 @@
                 if ($v.allowOverride -ne $true) { continue }
                 $secret = if ($v['isSecret'] -eq $true) { 'Secret variable' } else { 'Variable' }
                 # Positive evidence holds whatever the facts' coverage. -eq: variable names are case-insensitive.
-                $inScript = $match -and @($match.Pipeline.variablesInSinks | Where-Object { $_ -eq $name }).Count
-                $evidence = if ($inScript) { " It is expanded into a script or shell-parsed arguments (adotaint, revision $(if ($match.Revision) { $match.Revision } else { 'unknown' }))." } else { '' }
+                # variablesInCodeSinks (adotaint v0.3.0+) tells a script from arguments passed as argv without a shell;
+                # an older facts file has only variablesInSinks, read as code as before.
+                $inSinks = $match -and @($match.Pipeline.variablesInSinks | Where-Object { $_ -eq $name }).Count
+                $codeList = if ($match -and $match.Pipeline.ContainsKey('variablesInCodeSinks')) { $match.Pipeline.variablesInCodeSinks } elseif ($match) { $match.Pipeline.variablesInSinks }
+                $inScript = $match -and @($codeList | Where-Object { $_ -eq $name }).Count
+                $revision = if ($match -and $match.Revision) { $match.Revision } else { 'unknown' }
+                $evidence = if ($inScript) { " It is expanded into a script or shell-parsed arguments (adotaint, revision $revision)." }
+                elseif ($inSinks) { " It is passed as program arguments without a shell (adotaint, revision $revision): whoever queues can change those arguments, not run commands." }
+                else { '' }
                 New-AdoScopeFinding -Project $definition['project']?['name'] -Resource $definition['name'] -ResourceId ([string]$definition['id']) -Key $name `
                     -Detail "$secret '$name' can be set when pipeline '$($definition['name'])' is queued; the pipeline $($production.Pipelines[$key]).$evidence" -Severity $(if (-not $inScript) { $Parameters.unconfirmedSeverity })
             }
