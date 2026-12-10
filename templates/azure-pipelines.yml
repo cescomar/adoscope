@@ -74,14 +74,15 @@ variables:
   # adotaint, pinned by version and by the SHA-256 of adotaint_<version>_linux_amd64.tar.gz
   # in the release's checksums.txt. Upgrade both together in a reviewed pull request.
   - name: adotaintVersion
-    value: v0.2.0
+    value: v0.4.0
   - name: adotaintSha256
-    value: e2e3f23744098dd4be296bca9fdcea4374cb6ea641afaaf75e5e315df25d87b0
-  # Id and checked-out commit of each pipeline repository, known when the run starts.
+    value: 5215005cb1841e59346925ea6af310d0e86d00054ae72c445fa3408b1c789a6e
+  # Id and checked-out commit of each pipeline repository, known when the run starts. A hyphen
+  # in an alias becomes a dot, so the names stay within what $(name) macros accept.
   - ${{ each repo in parameters.pipelineRepositories }}:
-    - name: facts.${{ repo }}.id
+    - name: facts.${{ replace(repo, '-', '.') }}.id
       value: $[ resources.repositories['${{ repo }}'].id ]
-    - name: facts.${{ repo }}.version
+    - name: facts.${{ replace(repo, '-', '.') }}.version
       value: $[ resources.repositories['${{ repo }}'].version ]
 
 pool:
@@ -129,8 +130,8 @@ steps:
         displayName: adotaint facts of ${{ repo }}
         env:
           ALIAS: ${{ repo }}
-          REPOSITORY_ID: $(facts.${{ repo }}.id)
-          REVISION: $(facts.${{ repo }}.version)
+          REPOSITORY_ID: $(facts.${{ replace(repo, '-', '.') }}.id)
+          REVISION: $(facts.${{ replace(repo, '-', '.') }}.version)
 
   - task: AzureCLI@2
     displayName: Audit $(organization)

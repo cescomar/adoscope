@@ -16,7 +16,8 @@
     Checks without a seeded finding are not coverage assertions: organization-wide checks
     and disabled time-dependent/cross-project checks are outside this single-project lab.
     With -PipelineFactsPath (New-AdoScopeLabFact.ps1), every YAML definition of the lab must
-    match its facts and PIP009, PIP010 and AGT005 must be Evaluated: the join is proven live.
+    match its facts, at least one must exist, and PIP009, PIP010 and AGT005 must be Evaluated:
+    the join is proven live. An empty list of facts files is refused, never read as no facts.
     Printed text goes through the module's log-safe conversion (the run is in a CI log).
 
     Exit codes: 0 match; 1 difference; 3 the audit itself failed.
@@ -29,7 +30,7 @@ param(
     [Parameter(Mandatory)][string]$Organization,
     [string]$ProjectName = 'adoscope-lab',
     [string]$ExpectedPath = (Join-Path $PSScriptRoot 'expected-findings.json'),
-    [string[]]$PipelineFactsPath
+    [ValidateNotNullOrEmpty()][string[]]$PipelineFactsPath
 )
 
 $ErrorActionPreference = 'Stop'
@@ -63,11 +64,13 @@ foreach ($check in $report.Checks | Where-Object Status -notin 'Evaluated', 'Dis
     Write-Output (& $safe "coverage: [$($check.CheckId)] $($check.Status): $($check.Message)")
 }
 $unmatched = if ($PipelineFactsPath) { $report.Scope.PipelineFacts.YamlDefinitionsWithoutFacts }
+$joined = if ($PipelineFactsPath -and $null -ne $unmatched) { $report.Scope.PipelineFacts.YamlDefinitions - $unmatched } else { 0 }
 foreach ($line in $missing) { Write-Output (& $safe "MISSING    $line") }
 foreach ($line in $unexpected) { Write-Output (& $safe "UNEXPECTED $line") }
 foreach ($id in $unevaluated) { Write-Output "UNEVALUATED $id (expected Evaluated)" }
 if ($PipelineFactsPath -and $unmatched -ne 0) { Write-Output "UNMATCHED  $(if ($null -eq $unmatched) { 'unknown number of' } else { $unmatched }) YAML definition(s) without facts" }
-if ($missing -or $unexpected -or $unevaluated -or ($PipelineFactsPath -and $unmatched -ne 0)) {
+if ($PipelineFactsPath -and $joined -lt 1) { Write-Output 'UNJOINED   no YAML definition matched the facts' }
+if ($missing -or $unexpected -or $unevaluated -or ($PipelineFactsPath -and ($unmatched -ne 0 -or $joined -lt 1))) {
     Write-Output "lab drift: $($missing.Count) missing, $($unexpected.Count) unexpected, $($unevaluated.Count) unevaluated (expected $($expected.Count))."
     exit 1
 }

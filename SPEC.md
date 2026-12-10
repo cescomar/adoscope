@@ -615,7 +615,8 @@ PIP009 notes how many YAML definitions had no facts (a definition without facts 
 nothing there). PIP010 and AGT005 are Partial when an applicable YAML definition has none
 (`N of M ... YAML pipeline definition(s) have no matching adotaint facts`): a finding that
 disappears because its facts no longer match is then never counted as resolved by a baseline.
-The report's `YamlDefinitionsWithoutFacts` is null (unknown) unless `BuildDefinitions` is `Ok`.
+The report's `YamlDefinitions` and `YamlDefinitionsWithoutFacts` are null (unknown) unless
+`BuildDefinitions` is `Ok`.
 
 PIP010 (untrusted input reaches scripts of a pipeline that deploys to production) reads
 `BuildDefinitions`, `PipelineFacts` and, optionally, `EnvironmentDeployments`; production
@@ -767,7 +768,7 @@ File: `adoscope.config.psd1`, a PowerShell data file read with `Import-PowerShel
 - **Json**: tool, `SchemaVersion`, version, timestamp, organization, `Scope`
   (`CollectedAt`, `Mode` Live/Offline, analyzed `Projects` and `ProjectIds`, and
   `PipelineFacts`: null, or `Files` with each facts file's `RepositoryId`, `Revision`,
-  `GeneratedAt` and adotaint `Version`, and `YamlDefinitionsWithoutFacts`), collections, check statuses,
+  `GeneratedAt` and adotaint `Version`, `YamlDefinitions` and `YamlDefinitionsWithoutFacts`), collections, check statuses,
   suppressions, findings (suppressed ones flagged). Console and HTML show the collection
   date and mode too, and next to them the facts provenance (HTML: a chip per file with the
   short revision; full detail in Coverage); an offline context older than 7 days prints a

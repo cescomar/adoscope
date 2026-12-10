@@ -29,6 +29,8 @@ $repositories = (Invoke-RestMethod -Headers @{ Authorization = "Basic $basic" } 
         -Uri "https://dev.azure.com/$Organization/$ProjectName/_apis/git/repositories?api-version=7.1").value
 $work = Join-Path ([IO.Path]::GetTempPath()) "adoscope-lab-facts-$PID"
 $null = New-Item -ItemType Directory -Force -Path $OutputDirectory, $work
+$saved = @{}
+foreach ($name in 'GIT_CONFIG_COUNT', 'GIT_CONFIG_KEY_0', 'GIT_CONFIG_VALUE_0') { $saved[$name] = [Environment]::GetEnvironmentVariable($name) }
 try {
     # git reads the header from GIT_CONFIG_* (Git 2.31+), so it is not visible in the process list.
     $env:GIT_CONFIG_COUNT = '1'; $env:GIT_CONFIG_KEY_0 = 'http.extraHeader'; $env:GIT_CONFIG_VALUE_0 = "Authorization: Basic $basic"
@@ -43,6 +45,7 @@ try {
     }
 }
 finally {
-    Remove-Item Env:GIT_CONFIG_COUNT, Env:GIT_CONFIG_KEY_0, Env:GIT_CONFIG_VALUE_0 -ErrorAction SilentlyContinue
+    # Restore the caller's values (unset when they were unset): the header never outlives the run.
+    foreach ($name in $saved.Keys) { [Environment]::SetEnvironmentVariable($name, $saved[$name]) }
     Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
 }

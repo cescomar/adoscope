@@ -5,9 +5,24 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-10
+
+Companion release of [adotaint](https://github.com/cescomar/adotaint) v0.4.0, whose facts say
+which sinks run code and which pools persist credentials. Verified on the live lab before
+release: all 35 expected findings, nothing else, every check with expected findings
+Evaluated; with adotaint v0.4.0 facts of the lab repositories, every lab YAML definition
+matched its facts and PIP009, PIP010 and AGT005 were Evaluated.
+
+### Added
+
+- JSON report: `Scope.PipelineFacts.YamlDefinitions`, the number of YAML pipeline definitions
+  the facts were joined against (null when build definitions were not fully read).
+
 ### Changed
 
-- `templates/azure-pipelines.yml` pinned to the commit of release v0.9.0.
+- `templates/azure-pipelines.yml` pinned to the commit of release v0.10.0; the release tag is
+  now the commit that pins it, so the template of a tag runs that release.
+- `templates/azure-pipelines.yml` and the nightly lab use adotaint v0.4.0.
 - With facts of adotaint v0.3.0 or later (older facts read as before):
   - PIP009 raises a variable to High only when it reaches a script or shell; one passed only
     as program arguments without a shell (PythonScript, Azure CLI with bash) stays at
@@ -17,6 +32,15 @@ versions follow [Semantic Versioning](https://semver.org/).
     credentials, no longer every self-hosted pool of a persisting pipeline; a pool whose jobs
     adotaint could not decide makes it Partial.
   Fingerprints do not change; only severities and details do.
+
+### Fixed
+
+- `templates/azure-pipelines.yml`: a repository alias with a hyphen gave the facts step a
+  variable name macros do not expand; hyphens now become dots in those names.
+- `lab/Test-AdoScopeLab.ps1` refuses an empty `-PipelineFactsPath` (it read as a run without
+  facts and could pass) and fails when no YAML definition matched the facts.
+- `lab/New-AdoScopeLabFact.ps1` restores the caller's `GIT_CONFIG_*` variables instead of
+  removing them.
 
 ## [0.9.0] - 2026-12-09
 
@@ -545,7 +569,8 @@ coverage (NotEvaluated / Partial), console, JSON, SARIF 2.1.0 and HTML reports, 
 with exit codes, configuration with expiring suppressions, baseline gate, parallel
 collection, nightly lab verification.
 
-[Unreleased]: https://github.com/cescomar/adoscope/compare/v0.9.0...HEAD
+[Unreleased]: https://github.com/cescomar/adoscope/compare/v0.10.0...HEAD
+[0.10.0]: https://github.com/cescomar/adoscope/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/cescomar/adoscope/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/cescomar/adoscope/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/cescomar/adoscope/compare/v0.6.0...v0.7.0

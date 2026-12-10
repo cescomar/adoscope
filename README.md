@@ -14,7 +14,7 @@ Every finding explains **why it matters** and **how to fix it**, and every secur
 check is mapped to the [OWASP Top 10 CI/CD Security Risks](https://owasp.org/www-project-top-10-ci-cd-security-risks/).
 
 ```
-adoscope 0.9.0 - organization 'fabrikam' - data collected 2026-11-28 09:12 UTC (Live), 12 project(s)
+adoscope 0.10.0 - organization 'fabrikam' - data collected 2026-11-28 09:12 UTC (Live), 12 project(s)
 
 Critical (1)
   [SEC011] Credential stored as a plain-text variable in a pipeline definition (1)
@@ -175,9 +175,9 @@ Requires PowerShell 7.2+ on Windows, Linux or macOS (use a [supported release](h
 7.2 is out of support). No other dependencies.
 
 ```powershell
-Install-PSResource adoscope -Version 0.9.0     # or: Install-Module adoscope -RequiredVersion 0.9.0
+Install-PSResource adoscope -Version 0.10.0    # or: Install-Module adoscope -RequiredVersion 0.10.0
 Import-Module adoscope
-# Without the Gallery: git clone --branch v0.9.0 --depth 1 https://github.com/cescomar/adoscope.git
+# Without the Gallery: git clone --branch v0.10.0 --depth 1 https://github.com/cescomar/adoscope.git
 #                      Import-Module ./adoscope/adoscope.psd1
 
 # Credentials, first match wins: -AccessToken, -Pat, $env:AZURE_DEVOPS_EXT_PAT,
@@ -258,6 +258,11 @@ baseline was written is not accepted debt: it comes back when its suppression ex
 A known finding counts as *resolved* only when the run could have seen it (check fully
 evaluated, project in scope, same parameters). One that vanished because of a 403, a
 narrower scope or a changed threshold is reported as *unverified*, never as fixed.
+
+**Upgrading from 0.9:** generate the facts with adotaint v0.3.0 or later (the template does,
+pinned) to get per-pool AGT005 findings and Medium PIP009/PIP010 for input passed only as
+program arguments; facts of older adotaint versions are read as before. Severities change,
+fingerprints do not.
 
 **Upgrading from 0.8:**
 

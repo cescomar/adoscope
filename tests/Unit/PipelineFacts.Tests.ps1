@@ -418,6 +418,7 @@ Describe 'Facts provenance in reports' {
         ([datetime]$scope.PipelineFacts.Files[0].GeneratedAt).ToUniversalTime() | Should -Be ([datetime]'2027-01-15T10:00:00Z').ToUniversalTime()
         $scope.PipelineFacts.YamlDefinitionsWithoutFacts | Should -Be ($report.Scope.PipelineFacts.YamlDefinitionsWithoutFacts)
         $scope.PipelineFacts.YamlDefinitionsWithoutFacts | Should -BeGreaterThan 0
+        $scope.PipelineFacts.YamlDefinitions | Should -BeGreaterThan $scope.PipelineFacts.YamlDefinitionsWithoutFacts
         Test-Json -Json (Get-Content $json -Raw) -SchemaFile (Join-Path $PSScriptRoot '../../docs/schema/report.schema.json') | Should -BeTrue
     }
 
@@ -443,6 +444,7 @@ Describe 'Facts provenance in reports' {
         $arguments = $script:arguments.Clone(); $arguments.ContextPath = $path
         $r = Invoke-AdoScope @arguments -JsonPath (Join-Path $TestDrive 'unknown.json') -PassThru
         $r.Scope.PipelineFacts.YamlDefinitionsWithoutFacts | Should -BeNullOrEmpty
+        $r.Scope.PipelineFacts.YamlDefinitions | Should -BeNullOrEmpty
         (Get-Content (Join-Path $TestDrive 'unknown.json') -Raw | ConvertFrom-Json).Scope.PipelineFacts.PSObject.Properties['YamlDefinitionsWithoutFacts'].Value | Should -BeNullOrEmpty
         $text = InModuleScope adoscope -Parameters @{ Report = $r } { param($Report) Show-AdoScopeConsoleReport -Report $Report 6>&1 | Out-String }
         $text | Should -Match 'without matching facts: unknown \(build definitions not fully read\)'

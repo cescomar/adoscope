@@ -194,12 +194,14 @@ function New-AdoScopeReport {
             ProjectIds  = @($Context.Collections['Projects']?['Items'] | Where-Object { $_ -and $_['id'] } | ForEach-Object { [string]$_['id'] } | Sort-Object)
             # adotaint facts (-PipelineFactsPath): which code revision the pipeline facts describe, as CollectedAt for the organization.
             PipelineFacts = if ($Context.Collections['PipelineFacts']) {
+                # Unknown ($null) unless every build definition was read: a count of what was seen would read as complete.
+                $join = if ($Context.Collections['BuildDefinitions']?['Status'] -eq 'Ok') { Get-AdoScopePipelineFact -Context $Context }
                 [pscustomobject]@{
                     Files                       = @($Context.Collections.PipelineFacts.Items | ForEach-Object {
                             [pscustomobject]@{ RepositoryId = $_.repository.repositoryId; Revision = $_.repository.revision; GeneratedAt = $_.generatedAt; Version = [string]$_['version'] }
                         })
-                    # Unknown ($null) unless every build definition was read: a count of what was seen would read as complete.
-                    YamlDefinitionsWithoutFacts = if ($Context.Collections['BuildDefinitions']?['Status'] -eq 'Ok') { (Get-AdoScopePipelineFact -Context $Context).Without } else { $null }
+                    YamlDefinitions             = if ($join) { $join.Yaml } else { $null }
+                    YamlDefinitionsWithoutFacts = if ($join) { $join.Without } else { $null }
                 }
             }
             else { $null }
