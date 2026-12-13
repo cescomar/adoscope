@@ -74,7 +74,8 @@ Describe 'Missing data is unknown, never clean' {
             foreach ($d in $c.Collections.ReleaseDefinitions.Items) { foreach ($s in @($d['environments'])) { if ($s -is [hashtable]) { $s.Remove('releaseCreatorCanBeApprover') } } }
         }
         Status $r 'PIP005' | Should -Be 'Partial'
-        @($r.Findings | Where-Object CheckId -eq 'PIP005').Count | Should -Be 0
+        # The approval skip is an independent requirement: prod-us still reports it.
+        @($r.Findings | Where-Object CheckId -eq 'PIP005' | ForEach-Object Key) | Should -Be 'skip-if-previous-approved'
     }
 
     It 'SEC008: an open-looking group with secrets but no permission summary is Partial' {

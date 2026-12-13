@@ -24,6 +24,8 @@ function Get-AdoInstalledExtension {
             flags         = [string]$e['flags']
             installFlags  = [string]$e['installState']?['flags']
             scopes        = @($e['scopes'] | Where-Object { $_ })
+            # Types only (no properties): SEC024 looks for pipeline decorators. Absent list: unknown, not none.
+            contributionTypes = if ($e['contributions'] -is [array]) { ,@($e.contributions | Where-Object { $_ -is [hashtable] -and $_['type'] -is [string] } | ForEach-Object { $_.type } | Sort-Object -Unique) } else { $null }
         }
     }
 }

@@ -4,9 +4,12 @@
     Category    = 'Security'
     Standards   = @('CICD-SEC-1')
     Severity    = 'Medium'
-    Rationale   = 'Without a blocking minimum-reviewers policy, anyone with contribute rights can push or merge to the default branch, and pipelines deploy whatever lands there. One compromised account is enough to ship code.'
-    Remediation = 'In Project settings > Repositories > Policies (or the branch policies of the default branch), enable "Require a minimum number of reviewers" as a required policy, with at least the configured number of reviewers and without allowing requestors to approve their own changes.'
-    Parameters  = @{ minimumApprovers = 1; allowSelfApproval = $false }
+    Rationale   = 'Without a blocking minimum-reviewers policy, anyone with contribute rights can push or merge to the default branch, and pipelines deploy whatever lands there. One compromised account is enough to ship code. A policy that keeps approvals after new pushes, or lets the last pusher approve, still lets one account add unreviewed changes to an approved pull request.'
+    Remediation = 'In Project settings > Repositories > Policies (or the branch policies of the default branch), enable "Require a minimum number of reviewers" as a required policy, with at least the configured number of reviewers and without allowing requestors to approve their own changes. Under "When new changes are pushed", choose "Reset all approval votes" (or "Reset all code reviewer votes"), and enable "Prohibit the most recent pusher from approving their own changes". Set requireVoteReset or blockLastPusher to $false in the config only where another control covers them.'
+    # requireVoteReset: approvals are reset on new pushes (resetOnSourcePush). requireVoteOnLastIteration and
+    # requireVoteOnEachIteration only ask for one fresh approval, not the whole quorum: not accepted as a reset.
+    # blockLastPusher: the last pusher cannot approve (blockLastPusherVote). Each is its own finding (Key).
+    Parameters  = @{ minimumApprovers = 1; allowSelfApproval = $false; requireVoteReset = $true; blockLastPusher = $true }
     Requires    = @('Repositories', 'Policies')
     Test        = {
         param($Context, $Parameters)
@@ -36,7 +39,7 @@
             foreach ($scope in @($policy['settings']?['scope']) | Where-Object { $_ -is [hashtable] }) {
                 $key = "$($policy['_project']?['id'])|$(if ($scope['repositoryId']) { $scope['repositoryId'] } else { '*' })"
                 if (-not $scopes.ContainsKey($key)) { $scopes[$key] = [System.Collections.Generic.List[hashtable]]::new() }
-                $scopes[$key].Add(@{ Scope = $scope; Strength = $state })
+                $scopes[$key].Add(@{ Scope = $scope; Strength = $state; Policy = $policy })
             }
         }
         # Projects whose policies could not be listed: no policy found there is unknown, not missing (collection Partial).
@@ -58,19 +61,36 @@
             # unknown when the only candidates are uncertain (a case-only match, a malformed scope or
             # policy). A scope without ref and match kind covers every branch of its repositories.
             $result = 'Gap'
+            $covering = [System.Collections.Generic.List[hashtable]]::new()
             foreach ($entry in @($scopes["$project|$($repo.id)"]) + @($scopes["$project|*"]) | Where-Object { $_ }) {
                 $s = $entry.Scope
                 $match = if (-not $s['refName'] -and -not $s['matchKind']) { 'Match' } else { Get-AdoScopeCriticalPolicyScope -Scope $s -Repository $repo -Branch $branch }
-                if ($match -eq 'Match' -and $entry.Strength -eq 'Covered') { $result = 'Covered'; break }
-                if ($match -ne 'Other') { $result = 'Unknown' }
+                if ($match -eq 'Match' -and $entry.Strength -eq 'Covered') { $result = 'Covered'; $covering.Add($entry.Policy); continue }
+                if ($match -ne 'Other' -and $result -ne 'Covered') { $result = 'Unknown' }
             }
-            if ($result -eq 'Covered') { continue }
             if ($result -eq 'Unknown') {
                 New-AdoScopeUnknown -Reason "reviewer policy coverage of branch '$branch' in repository '$($repo.name)' is uncertain (a case-only match, or a malformed scope or policy)"
                 continue
             }
-            New-AdoScopeFinding -Project $repo['project']?['name'] -Resource $repo.name -ResourceId $repo.id `
-                -Detail "Branch '$branch' has no required policy with at least $($Parameters.minimumApprovers) reviewer(s)."
+            if ($result -eq 'Gap') {
+                New-AdoScopeFinding -Project $repo['project']?['name'] -Resource $repo.name -ResourceId $repo.id `
+                    -Detail "Branch '$branch' has no required policy with at least $($Parameters.minimumApprovers) reviewer(s)."
+                continue
+            }
+            # Further requirements: met when any covering policy enforces them (the strictest applies).
+            foreach ($req in @(
+                    @{ On = $Parameters.requireVoteReset; Field = 'resetOnSourcePush'; Key = 'vote-reset'; Detail = "keeps approvals when new changes are pushed: a change pushed after approval merges without review" }
+                    @{ On = $Parameters.blockLastPusher; Field = 'blockLastPusherVote'; Key = 'last-pusher'; Detail = "lets the most recent pusher approve: one account can push a change and approve it" })) {
+                if (-not $req.On) { continue }
+                $values = @($covering | ForEach-Object { $_.settings[$req.Field] })
+                if (@($values | Where-Object { $_ -eq $true }).Count) { continue }
+                if (@($values | Where-Object { $_ -isnot [bool] }).Count) {
+                    New-AdoScopeUnknown -Reason "'$($req.Field)' of the reviewer policy of branch '$branch' in repository '$($repo.name)' is missing or malformed"
+                    continue
+                }
+                New-AdoScopeFinding -Project $repo['project']?['name'] -Resource $repo.name -ResourceId $repo.id -Key $req.Key `
+                    -Detail "The reviewer policy of branch '$branch' $($req.Detail)."
+            }
         }
     }
 }

@@ -14,5 +14,6 @@
         foreach ($oversized in Get-AdoScopeOversizedAdminGroup -Group @($Context.Collections.AdminGroups.Items) -Scope organization -MaxMembers $Parameters.maxMembers) {
             New-AdoScopeFinding -Resource $oversized.Group.principalName -ResourceId $oversized.Group.descriptor -Detail $oversized.Detail
         }
+        Get-AdoScopeEntraNote -Group @($Context.Collections.AdminGroups.Items | Where-Object { $_ -is [hashtable] -and $_['scope'] -eq 'organization' })
     }
 }

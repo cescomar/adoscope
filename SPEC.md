@@ -235,6 +235,10 @@ Keys starting with `_` are added by collectors (`_project`, `_pipelinePermission
 (the collector failed for that project, not one item's secondary call) has
 `UnreadProjects` (names): a check that reports *absence* (SEC003: no policy) skips those
 projects instead of reading "nothing listed" as "nothing there". Older contexts lack the key.
+Configured `ExpectedProjects` (names or GUIDs; ignored when `-Project` or config `Projects` scopes the audit, whose names must already exist) that the
+identity cannot see are listed with a warning: `Projects` becomes Partial with them in
+`UnreadProjects`, and every project collection carries them as unread, so a project hidden
+from the token is never reported clean.
 `CollectedAt` is required; time-based checks measure from it, not from now.
 `SchemaVersion` (integer) changes when the shape changes incompatibly; a context without it
 is version 1, a newer one than this adoscope reads is rejected.
@@ -360,9 +364,16 @@ in `Optional`. Invalid or duplicate checks are terminating errors at load time.
   or settings are missing or malformed (also a missing `creatorVoteCounts`) is unknown, a
   deleted one is no protection, and a scope that matches the default branch only when case is
   ignored is unknown (the same tri-state scope logic as SEC017): the check is Partial, never
-  covered.
+  covered. `requireVoteReset` and `blockLastPusher` (both on by default) add one finding each
+  (Keys `vote-reset`, `last-pusher`) when no covering reviewer policy has `resetOnSourcePush`
+  or `blockLastPusherVote` true; **observed live** 2026-12-13 as booleans on the reviewer
+  policy. A fresh vote on the last iteration (`requireVoteOnLastIteration`) is not a reset.
+  A missing or non-boolean field is unknown. No reviewer policy at all: only the base finding.
 - SEC017 evaluates only existing Git heads matching `branchPatterns` (default
-  `refs/heads/release/*`). Reviewer and build requirements are independent: a passing
+  `refs/heads/release/*`) and, with `includeDefaultBranch` (default on), the repository's
+  default branch for build validation only (its reviewers are SEC003's). A default branch
+  missing or absent from the refs inventory is unknown. Reviewer and build requirements are
+  independent: a passing
   reviewer policy cannot mask a missing build policy. Enable `requireVoteReset` to
   require review votes to reset on source changes. The evidence is configuration, not
   a successful run or an observation that a PR was or was not merged with a bypass.
@@ -384,6 +395,10 @@ in `Optional`. Invalid or duplicate checks are terminating errors at load time.
   refs query per non-disabled repository collects heads, never file contents or commit IDs.
 - SEC006 honours project/org fork protection (`forkProtectionEnabled`,
   `buildsEnabledForForks`, `enforceNoAccessToSecretsFromForks`, `enforceJobAuthScopeForForks`).
+  Fork builds without a required comment are a separate Medium finding (Key
+  `fork-no-comment`): not reported when protection is on and the project requires a comment
+  (`isCommentRequiredForPullRequest`, general settings), or when the trigger itself does
+  (`isCommentRequiredForPullRequest` on the pull request trigger). A non-boolean value is unknown.
 - PIP002 detects the Required template check instead of parsing YAML `extends:`.
 - SEC018 reports **use** of a bypass, where SEC015 reports the permission. `PullRequests`
   lists completed pull requests closed from the context's `CollectedAt` minus 90 days to the collector's start
@@ -455,15 +470,25 @@ cycles terminate). **Observed:** Graph lists built-in service identities as user
 (`origin = vsts`, domains `Build` / `AgentPool`; 137 of 138 "users" in a 7-project org);
 they are dropped, otherwise every organization would show a hundred administrators.
 Entitlement `user.descriptor` equals the Graph descriptor (verified), which joins "is an
-administrator" with "last access" for IAM002. Service principals in admin groups are out of
-IAM002's scope (no sign-in record); a person without a license record or access date makes
-IAM002 Partial, never clean. IAM005 relies on `origin = msa` (personal
+administrator" with "last access" for IAM002. Service principals (`aadsp.`) in admin groups
+are out of IAM002's scope (no sign-in record); a person without a license record or access
+date makes IAM002 Partial, never clean. IAM005 relies on `origin = msa` (personal
 Microsoft account), which only exists in organizations not backed by Entra ID.
+Since 0.12.0 the dropped service identities are kept apart (`serviceMembers`: descriptor,
+name, `via`) and named through the identities API (`_apis/identities?subjectDescriptors=`,
+20 per request, matched by `subjectDescriptor`, never by position). IAM010 (High,
+CICD-SEC-2/5) reports a build service identity (`* Build Service (*)`) in an administrator
+group: every pipeline running as it is an administrator. An unnamed service identity is
+unknown. Entra ID groups (`aadgp.`) are counted (`entraGroups`) and noted by IAM001, IAM002
+and IAM004: only their members who signed in to Azure DevOps are visible.
 
 Classic release checks (PIP004, PIP005, SEC012) read `ReleaseDefinitions` from
 `vsrm.dev.azure.com`: the list endpoint, then one GET per definition (the list omits stage
 approvals and variables). Kept per stage: approvals (`isAutomated` only, no approver
-identities), `releaseCreatorCanBeApprover`, gate count, variables without values.
+identities), `releaseCreatorCanBeApprover`, `skipIfPreviousApproved` (from
+`approvalOptions.autoTriggeredAndPreviousEnvironmentApprovedCanBeSkipped`), gate count,
+variables without values. PIP005 reports the two independently (Key null for the creator,
+`skip-if-previous-approved` for the skip); a missing boolean is unknown.
 **Verified live** (see the lab notes above): the item shape of the official schema
 (Definitions - Get, 7.1) matched a real classic release. PIP004/PIP005 skip
 definitions that could not be read (unknown, not unprotected).
@@ -474,6 +499,22 @@ host allow-list with the owner's approval). **Observed:** built-in Microsoft ext
 check also ran live with a third-party extension installed (see above). `vso.extension.*`
 scopes (e.g. `vso.extension.data_write`, seen on marketplace extensions) only reach the
 extension's own data store and are ignored.
+
+SEC024 (Medium, CICD-SEC-8) reports an enabled, non-built-in extension that is not from
+`trustedPublishers` and contributes a pipeline decorator (`contributionTypes` contains
+`ms.azure-pipelines.pipeline-decorator`): a decorator injects steps into every pipeline of
+the organization. The collector keeps contribution types only (observed live in the
+installed extensions list), never contribution properties. Missing types are unknown.
+
+SEC023 (Low, CICD-SEC-6) reports a non-azurerm service connection whose authorization
+scheme is in `credentialSchemes` (default `UsernamePassword`, `Token`,
+`PersonalAccessToken`, `Certificate`): a stored long-lived secret. azurerm connections are
+SEC002/SEC007's. Shared connections are reported once; a missing scheme is unknown.
+
+AGT006 (Low) reports a self-hosted agent pool with `autoProvision` (new projects get a queue
+for it automatically); deployment pools are skipped. AGT007 (Low) reports a self-hosted,
+non-elastic pool with `autoUpdate` off (agents keep old, possibly vulnerable versions).
+Both read `AgentPools`; a non-boolean field is unknown. Observed live: both are booleans.
 
 SEC020 (audit events not streamed out of Azure DevOps, CICD-SEC-10) reads `AuditStreams` from
 `auditservice.dev.azure.com` (Streams - Query All Streams, `7.1-preview.1`, one request; host
@@ -595,12 +636,18 @@ kept from the record's `definition.id`, the build definition of the YAML pipelin
 live); `criticalPipelines` adds others as `<project GUID>/definition/<id>`. One finding per
 settable variable, Key the variable name, ResourceId the definition id. Not read: the
 pipeline YAML itself (runtime parameters), release definitions (their "settable at release
-time" variables) and the project setting that limits queue-time variables (SEC005: when it
-is off, any variable is settable). PIP009's severity is High; a finding is High only when
+time" variables). PIP009's severity is High; a finding is High only when
 the definition's adotaint facts (below) list the variable in `variablesInSinks` (names
 compared case-insensitively, as Azure DevOps variable names; positive evidence holds
 whatever the facts' coverage), otherwise `unconfirmedSeverity` (default Medium), so without
-facts every finding is Medium. Severity is not part of the fingerprint. Partial, never clean:
+facts every finding is Medium. Severity is not part of the fingerprint. When the project
+does not limit queue-time variables (`enforceSettableVar` false in `BuildGeneralSettings`,
+optional), any name can be set at queue time: each name of the facts'
+`undefinedVariablesInCodeSinks` (adotaint v0.6.0+) is reported High with Key the name,
+except names already reported and predefined prefixes (`Build.`, `System.`, `Agent.`,
+`Pipeline.`, `Environment.`, `Resources.`, `Release.`, `Common.`). Partial, never clean:
+the setting missing or unreadable; a production pipeline in such a project without v0.6.0
+facts;
 production deployment records unreadable; a list cut at 50 records (or with a continuation
 token) whose oldest record is inside the window, as in SEC019, while what was read is still
 reported; an in-window record without a readable time, a definition id (contexts from
@@ -757,6 +804,7 @@ File: `adoscope.config.psd1`, a PowerShell data file read with `Import-PowerShel
 @{
     Organization = 'fabrikam'                 # used when -Organization is not given
     Projects     = @('web', 'api')            # used when -Project is not given
+    ExpectedProjects = @('web', 'api', 'ops') # without Projects only: projects the token must see (else Partial)
     Checks       = @{
         Disabled   = @('HYG001')              # reported with status Disabled
         Parameters = @{ HYG001 = @{ days = 60 } }   # names must exist in the check's Parameters

@@ -14,7 +14,7 @@ Every finding explains **why it matters** and **how to fix it**, and every secur
 check is mapped to the [OWASP Top 10 CI/CD Security Risks](https://owasp.org/www-project-top-10-ci-cd-security-risks/).
 
 ```
-adoscope 0.11.0 - organization 'fabrikam' - data collected 2026-11-28 09:12 UTC (Live), 12 project(s)
+adoscope 0.12.0 - organization 'fabrikam' - data collected 2026-11-28 09:12 UTC (Live), 12 project(s)
 
 Critical (1)
   [SEC011] Credential stored as a plain-text variable in a pipeline definition (1)
@@ -51,19 +51,19 @@ Summary - Critical: 1, High: 2, Medium: 0, Low: 0, Info: 0 | suppressed: 0 | che
 
 ## What it checks
 
-50 checks. Full list with rationale, remediation, data source, OWASP mapping and
+55 checks. Full list with rationale, remediation, data source, OWASP mapping and
 parameters: **[docs/checks.md](docs/checks.md)**.
 
 | Area | Examples |
 |---|---|
-| Credentials | plain-text secrets in variable groups, pipeline and classic release variables; service connections, secret variable groups and secure files open to every pipeline; open service connections a run used while deploying to production; client secrets instead of workload identity federation; service connections unused for months |
-| Pipelines | production environments and classic release stages without approvals; production environments open to every pipeline; release creators approving their own deployments; required template missing; fork PR builds with secrets; variables settable at queue time on pipelines that deploy to production; untrusted input reaching scripts of pipelines that deploy to production (with adotaint facts); weakened pipeline security settings; existing classic pipelines and projects that permit new ones |
-| Code and extensions | default branches without required reviewers; release branches without required review or build validation; users or groups allowed to bypass branch policies, and pull requests actually completed with a bypass; overprivileged build service identities; public projects; third-party extensions with write or execute scopes |
-| Identity | too many collection or project administrators; inactive or guest administrators; organization not connected to Microsoft Entra ID; personal access tokens with full access, sensitive scopes outside the allowed profile, long lifetimes or access to all organizations |
-| Agents | self-hosted pools shared across trust groups; production self-hosted pools open to every pipeline; job tokens left on self-hosted agents (with adotaint facts); outdated or long-offline agents |
+| Credentials | plain-text secrets in variable groups, pipeline and classic release variables; service connections, secret variable groups and secure files open to every pipeline; open service connections a run used while deploying to production; client secrets instead of workload identity federation; long-lived credentials in service connections outside Azure; service connections unused for months |
+| Pipelines | production environments and classic release stages without approvals; production environments open to every pipeline; release creators approving their own deployments, or approvals skipped after an earlier stage; required template missing; fork PR builds with secrets or without a required comment; variables settable at queue time on pipelines that deploy to production; untrusted input reaching scripts of pipelines that deploy to production (with adotaint facts); weakened pipeline security settings; existing classic pipelines and projects that permit new ones |
+| Code and extensions | default branches without required reviewers, vote reset or last-pusher rule; default and release branches without build validation or required review; users or groups allowed to bypass branch policies, and pull requests actually completed with a bypass; overprivileged build service identities; public projects; third-party extensions with write or execute scopes or pipeline decorators |
+| Identity | too many collection or project administrators; build service identities in administrator groups; inactive or guest administrators; organization not connected to Microsoft Entra ID; personal access tokens with full access, sensitive scopes outside the allowed profile, long lifetimes or access to all organizations |
+| Agents | self-hosted pools shared across trust groups, provisioned into every new project, or not updating their agents; production self-hosted pools open to every pipeline; job tokens left on self-hosted agents (with adotaint facts); outdated or long-offline agents |
 | Hygiene, cost, reliability | pipelines and repositories unused for months; paid licenses of inactive users; pipelines that fail too often |
 
-SEC017 checks existing `refs/heads/release/*` branches. To select a different set, put
+SEC017 checks existing `refs/heads/release/*` branches, and build validation on each default branch (`includeDefaultBranch`). To select a different set, put
 the following entry under `Checks.Parameters` in your configuration (use full, case-sensitive refs):
 
 ```powershell
@@ -178,9 +178,9 @@ Requires PowerShell 7.2+ on Windows, Linux or macOS (use a [supported release](h
 7.2 is out of support). No other dependencies.
 
 ```powershell
-Install-PSResource adoscope -Version 0.11.0    # or: Install-Module adoscope -RequiredVersion 0.11.0
+Install-PSResource adoscope -Version 0.12.0    # or: Install-Module adoscope -RequiredVersion 0.12.0
 Import-Module adoscope
-# Without the Gallery: git clone --branch v0.11.0 --depth 1 https://github.com/cescomar/adoscope.git
+# Without the Gallery: git clone --branch v0.12.0 --depth 1 https://github.com/cescomar/adoscope.git
 #                      Import-Module ./adoscope/adoscope.psd1
 
 # Credentials, first match wins: -AccessToken, -Pat, $env:AZURE_DEVOPS_EXT_PAT,
@@ -268,6 +268,14 @@ evaluated, project in scope, same parameters). One that vanished because of a 40
 narrower scope or a changed threshold is reported as *unverified*, never as fixed. A known
 finding whose severity rose since the baseline (for example once facts show the variable in a
 script) counts as new.
+
+**Upgrading from 0.11:** expect new findings from IAM010, SEC023, SEC024, AGT006, AGT007 and
+from the new requirements of SEC003 (vote reset, last pusher), SEC006 (fork builds without a
+required comment), SEC017 (build validation on the default branch) and PIP005 (approval
+skipped after a previous stage). Generate the facts with adotaint v0.6.0 (the template does,
+pinned): in projects that do not limit queue-time variables, PIP009 is Partial for production
+pipelines without them. The parameters of SEC003 and SEC017 changed, so their resolved
+findings show as unverified once. Write a new baseline with `-BaselineOutPath` after reviewing.
 
 **Upgrading from 0.10:** expect new Partial results where data was missing and used to read as
 compliant (SEC001, SEC003, SEC005, SEC008, SEC010, PIP005, queues without pool metadata, users
@@ -392,6 +400,7 @@ Optional `adoscope.config.psd1` (PowerShell data file: comments allowed, never e
 @{
     Organization = 'fabrikam'
     Projects     = @('payments', 'web')        # default: all projects
+    ExpectedProjects = @('payments', 'web', 'ops')   # without Projects only: projects the token must see, else Partial
     Checks       = @{
         Disabled   = @('HYG002')
         Parameters = @{

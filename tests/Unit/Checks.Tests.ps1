@@ -31,7 +31,7 @@ Describe 'Built-in checks' {
         @{ Id = 'PIP002'; Expected = @('live', 'prod-eu', 'production') }
         @{ Id = 'PIP003'; Expected = @('web-classic') }
         @{ Id = 'PIP004'; Expected = @('web-release/Production') }               # Dev is not production; live has gates; unreadable definition skipped
-        @{ Id = 'PIP005'; Expected = @('api-release/prod-eu') }                  # prod-us forbids self-approval
+        @{ Id = 'PIP005'; Expected = @('api-release/prod-eu', 'api-release/prod-us') }   # prod-eu: creator approves; prod-us: skip if previous approved (own key)
         @{ Id = 'AGT002'; Expected = @('shared-linux/linux-01', 'shared-linux/linux-02') }   # v3 and v4 below 5.0.0; v5 ok; hosted and elastic skipped
         @{ Id = 'AGT003'; Expected = @('shared-linux/linux-02') }
         @{ Id = 'HYG001'; Expected = @('api-never-old', 'web-stale') }
@@ -62,6 +62,12 @@ Describe 'Built-in checks' {
         @{ Id = 'SEC021'; Expected = @('web-feed') }
         # [web]\Contributors publishes; api build service owns api-feed; build service as publisher and readers are fine.
         @{ Id = 'SEC022'; Expected = @('api-feed', 'web-feed'); Status = 'Partial' }
+        # Phase 2 (0.12.0). The minimal items (no scheme, no contributions, no hosting) make each Partial.
+        @{ Id = 'SEC023'; Expected = @('api-allpipelines-false', 'api-generic'); Status = 'Partial' }   # azurerm is SEC002/SEC007's
+        @{ Id = 'SEC024'; Expected = @('Auto Merge'); Status = 'Partial' }   # built-in and disabled decorators skipped
+        @{ Id = 'AGT006'; Expected = @('shared-linux'); Status = 'Partial' }   # hosted and elastic skipped
+        @{ Id = 'AGT007'; Expected = @('shared-linux'); Status = 'Partial' }
+        @{ Id = 'IAM010'; Expected = @('[contoso-sample]\Project Collection Administrators') }   # build service through a nested group; agent pool service ignored
     ) {
         ($result.Checks | Where-Object CheckId -eq $Id).Status | Should -Be ($Status ?? 'Evaluated')
         (@($result.Findings | Where-Object CheckId -eq $Id | ForEach-Object Resource | Sort-Object) -join ', ') | Should -Be ($Expected -join ', ')

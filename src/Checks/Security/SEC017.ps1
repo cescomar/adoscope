@@ -4,12 +4,14 @@
     Category = 'Security'
     Standards = @('CICD-SEC-1')
     Severity = 'High'
-    Rationale = 'Release branches can receive changes under different policies than the default branch. A review does not validate the build, and a passing build does not provide independent review.'
+    Rationale = 'Release branches can receive changes under different policies than the default branch. A review does not validate the build, and a passing build does not provide independent review. The default branch is what most pipelines deploy: without automatic build validation, a change merges without the pipeline having built it.'
     Remediation = 'In Repos > Branches > Branch policies, require a minimum reviewer count without counting the creator vote, and automatic, blocking build validation for the entire target branch. Enable vote reset on new pushes when required. Verify the referenced build separately.'
-    Parameters = @{ branchPatterns = @('refs/heads/release/*'); minimumApprovers = 1; requireVoteReset = $false }
+    # includeDefaultBranch: each repository's default branch is also checked, for build validation only
+    # (its reviewers are SEC003's). A branch the patterns select is checked for both.
+    Parameters = @{ branchPatterns = @('refs/heads/release/*'); minimumApprovers = 1; requireVoteReset = $false; includeDefaultBranch = $true }
     Validate = {
         param($Parameters)
-        if (-not $Parameters.branchPatterns.Count) { 'branchPatterns must select at least one branch pattern' }
+        if (-not $Parameters.branchPatterns.Count -and -not $Parameters.includeDefaultBranch) { 'branchPatterns must select at least one branch pattern, or includeDefaultBranch be $true' }
         foreach ($pattern in $Parameters.branchPatterns) {
             if ($pattern -cnotlike 'refs/heads/?*') { 'branchPatterns must use full refs/heads/ names' }
             try { $null = [WildcardPattern]::new($pattern).IsMatch('') } catch { 'branchPatterns contains an invalid wildcard pattern' }
@@ -30,14 +32,19 @@
             }
             $project = $repo._project
             $complete = Test-AdoScopeCriticalPolicyCollection -Collection $policies -Project $project.name
+            $default = $repo['defaultBranch']
+            if ($Parameters.includeDefaultBranch -and $repo.refs.Count -and ($default -isnot [string] -or $default -cnotin $repo.refs)) {
+                New-AdoScopeUnknown -Reason "default branch of repository '$($repo.name)' is unknown or not in its branch inventory"
+            }
             foreach ($ref in $repo.refs) {
                 if ($ref -isnot [string] -or $ref -cnotlike 'refs/heads/?*') { New-AdoScopeUnknown -Reason 'Invalid Git head in branch inventory'; continue }
                 $selected = $false
                 foreach ($pattern in $patterns) { if ($pattern.IsMatch($ref)) { $selected = $true; break } }
-                if (-not $selected) { continue }
-                $anySelected = $true
+                $isDefault = $Parameters.includeDefaultBranch -and $default -is [string] -and $ref.Equals($default, [StringComparison]::Ordinal)
+                if (-not $selected -and -not $isDefault) { continue }
+                if ($selected) { $anySelected = $true }   # the default branch alone does not prove the patterns match anything
                 $resource = "$($repo.name): $ref"
-                foreach ($kind in 'review', 'build') {
+                foreach ($kind in @(if ($selected) { 'review' }) + 'build') {
                     $unknown = -not $complete; $covered = $false
                     $local = "$($project.id)|$($repo.id)|$kind"; $shared = "$($project.id)||$kind"
                     $orphan = "|$($repo.id)|$kind"; $unassigned = "||$kind"
@@ -59,7 +66,7 @@
                 }
             }
         }
-        if (-not $anySelected) {
+        if (-not $anySelected -and @($Parameters.branchPatterns).Count) {
             [pscustomobject]@{ PSTypeName = 'AdoScope.Note'; Message = 'No branch in the readable inventory matched the configured case-sensitive patterns.' }
         }
     }

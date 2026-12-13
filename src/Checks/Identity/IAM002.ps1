@@ -28,7 +28,8 @@
             $member = $admins[$descriptor].Member
             $label = if ($member['principalName']) { $member.principalName } else { $descriptor }
             # Service principals and managed identities have no sign-in record here: out of scope, not unknown.
-            if ($member['subjectKind'] -eq 'servicePrincipal') { continue }
+            # aadsp. descriptors are service principals even without a Graph user record.
+            if ($member['subjectKind'] -eq 'servicePrincipal' -or $descriptor -like 'aadsp.*') { continue }
             $entitlement = $entitlementByDescriptor[$descriptor]
             # ${...}: in '$entitlement?' the '?' would be part of the variable name.
             $last = ${entitlement}?['lastAccessedDate'] -as [datetime]
@@ -42,5 +43,6 @@
             New-AdoScopeFinding -Resource $label -ResourceId $descriptor `
                 -Detail "$when; threshold $($Parameters.days) days. Administrator in: $(($admins[$descriptor].Groups | Sort-Object) -join ', ')."
         }
+        Get-AdoScopeEntraNote -Group @($Context.Collections.AdminGroups.Items)
     }
 }

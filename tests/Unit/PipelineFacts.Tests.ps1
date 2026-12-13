@@ -183,7 +183,7 @@ Describe 'Checks using pipeline facts' {
             function Invoke-FactCheck {
                 param([string]$Id, [hashtable]$Pipeline = @{}, [switch]$NoFacts, [string[]]$SelfHosted = @('linux-selfhosted'), [string]$Environment = 'production',
                     [string]$EntryPoint = 'pipelines/release.yml', [hashtable]$Queue, $QueueHosted = $false, [string]$QueueStatus = 'Ok', [string]$DeploymentStatus = 'Ok', [hashtable]$Parameters = @{},
-                    $Type = 2)
+                    $Type = 2, $SettableVar = $true)
                 $project = @{ id = $script:guid; name = 'web' }
                 $facts = @{
                     entryPoint = $EntryPoint; coverage = @{ status = 'Evaluated'; reasons = @() }
@@ -201,6 +201,7 @@ Describe 'Checks using pipeline facts' {
                     BuildDefinitions       = @{ Status = 'Ok'; Items = @(@{ id = 8; name = 'deploy'; project = $project; process = @{ type = $Type; yamlFilename = '/pipelines/release.yml' }; repository = @{ type = 'TfsGit'; id = $script:repo }; queue = $Queue
                                 variables = @{ Target = @{ isSecret = $false; allowOverride = $true }; Region = @{ isSecret = $false; allowOverride = $true } } }) }
                     EnvironmentDeployments = @{ Status = $DeploymentStatus; Items = $deployments }
+                    BuildGeneralSettings   = @{ Status = 'Ok'; Items = @(@{ enforceSettableVar = $SettableVar; _project = $project }) }
                     AgentQueues            = @{ Status = $QueueStatus; Items = $queues }
                     # A 403 on one queue's pipeline permissions: AGT005 does not read them, so it is no gap.
                     QueuePermissions       = @{ Status = 'Partial'; Items = @() }

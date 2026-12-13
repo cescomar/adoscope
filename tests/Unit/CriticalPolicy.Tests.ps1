@@ -7,6 +7,8 @@ Describe 'SEC017 critical branches' {
         BeforeAll {
             $check = @(Import-AdoScopeCheck -Path $script:CheckRoot | Where-Object Id -eq 'SEC017')
             function Invoke-BranchCheck { param([hashtable]$Options = @{})
+                # The default branch is checked by default; these cases are about release branches.
+                if (-not $Options.ContainsKey('includeDefaultBranch')) { $Options = $Options.Clone(); $Options.includeDefaultBranch = $false }
                 Invoke-AdoScopeCheck -Context $ctx -Check $check -Parameters @{ SEC017 = $Options }
             }
         }

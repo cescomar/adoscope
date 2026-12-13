@@ -5,6 +5,45 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-13
+
+Companion release of [adotaint](https://github.com/cescomar/adotaint) v0.6.0.
+
+Expect new findings and new Partial results against an existing baseline: new checks, new
+requirements in SEC003, SEC006, SEC017 and PIP005, and data older contexts do not have. The
+parameters of SEC003 and SEC017 changed, so their resolved findings show as unverified once.
+
+### Added
+
+- IAM010 (High): a build service identity is a member of an administrator group. Service
+  identities, dropped from the members so far, are kept apart and named through the
+  identities API (`vso.identity`).
+- SEC023 (Low): a service connection outside Azure stores a long-lived credential
+  (`credentialSchemes`).
+- SEC024 (Medium): a third-party extension contributes a pipeline decorator, which injects
+  steps into every pipeline (`trustedPublishers`).
+- AGT006 (Low): a self-hosted pool is provisioned automatically in new projects. AGT007
+  (Low): a self-hosted pool does not update its agents.
+- SEC003 requires votes to reset on new pushes (`requireVoteReset`) and the last pusher not
+  to approve (`blockLastPusher`), both on by default, one finding each.
+- SEC017 checks build validation on each repository's default branch too
+  (`includeDefaultBranch`, on by default).
+- SEC006 reports fork pull request builds that run without a required comment (Medium).
+- PIP005 reports a production stage whose approval is skipped when a previous stage was
+  approved.
+- PIP009: in a project that does not limit queue-time variables, a variable that a script
+  reads and nothing defines (adotaint v0.6.0 `undefinedVariablesInCodeSinks`) is reported
+  High; production pipelines there without v0.6.0 facts make the check Partial.
+- `ExpectedProjects` (configuration): projects the token must see. One it cannot see is a
+  warning and makes every project collection Partial instead of silently out of scope.
+- IAM001, IAM002 and IAM004 note administrator groups that include Entra ID groups, whose
+  members are visible only after they sign in.
+
+### Changed
+
+- IAM002 skips service principals by descriptor (`aadsp.`).
+- The pipeline template and the lab workflow use adotaint v0.6.0.
+
 ## [0.11.0] - 2026-12-13
 
 Companion release of [adotaint](https://github.com/cescomar/adotaint) v0.5.0.
@@ -634,7 +673,8 @@ coverage (NotEvaluated / Partial), console, JSON, SARIF 2.1.0 and HTML reports, 
 with exit codes, configuration with expiring suppressions, baseline gate, parallel
 collection, nightly lab verification.
 
-[Unreleased]: https://github.com/cescomar/adoscope/compare/v0.11.0...HEAD
+[Unreleased]: https://github.com/cescomar/adoscope/compare/v0.12.0...HEAD
+[0.12.0]: https://github.com/cescomar/adoscope/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/cescomar/adoscope/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/cescomar/adoscope/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/cescomar/adoscope/compare/v0.8.0...v0.9.0

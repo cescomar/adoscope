@@ -15,6 +15,7 @@
   "SEC001 lab-generic-deploy",
   "SEC002 lab-azurerm-secret",
   "SEC003 adoscope-lab",
+  "SEC003 lab-protected [last-pusher]",
   "SEC007 lab-azurerm-certificate",
   "SEC008 lab-vg-secrets",
   "SEC009 lab-vg-plain",
@@ -33,5 +34,8 @@
   "SEC017 lab-protected: refs/heads/main [build]",
   "SEC019 lab-generic-deploy -> production",
   "SEC021 lab-feed",
-  "SEC022 lab-feed"
+  "SEC022 lab-feed",
+  "SEC023 lab-generic",
+  "SEC023 lab-generic-deploy",
+  "SEC023 lab-generic-used"
 ]

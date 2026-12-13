@@ -40,7 +40,7 @@ and resource roles in Azure DevOps.
 | Policies | `{project}/_apis/policy/configurations` | `vso.code` ([doc](https://learn.microsoft.com/en-us/rest/api/azure/devops/policy/configurations/list)) |
 | AgentQueues, QueuePermissions, AgentPools | `{project}/_apis/distributedtask/queues`, `_apis/distributedtask/pools`, agents | `vso.agentpools` ([doc](https://learn.microsoft.com/en-us/rest/api/azure/devops/distributedtask/pools/get-agent-pools)) |
 | UserEntitlements | `vsaex: _apis/userentitlements` | `vso.memberentitlementmanagement` ([doc](https://learn.microsoft.com/en-us/rest/api/azure/devops/memberentitlementmanagement/user-entitlements/search-user-entitlements)) |
-| AdminGroups | `vssps: _apis/graph/groups`, `graph/users`, `graph/memberships` | `vso.graph` ([doc](https://learn.microsoft.com/en-us/rest/api/azure/devops/graph/groups/list)) |
+| AdminGroups | `vssps: _apis/graph/groups`, `graph/users`, `graph/memberships`, `_apis/identities` (names of service identities) | `vso.graph` ([doc](https://learn.microsoft.com/en-us/rest/api/azure/devops/graph/groups/list)); identities: `vso.identity` ([doc](https://learn.microsoft.com/en-us/rest/api/azure/devops/ims/identities/read-identities)) |
 | ReleaseDefinitions | `vsrm: {project}/_apis/release/definitions` | `vso.release` ([doc](https://learn.microsoft.com/en-us/rest/api/azure/devops/release/definitions/list)) |
 | Extensions | `extmgmt: _apis/extensionmanagement/installedextensions` | `vso.extension` ([doc](https://learn.microsoft.com/en-us/rest/api/azure/devops/extensionmanagement/installed-extensions/list)) |
 | PersonalAccessTokens | `vssps: _apis/tokenadmin/personalaccesstokens/{user}` | `vso.tokenadministration` (see above) |

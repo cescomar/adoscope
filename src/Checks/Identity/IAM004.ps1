@@ -13,5 +13,6 @@
         foreach ($oversized in Get-AdoScopeOversizedAdminGroup -Group @(Get-AdoScopeScopedAdminGroup -Context $Context) -Scope project -MaxMembers $Parameters.maxMembers) {
             New-AdoScopeFinding -Project $oversized.Group['project'] -Resource $oversized.Group.principalName -ResourceId $oversized.Group.descriptor -Detail $oversized.Detail
         }
+        Get-AdoScopeEntraNote -Group @(Get-AdoScopeScopedAdminGroup -Context $Context | Where-Object { $_['scope'] -eq 'project' })
     }
 }

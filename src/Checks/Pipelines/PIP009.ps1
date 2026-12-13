@@ -4,7 +4,7 @@
     Category    = 'Pipelines'
     Standards   = @('CICD-SEC-4')
     Severity    = 'High'
-    Rationale   = 'Whoever can queue the pipeline can change this variable for that run. If a script or task uses it (inline script, argument, condition, target name), the person queuing chooses what runs or where it deploys without changing reviewed code, and this pipeline deploys to production. With adotaint facts (-PipelineFactsPath) for the pipeline, a variable they show expanded into a script or shell-parsed arguments is reported at the check severity: the person queuing then chooses code that runs. Otherwise adoscope has not seen the variable used (without facts it does not read the pipeline YAML; runtime parameters are never seen) and the finding is reported at unconfirmedSeverity.'
+    Rationale   = 'Whoever can queue the pipeline can change this variable for that run. If a script or task uses it (inline script, argument, condition, target name), the person queuing chooses what runs or where it deploys without changing reviewed code, and this pipeline deploys to production. With adotaint facts (-PipelineFactsPath) for the pipeline, a variable they show expanded into a script or shell-parsed arguments is reported at the check severity: the person queuing then chooses code that runs. Otherwise adoscope has not seen the variable used (without facts it does not read the pipeline YAML; runtime parameters are never seen) and the finding is reported at unconfirmedSeverity. When the project allows setting any variable at queue time ("Limit variables that can be set at queue time" off), the facts of adotaint v0.6.0+ name the variables a script reads that no YAML definition gives: each is reported, since whoever queues can set it.'
     Remediation = 'In the pipeline, Edit > Variables > the variable, clear "Let users override this value when running this pipeline". If a choice at queue time is needed, use a runtime parameter with a fixed list of values. Keep "Limit variables that can be set at queue time" on (SEC005): without it any variable can be set at queue time.'
     # A pipeline deploys to production as computed by Get-AdoScopeProductionPipeline (shared with PIP010).
     # criticalPipelines: other pipelines to treat the same way, as '<project GUID>/definition/<id>'.
@@ -23,21 +23,26 @@
     }
     Requires    = @('BuildDefinitions')
     # Without deployment records, criticalPipelines still names production pipelines: those are checked, the run is Partial.
-    Optional    = @('EnvironmentDeployments')
+    # Project settings: with enforceSettableVar off, any variable (not only those marked settable) can be set at queue time.
+    Optional    = @('EnvironmentDeployments', 'BuildGeneralSettings')
     Test        = {
         param($Context, $Parameters)
         $production = Get-AdoScopeProductionPipeline -Context $Context -Parameters $Parameters
         # Optional: without facts every finding is unconfirmed, as before facts existed.
         $facts = if ($Context.Collections['PipelineFacts']) { Get-AdoScopePipelineFact -Context $Context }
         $unknownVariables = 0
+        $settings = @{}
+        foreach ($s in @($Context.Collections['BuildGeneralSettings']?['Items'])) { if ($s -is [hashtable] -and $s['_project']?['id']) { $settings[[string]$s._project.id] = $s } }
+        $openWithoutFacts = 0
         foreach ($definition in @($Context.Collections.BuildDefinitions.Items)) {
             if ($definition -isnot [hashtable]) { continue }
             $key = "$($definition['project']?['id'])/definition/$($definition['id'])"
             if (-not $production.Pipelines.ContainsKey($key)) { continue }
             $variables = $definition['variables']
-            if ($variables -isnot [hashtable]) { continue }
             $match = if ($facts) { $facts.Match[$key] }
-            foreach ($name in @($variables.Keys | Sort-Object)) {
+            $revision = if ($match -and $match.Revision) { $match.Revision } else { 'unknown' }
+            $reported = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+            foreach ($name in @(if ($variables -is [hashtable]) { $variables.Keys | Sort-Object })) {
                 $v = $variables[$name]
                 if ($v -isnot [hashtable] -or -not $v.ContainsKey('allowOverride')) { $unknownVariables++; continue }   # a context collected before
                 if ($v.allowOverride -ne $true) { continue }
@@ -51,14 +56,32 @@
                 $inSinks = $match -and @($match.Pipeline.variablesInSinks | Where-Object { $_ -eq $name }).Count
                 $codeList = if ($match -and $match.Pipeline.ContainsKey('variablesInCodeSinks')) { $match.Pipeline.variablesInCodeSinks } elseif ($match) { $match.Pipeline.variablesInSinks }
                 $inScript = $match -and @($codeList | Where-Object { $_ -eq $name }).Count
-                $revision = if ($match -and $match.Revision) { $match.Revision } else { 'unknown' }
                 $evidence = if ($inScript) { " It is expanded into a script or shell-parsed arguments (adotaint, revision $revision)." }
                 elseif ($inSinks) { " It is passed as program arguments without a shell (adotaint, revision $revision): whoever queues can change those arguments, not run commands." }
                 else { '' }
+                $null = $reported.Add($name)
                 New-AdoScopeFinding -Project $definition['project']?['name'] -Resource $definition['name'] -ResourceId ([string]$definition['id']) -Key $name `
                     -Detail "$secret '$name' can be set when pipeline '$($definition['name'])' is queued; the pipeline $($production.Pipelines[$key]).$evidence" -Severity $(if (-not $inScript) { $Parameters.unconfirmedSeverity })
             }
+            # "Limit variables that can be set at queue time" off: any variable can be set when queuing. Only a
+            # name a script reads with no YAML definition in its scope (adotaint v0.6.0+, per use) is evidence;
+            # predefined variables are read-only. Settings unreadable for the project: unknown, not safe.
+            $s = $settings[[string]$definition['project']?['id']]
+            if (-not $s) {
+                if ($Context.Collections['BuildGeneralSettings']?['Status'] -eq 'Ok') { New-AdoScopeUnknown -Reason "pipeline settings of project '$($definition['project']?['name'])' are missing" }
+                continue
+            }
+            if ($s['enforceSettableVar'] -isnot [bool]) { New-AdoScopeUnknown -Reason "'Limit variables that can be set at queue time' of project '$($definition['project']?['name'])' is missing or malformed"; continue }
+            if ($s.enforceSettableVar) { continue }
+            if (-not $match -or -not $match.Pipeline.ContainsKey('undefinedVariablesInCodeSinks')) { $openWithoutFacts++; continue }
+            foreach ($name in @($match.Pipeline.undefinedVariablesInCodeSinks | Sort-Object -Unique)) {
+                if ($reported.Contains($name) -or $name -match '^(Build|System|Agent|Pipeline|Environment|Resources|Release|Common)\.') { continue }
+                $null = $reported.Add($name)
+                New-AdoScopeFinding -Project $definition['project']?['name'] -Resource $definition['name'] -ResourceId ([string]$definition['id']) -Key $name `
+                    -Detail "Variable '$name' can be set when pipeline '$($definition['name'])' is queued: project '$($definition['project']?['name'])' does not limit the variables that can be set at queue time (SEC005), and a script reads it with no YAML definition in scope (adotaint, revision $revision). The pipeline $($production.Pipelines[$key])."
+            }
         }
+        if ($openWithoutFacts) { New-AdoScopeUnknown -Reason "$openWithoutFacts production pipeline(s) in projects where any variable can be set at queue time have no adotaint v0.6.0+ facts: the variables their scripts read cannot be listed" }
         foreach ($reason in $production.Unknown) { New-AdoScopeUnknown -Reason $reason }
         if ($unknownVariables) { New-AdoScopeUnknown -Reason "$unknownVariables variable(s) of critical pipelines without the queue-time setting (context collected before it was kept)" }
         if ($facts -and $facts.Note) { [pscustomobject]@{ PSTypeName = 'AdoScope.Note'; Message = $facts.Note } }

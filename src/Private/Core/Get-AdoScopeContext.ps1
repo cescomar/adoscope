@@ -85,6 +85,9 @@ function Get-AdoScopeContext {
         [Parameter(Mandatory)][AllowEmptyCollection()][string[]]$Collection,
         # Restrict to these project names; all projects when empty.
         [string[]]$Project,
+        # Projects (names or GUIDs) the audit identity should see when no -Project restricts the scope:
+        # one not visible makes the project collections Partial instead of reading as an empty project.
+        [string[]]$ExpectedProject,
         [ValidateRange(1, 16)][int]$ThrottleLimit = 1
     )
 
@@ -105,7 +108,17 @@ function Get-AdoScopeContext {
     if (-not $projects) {
         Write-Warning (ConvertTo-AdoScopeLogText "Organization '$Organization' returned no visible project: the audit identity may lack project read access; project-level checks will be NotEvaluated.")
     }
+    # An explicit -Project list is already enforced above; outside it, expected projects are out of scope, not denied.
+    $missing = @(if (-not $Project) {
+        @($ExpectedProject | Where-Object { $_ } | Where-Object { $e = $_; -not @($projects | Where-Object { $_.name -eq $e -or $_.id -eq $e }).Count } | Sort-Object -Unique)
+    })
     $context.Collections.Projects = @{ Status = 'Ok'; Items = $projects; Error = $null }
+    if ($missing) {
+        $message = "expected project(s) not visible to the audit identity: $($missing -join ', ')"
+        Write-Warning (ConvertTo-AdoScopeLogText "Organization '$Organization': $message; checks that read them are Partial.")
+        $context.Collections.Projects = @{ Status = 'Partial'; Items = $projects; Error = Protect-AdoScopeText $message; UnreadProjects = $missing }
+    }
+    $hidden = @($missing | ForEach-Object { [pscustomobject]@{ Project = $_; Exception = [System.Exception]::new('Expected project not visible to the audit identity.'); Whole = $true } })
 
     $names = @($script:ProjectCollectors.Keys | Where-Object { $_ -in $Collection })
     if ($names -and $projects) {
@@ -127,7 +140,7 @@ function Get-AdoScopeContext {
                             }) }
                     }
                 })
-            $context.Collections[$name] = ConvertTo-AdoScopeCollection -Name $name -Item @($data | ForEach-Object { $_.Items }) -Failure @($data | ForEach-Object { $_.Errors }) -ProjectCount $projects.Count
+            $context.Collections[$name] = ConvertTo-AdoScopeCollection -Name $name -Item @($data | ForEach-Object { $_.Items }) -Failure (@($data | ForEach-Object { $_.Errors }) + $hidden) -ProjectCount ($projects.Count + $missing.Count)
         }
     }
 

@@ -39,3 +39,20 @@ function Get-AdoScopeScopedAdminGroup {
         $_ -is [hashtable] -and ($_['scope'] -ne 'project' -or $_['project'] -in $projects)
     }
 }
+
+function Get-AdoScopeEntraNote {
+    <#
+    .SYNOPSIS
+        A note when administrator groups include Entra ID groups: Azure DevOps lists a member of
+        an Entra group only after that person has signed in, so counts and lists cover the
+        identities visible to Azure DevOps, not the Entra group. A platform limit, not a gap.
+    #>
+    [CmdletBinding()]
+    [OutputType([pscustomobject])]
+    param([Parameter(Mandatory)][AllowEmptyCollection()][object[]]$Group)
+
+    $with = @($Group | Where-Object { $_ -is [hashtable] -and ($_['entraGroups'] -as [int]) -gt 0 })
+    if ($with) {
+        [pscustomobject]@{ PSTypeName = 'AdoScope.Note'; Message = "$($with.Count) administrator group(s) include Entra ID groups: only their members who have signed in to Azure DevOps are visible here, not the whole Entra group." }
+    }
+}

@@ -8,6 +8,7 @@ function Import-AdoScopeConfig {
         @{
             Organization = 'fabrikam'
             Projects     = @('web', 'api')
+            ExpectedProjects = @('web', 'api', 'data')   # whole-organization audits (no Projects): names or GUIDs the identity must see, else Partial
             Checks       = @{
                 Disabled   = @('HYG001')
                 Parameters = @{ HYG001 = @{ days = 60 } }
@@ -30,7 +31,7 @@ function Import-AdoScopeConfig {
 
     $raw = if ($Path) { Import-PowerShellDataFile -LiteralPath $Path } else { @{} }
     $where = "Config '$Path'"
-    Assert-AdoScopeConfigKey -Table $raw -Allowed 'Organization', 'Projects', 'Checks', 'Suppressions', 'BaselineExpires' -Where $where
+    Assert-AdoScopeConfigKey -Table $raw -Allowed 'Organization', 'Projects', 'ExpectedProjects', 'Checks', 'Suppressions', 'BaselineExpires' -Where $where
     $checks = if ($raw['Checks']) { $raw.Checks } else { @{} }
     Assert-AdoScopeConfigKey -Table $checks -Allowed 'Disabled', 'Parameters', 'Severity' -Where "$where Checks"
 
@@ -39,6 +40,7 @@ function Import-AdoScopeConfig {
     $config = @{
         Organization = $raw['Organization']
         Projects     = @($raw['Projects'] | Where-Object { $_ })
+        ExpectedProjects = @($raw['ExpectedProjects'] | Where-Object { $_ })
         Disabled     = @($checks['Disabled'] | Where-Object { $_ })
         Parameters   = if ($checks['Parameters']) { $checks.Parameters } else { @{} }
         Severity     = if ($checks['Severity']) { $checks.Severity } else { @{} }

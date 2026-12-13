@@ -48,9 +48,13 @@ catch {
 
 $expected = @(Get-Content -LiteralPath $ExpectedPath -Raw | ConvertFrom-Json |
         ForEach-Object { $_.Replace('{organization}', $Organization) } | Sort-Object -Unique)
+# Organization-scope findings (no Project: AGT006, AGT007, SEC024, IAM001-IAM010 on collection groups) are not compared:
+# the lab organization has pools and members outside the lab project. Check them by hand before a release.
 $actual = @($report.Findings | Where-Object Project -eq $ProjectName | ForEach-Object {
         $label = "$($_.CheckId) $($_.Resource)"
-        if ($_.CheckId -in 'SEC017', 'PIP008') { "$label [$((($_.Key) -split ':', 2)[0])]" } else { $label }
+        if ($_.CheckId -in 'SEC017', 'PIP008') { "$label [$((($_.Key) -split ':', 2)[0])]" }
+        elseif ($_.CheckId -in 'SEC003', 'SEC006', 'PIP005' -and $_.Key) { "$label [$($_.Key)]" }   # one finding per requirement
+        else { $label }
     } | Sort-Object -Unique)
 $missing = @($expected | Where-Object { $_ -notin $actual })
 $unexpected = @($actual | Where-Object { $_ -notin $expected })

@@ -159,7 +159,7 @@ function Get-AdoScopeAuditContext {
     $auth = Resolve-AdoScopeAuth -AccessToken $AccessToken -Pat $Pat
     Write-Verbose "Authenticated with $($auth.Source)."
     $required = @($Check | ForEach-Object { $_.Requires; $_['Optional'] } | Where-Object { $_ } | Sort-Object -Unique)
-    $context = Get-AdoScopeContext -Organization (ConvertTo-AdoScopeOrganization $org) -Auth $auth -Collection $required -Project $projects -ThrottleLimit $ThrottleLimit
+    $context = Get-AdoScopeContext -Organization (ConvertTo-AdoScopeOrganization $org) -Auth $auth -Collection $required -Project $projects -ExpectedProject $Config.ExpectedProjects -ThrottleLimit $ThrottleLimit
     if ($SaveContextPath) { $context | ConvertTo-Json -Depth 100 | Set-Content -LiteralPath $SaveContextPath -Encoding utf8NoBOM -ErrorAction Stop }
     $context
 }

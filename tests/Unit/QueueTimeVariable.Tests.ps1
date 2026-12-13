@@ -26,7 +26,7 @@ Describe 'PIP009 variable settable at queue time on a pipeline that deploys to p
             $script:guid = '875a82c7-875c-4866-8d69-e23b899cc5a9'
             # Deployments: definition ids deployed recently, whole records, or 'unreadable'. Variables: name -> allowOverride ($null: old context).
             function Invoke-Pip009 {
-                param([object[]]$Deployments = @(8), [string]$Environment = 'production', [hashtable]$Variables = @{ Target = $true }, [hashtable]$Parameters = @{}, $Truncated = $false)
+                param([object[]]$Deployments = @(8), [string]$Environment = 'production', [hashtable]$Variables = @{ Target = $true }, [hashtable]$Parameters = @{}, $Truncated = $false, $SettableVar = $true)
                 $project = @{ id = $script:guid; name = 'web' }
                 $vars = @{}
                 foreach ($n in $Variables.Keys) { $vars[$n] = if ($null -eq $Variables[$n]) { @{ isSecret = $false } } else { @{ isSecret = $false; allowOverride = $Variables[$n] } } }
@@ -37,6 +37,7 @@ Describe 'PIP009 variable settable at queue time on a pipeline that deploys to p
                         Projects               = @{ Status = 'Ok'; Items = @($project) }
                         BuildDefinitions       = @{ Status = 'Ok'; Items = @(@{ id = 8; name = 'deploy'; project = $project; variables = $vars }) }
                         EnvironmentDeployments = @{ Status = 'Ok'; Items = @(@{ id = 7; name = $Environment; _project = $project; _deployments = $records; _deploymentsTruncated = $Truncated }) }
+                        BuildGeneralSettings   = @{ Status = 'Ok'; Items = @(@{ enforceSettableVar = $SettableVar; _project = $project }) }
                     } }
                 Invoke-AdoScopeCheck -Context $context -Check $check -Parameters @{ PIP009 = $Parameters }
             }

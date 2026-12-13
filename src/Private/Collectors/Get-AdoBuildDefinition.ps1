@@ -41,6 +41,8 @@ function Get-AdoBuildDefinition {
                     @{
                         triggerType = $_['triggerType']
                         forks       = if ($forks -is [hashtable]) { @{ enabled = $forks['enabled']; allowSecrets = $forks['allowSecrets']; allowFullAccessToken = $forks['allowFullAccessToken'] } } else { $null }
+                        # Pull request trigger: a team member's comment required before a build (SEC006).
+                        isCommentRequiredForPullRequest = $_['isCommentRequiredForPullRequest']
                     }
                 })
             variables   = ConvertTo-AdoScopeVariableSummary -Variable $d['variables']
