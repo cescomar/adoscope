@@ -137,13 +137,13 @@ Describe 'Invoke-AdoScopeRequest' {
         Should -Invoke Start-Sleep -ModuleName adoscope -Times 1 -Exactly -ParameterFilter { $Seconds -eq 3 }
     }
 
-    It 'gives up after 5 attempts with exponential backoff' {
+    It 'gives up after 5 attempts with exponential backoff and jitter' {
         Mock Start-Sleep -ModuleName adoscope {}
         Mock Invoke-WebRequest -ModuleName adoscope { New-Response 503 '{"message":"busy"}' }
         { InModuleScope adoscope -Parameters @{ U = $uri; A = $auth } { param($U, $A) Invoke-AdoScopeRequest -Uri $U -Auth $A } } |
             Should -Throw '*HTTP 503*'
         Should -Invoke Invoke-WebRequest -ModuleName adoscope -Times 5 -Exactly
-        Should -Invoke Start-Sleep -ModuleName adoscope -Times 1 -Exactly -ParameterFilter { $Seconds -eq 16 }
+        Should -Invoke Start-Sleep -ModuleName adoscope -Times 1 -Exactly -ParameterFilter { $Seconds -ge 16 -and $Seconds -le 20 }
     }
 
     It 'caps long Retry-After waits and warns for HTTP <Status>' -ForEach @(@{ Status = 200 }, @{ Status = 429 }) {

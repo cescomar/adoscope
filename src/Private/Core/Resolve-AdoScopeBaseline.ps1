@@ -3,7 +3,8 @@ function Resolve-AdoScopeBaseline {
     .SYNOPSIS
         Marks findings already present in a previous adoscope JSON report or baseline file
         (-BaselineOutPath) with InBaseline = $true and returns a summary:
-          New         findings not in the baseline (what a CI gate should block)
+          New         findings not in the baseline, or whose severity rose since it was written
+                      (what a CI gate should block)
           Existing    open findings already in the baseline (accepted debt); with New, adds up to
                       the open findings (suppressed ones are in neither)
           Resolved    baseline findings gone although the run could have seen them: the check
@@ -33,7 +34,12 @@ function Resolve-AdoScopeBaseline {
     $current = [System.Collections.Generic.HashSet[string]]::new()
     foreach ($f in @($Report.Findings)) {
         $null = $current.Add($f.$field)
-        $f.InBaseline = $known.ContainsKey($f.$field)
+        # A finding accepted at Medium is not accepted at High: schema 2 baselines record
+        # severities since 0.11.0. Older ones, and schema 0/1 (one fingerprint for several
+        # items), accept any severity, as before.
+        $old = $known[$f.$field]
+        $f.InBaseline = $null -ne $old -and -not ($previous.Schema -ge 2 -and $old['Severity'] -in $script:Severities -and
+            $script:Severities.IndexOf([string]$f.Severity) -gt $script:Severities.IndexOf([string]$old['Severity']))
     }
     $status = @{}; foreach ($c in @($Report.Checks)) { $status[$c.CheckId] = $c.Status }
     $now = @{}; foreach ($r in @($Report.Rules)) { $now[$r.Id] = ConvertTo-AdoScopeComparable $r.Parameters }
@@ -93,7 +99,7 @@ function Read-AdoScopeBaseline {
     [OutputType([pscustomobject])]
     param([Parameter(Mandatory)][string]$Path, [Parameter(Mandatory)][string]$Organization)
 
-    $data = Get-Content -LiteralPath $Path -Raw | ConvertFrom-Json -AsHashtable -Depth 100
+    $data = Get-Content -LiteralPath $Path -Raw -ErrorAction Stop | ConvertFrom-Json -AsHashtable -Depth 100
     if ($data -isnot [hashtable] -or $data['Tool'] -ne 'adoscope' -or -not $data.ContainsKey('Findings')) {
         throw "Baseline '$Path' is not an adoscope JSON report or baseline (create one with -JsonPath or -BaselineOutPath)."
     }

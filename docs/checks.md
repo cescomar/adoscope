@@ -619,9 +619,9 @@ Standards: [OWASP Top 10 CI/CD Security Risks](https://owasp.org/www-project-top
 
 **Parameters** (defaults):
 
-- `nameExclusions` = `@('*url', '*uri', '*endpoint', '*id', '*name', '*path', '*type', '*scope', '*expiry', '*expiration', '*length', '*header', '*audience', '*issuer')`
+- `nameExclusions` = `@('*url', '*uri', '*endpoint', '*id', '*name', '*path', '*type', '*scope', '*expiry', '*expiration', '*length', '*header', '*audience', '*issuer', '*lifetime', '*ttl')`
 - `nameOnlySeverity` = `High`
-- `namePatterns` = `@('*pat', '*pat_*', '*password*', '*passwd*', '*pwd*', '*secret*', '*token*', '*apikey*', '*api_key*', '*connectionstring*', '*privatekey*')`
+- `namePatterns` = `@('*pat', '*pat_*', '*password*', '*passwd*', '*pwd*', '*secret*', '*token*', '*apikey*', '*api_key*', '*connectionstring*', '*privatekey*', '*credential*', '*passphrase*')`
 
 ## SEC010
 
@@ -649,9 +649,9 @@ Standards: [OWASP Top 10 CI/CD Security Risks](https://owasp.org/www-project-top
 
 **Parameters** (defaults):
 
-- `nameExclusions` = `@('*url', '*uri', '*endpoint', '*id', '*name', '*path', '*type', '*scope', '*expiry', '*expiration', '*length', '*header', '*audience', '*issuer')`
+- `nameExclusions` = `@('*url', '*uri', '*endpoint', '*id', '*name', '*path', '*type', '*scope', '*expiry', '*expiration', '*length', '*header', '*audience', '*issuer', '*lifetime', '*ttl')`
 - `nameOnlySeverity` = `High`
-- `namePatterns` = `@('*pat', '*pat_*', '*password*', '*passwd*', '*pwd*', '*secret*', '*token*', '*apikey*', '*api_key*', '*connectionstring*', '*privatekey*')`
+- `namePatterns` = `@('*pat', '*pat_*', '*password*', '*passwd*', '*pwd*', '*secret*', '*token*', '*apikey*', '*api_key*', '*connectionstring*', '*privatekey*', '*credential*', '*passphrase*')`
 
 ## SEC012
 
@@ -667,9 +667,9 @@ Standards: [OWASP Top 10 CI/CD Security Risks](https://owasp.org/www-project-top
 
 **Parameters** (defaults):
 
-- `nameExclusions` = `@('*url', '*uri', '*endpoint', '*id', '*name', '*path', '*type', '*scope', '*expiry', '*expiration', '*length', '*header', '*audience', '*issuer')`
+- `nameExclusions` = `@('*url', '*uri', '*endpoint', '*id', '*name', '*path', '*type', '*scope', '*expiry', '*expiration', '*length', '*header', '*audience', '*issuer', '*lifetime', '*ttl')`
 - `nameOnlySeverity` = `High`
-- `namePatterns` = `@('*pat', '*pat_*', '*password*', '*passwd*', '*pwd*', '*secret*', '*token*', '*apikey*', '*api_key*', '*connectionstring*', '*privatekey*')`
+- `namePatterns` = `@('*pat', '*pat_*', '*password*', '*passwd*', '*pwd*', '*secret*', '*token*', '*apikey*', '*api_key*', '*connectionstring*', '*privatekey*', '*credential*', '*passphrase*')`
 
 ## SEC013
 
@@ -811,7 +811,7 @@ Standards: [OWASP Top 10 CI/CD Security Risks](https://owasp.org/www-project-top
 
 **Parameters** (defaults):
 
-- `allowedUpstreams` = `@('https://registry.npmjs.org/*', 'https://api.nuget.org/*', 'https://pypi.org/*', 'https://repo.maven.apache.org/*', 'https://index.crates.io/*', 'https://www.powershellgallery.com/*')`
+- `allowedUpstreams` = `@('https://registry.npmjs.org/*', 'https://api.nuget.org/*', 'https://pypi.org/*', 'https://repo.maven.apache.org/*', 'https://index.crates.io/*', 'https://www.powershellgallery.com/*', 'https://plugins.gradle.org/m2/*')`
 
 ## SEC022
 

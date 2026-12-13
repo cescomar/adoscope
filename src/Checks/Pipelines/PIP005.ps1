@@ -17,7 +17,9 @@
                 if (-not @($Parameters.productionPatterns | Where-Object { $name -like $_ })) { continue }
                 # Only meaningful when someone must approve; PIP004 covers stages without manual approval.
                 $manual = @($stage['approvals'] | Where-Object { $_ -is [hashtable] -and $_['isAutomated'] -ne $true })
-                if (-not $manual -or $stage['releaseCreatorCanBeApprover'] -ne $true) { continue }
+                if (-not $manual) { continue }
+                if ($stage['releaseCreatorCanBeApprover'] -isnot [bool]) { New-AdoScopeUnknown -Reason "approval settings of stage '$name' of release '$($definition.name)' are missing or malformed"; continue }
+                if (-not $stage['releaseCreatorCanBeApprover']) { continue }
                 New-AdoScopeFinding -Project $definition['project']?['name'] -Resource "$($definition.name)/$name" -ResourceId "$($definition.id)/$($stage['id'])" `
                     -Detail "Stage '$name' of release '$($definition.name)' lets the release creator approve it."
             }

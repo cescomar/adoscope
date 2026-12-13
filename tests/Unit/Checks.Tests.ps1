@@ -11,7 +11,7 @@ BeforeAll {
 
 Describe 'Built-in checks' {
     It '<Id> flags exactly the non-compliant resources' -ForEach @(
-        @{ Id = 'SEC001'; Expected = @('api-generic', 'web-azure-secret') }
+        @{ Id = 'SEC001'; Expected = @('api-generic', 'web-azure-secret'); Status = 'Partial' }   # api-minimal: no permission summary, unknown
         @{ Id = 'SEC002'; Expected = @('web-azure-legacy', 'web-azure-secret') }   # shared connection reported once
         @{ Id = 'SEC003'; Expected = @('api-gw', 'api-svc', 'web-lib') }           # not blocking / self-approval / other project's policy
         @{ Id = 'SEC004'; Expected = @('data') }
@@ -20,7 +20,7 @@ Describe 'Built-in checks' {
         @{ Id = 'SEC007'; Expected = @('web-azure-cert') }
         @{ Id = 'SEC008'; Expected = @('api-kv', 'web-secrets') }                 # open group without secrets is fine
         @{ Id = 'SEC009'; Expected = @('api-config', 'api-config') }               # one finding per exposed variable
-        @{ Id = 'SEC010'; Expected = @('signing.pfx') }
+        @{ Id = 'SEC010'; Expected = @('signing.pfx'); Status = 'Partial' }   # minimal.key: no permission summary, unknown
         @{ Id = 'SEC011'; Expected = @('api-never-new', 'web-ci') }              # secret NugetKey and plain BuildConfig not flagged
         @{ Id = 'SEC012'; Expected = @('web-release', 'web-release') }           # definition and stage variables; secret and TokenUrl skipped
         @{ Id = 'SEC013'; Expected = @('Api Proxy', 'Auto Merge', 'Extension Admin') }   # extension_manage and user_impersonation count; read-only, data-store, disabled, built-in and trusted skipped

@@ -160,7 +160,7 @@ function Get-AdoScopeAuditContext {
     Write-Verbose "Authenticated with $($auth.Source)."
     $required = @($Check | ForEach-Object { $_.Requires; $_['Optional'] } | Where-Object { $_ } | Sort-Object -Unique)
     $context = Get-AdoScopeContext -Organization (ConvertTo-AdoScopeOrganization $org) -Auth $auth -Collection $required -Project $projects -ThrottleLimit $ThrottleLimit
-    if ($SaveContextPath) { $context | ConvertTo-Json -Depth 100 | Set-Content -LiteralPath $SaveContextPath -Encoding utf8NoBOM }
+    if ($SaveContextPath) { $context | ConvertTo-Json -Depth 100 | Set-Content -LiteralPath $SaveContextPath -Encoding utf8NoBOM -ErrorAction Stop }
     $context
 }
 
@@ -237,9 +237,9 @@ function Write-AdoScopeReportOutput {
     [CmdletBinding()]
     param([Parameter(Mandatory)][pscustomobject]$Report, [string]$JsonPath, [string]$SarifPath, [string]$HtmlPath, [string]$BaselineOutPath, [switch]$Quiet)
 
-    if ($JsonPath) { Set-Content -LiteralPath $JsonPath -Value (ConvertTo-AdoScopeJsonReport -Report $Report) -Encoding utf8NoBOM }
-    if ($SarifPath) { Set-Content -LiteralPath $SarifPath -Value (ConvertTo-AdoScopeSarifReport -Report $Report) -Encoding utf8NoBOM }
-    if ($HtmlPath) { Set-Content -LiteralPath $HtmlPath -Value (ConvertTo-AdoScopeHtmlReport -Report $Report) -Encoding utf8NoBOM }
-    if ($BaselineOutPath) { Set-Content -LiteralPath $BaselineOutPath -Value (ConvertTo-AdoScopeBaselineJson -Report $Report) -Encoding utf8NoBOM }
+    if ($JsonPath) { Set-Content -LiteralPath $JsonPath -Value (ConvertTo-AdoScopeJsonReport -Report $Report) -Encoding utf8NoBOM -ErrorAction Stop }
+    if ($SarifPath) { Set-Content -LiteralPath $SarifPath -Value (ConvertTo-AdoScopeSarifReport -Report $Report) -Encoding utf8NoBOM -ErrorAction Stop }
+    if ($HtmlPath) { Set-Content -LiteralPath $HtmlPath -Value (ConvertTo-AdoScopeHtmlReport -Report $Report) -Encoding utf8NoBOM -ErrorAction Stop }
+    if ($BaselineOutPath) { Set-Content -LiteralPath $BaselineOutPath -Value (ConvertTo-AdoScopeBaselineJson -Report $Report) -Encoding utf8NoBOM -ErrorAction Stop }
     if (-not $Quiet) { Show-AdoScopeConsoleReport -Report $Report }
 }

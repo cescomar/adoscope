@@ -92,8 +92,13 @@ function Get-AdoScopeContext {
     # Auth failures surface here and are terminating: nothing else would work.
     $projects = @(Get-AdoProject -Organization $Organization -Auth $Auth)
     if ($Project) {
-        $unknown = @($Project | Where-Object { $_ -notin $projects.name })
-        if ($unknown) { throw "Unknown project(s) in organization '$Organization': $($unknown -join ', ')." }
+        # Names enumerated explicitly: under StrictMode an empty list has no 'name' property.
+        $visible = @($projects | ForEach-Object { $_.name })
+        $unknown = @($Project | Where-Object { $_ -notin $visible })
+        if ($unknown) {
+            $why = if (-not $visible) { ' The organization returned no visible project: the audit identity may lack project read access.' } else { '' }
+            throw "Unknown project(s) in organization '$Organization': $($unknown -join ', ').$why"
+        }
         $projects = @($projects | Where-Object { $_.name -in $Project })
     }
     # The projects API answers 200 with an empty list, not 403, to an identity without project read access.

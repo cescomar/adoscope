@@ -14,7 +14,7 @@ Every finding explains **why it matters** and **how to fix it**, and every secur
 check is mapped to the [OWASP Top 10 CI/CD Security Risks](https://owasp.org/www-project-top-10-ci-cd-security-risks/).
 
 ```
-adoscope 0.10.0 - organization 'fabrikam' - data collected 2026-11-28 09:12 UTC (Live), 12 project(s)
+adoscope 0.11.0 - organization 'fabrikam' - data collected 2026-11-28 09:12 UTC (Live), 12 project(s)
 
 Critical (1)
   [SEC011] Credential stored as a plain-text variable in a pipeline definition (1)
@@ -151,7 +151,10 @@ repositories that hold YAML pipelines under `resources.repositories` and their a
 `pipelineRepositories` parameter. Each is checked out, read by a pinned and checksum-verified
 adotaint with its repository id and checked-out commit (`--repository-id`, `--revision`:
 adotaint takes them from the environment only for the pipeline's own checkout), and passed to
-adoscope; an adotaint error (exit 3) stops the run before the audit.
+adoscope; an adotaint error (exit 3) stops the run before the audit. Pipelines that use
+templates from another repository (`template: x.yml@templates`) need that repository too:
+list it in `templateCheckouts` and map the alias per pipeline repository in
+`templateRepositories`; without it their facts stay Partial (`ExternalTemplate`), never clean.
 
 ## How it works
 
@@ -175,9 +178,9 @@ Requires PowerShell 7.2+ on Windows, Linux or macOS (use a [supported release](h
 7.2 is out of support). No other dependencies.
 
 ```powershell
-Install-PSResource adoscope -Version 0.10.0    # or: Install-Module adoscope -RequiredVersion 0.10.0
+Install-PSResource adoscope -Version 0.11.0    # or: Install-Module adoscope -RequiredVersion 0.11.0
 Import-Module adoscope
-# Without the Gallery: git clone --branch v0.10.0 --depth 1 https://github.com/cescomar/adoscope.git
+# Without the Gallery: git clone --branch v0.11.0 --depth 1 https://github.com/cescomar/adoscope.git
 #                      Import-Module ./adoscope/adoscope.psd1
 
 # Credentials, first match wins: -AccessToken, -Pat, $env:AZURE_DEVOPS_EXT_PAT,
@@ -206,14 +209,19 @@ Invoke-AdoScope -ContextPath ./context.json -ConfigPath ./adoscope.config.psd1
 download and open it in a browser to try the filters). No real organization data.*
 
 Projects are collected 4 at a time by default (`-ThrottleLimit 1..16`). Expired Azure CLI /
-Az tokens are renewed automatically during long audits.
+Az tokens are renewed during long audits, from the same source the audit started with.
+Throttling, server errors and dropped connections are retried with backoff.
 
 **Permissions.** The identity needs read access to what is audited. Organization-wide
 data (agent pools, user licenses, administrator groups, personal access tokens, audit
 streams: "View audit log", and the Audit Log (Read) scope for a PAT; feeds: the Packaging
 (Read) scope for a PAT) and
 pipeline permissions usually require Project Collection Administrator or equivalent
-read rights. Whatever it cannot read is listed with the API called and the checks
+read rights. [docs/permissions.md](docs/permissions.md) lists the endpoint and documented
+token scope of every collection; two of them document scopes that can also change data:
+the personal access token inventory (`vso.tokenadministration`, IAM006–IAM009) and
+environments (`vso.environment_manage`, PIP001/002/006/008/009/010, SEC019). Disabling those
+checks also stops the reads. Whatever it cannot read is listed with the API called and the checks
 affected, instead of passing silently. To see what a given identity can read, and how
 long each collection takes, run `./tools/Measure-AdoScope.ps1 -Organization <org>`: it
 writes anonymous numbers only (status, counts, seconds, HTTP requests and error codes per
@@ -257,7 +265,18 @@ baseline was written is not accepted debt: it comes back when its suppression ex
 
 A known finding counts as *resolved* only when the run could have seen it (check fully
 evaluated, project in scope, same parameters). One that vanished because of a 403, a
-narrower scope or a changed threshold is reported as *unverified*, never as fixed.
+narrower scope or a changed threshold is reported as *unverified*, never as fixed. A known
+finding whose severity rose since the baseline (for example once facts show the variable in a
+script) counts as new.
+
+**Upgrading from 0.10:** expect new Partial results where data was missing and used to read as
+compliant (SEC001, SEC003, SEC005, SEC008, SEC010, PIP005, queues without pool metadata, users
+without descriptor in the token inventory), and new SEC009/SEC011/SEC012 findings for Entra ID
+client secrets, SAS signatures, fine-grained GitHub tokens, PEM private keys and names with
+"credential" or "passphrase". The default parameters of SEC009, SEC011, SEC012 and SEC021
+changed, so their resolved findings show as unverified once. With adotaint v0.5.0 facts PIP009
+no longer reports variables the YAML defines at pipeline level. Write a new baseline with
+`-BaselineOutPath` after reviewing.
 
 **Upgrading from 0.9:** generate the facts with adotaint v0.3.0 or later (the template does,
 pinned) to get per-pool AGT005 findings and Medium PIP009/PIP010 for input passed only as
@@ -339,10 +358,11 @@ the commit SHA of a release, applies your config and baseline, and publishes JSO
 and HTML reports as a pipeline artifact. Copy it into a private repository next to
 `adoscope.config.psd1`.
 
-**GitHub Actions**, with a read-only PAT stored as a secret:
+**GitHub Actions**, with a read-only PAT stored as a secret (`-Quiet` keeps the console
+report, with names anyone in the organization can choose, out of the log):
 
 ```yaml
-- run: ./adoscope.ps1 -Organization fabrikam -SarifPath adoscope.sarif
+- run: ./adoscope.ps1 -Organization fabrikam -SarifPath adoscope.sarif -Quiet
   shell: pwsh
   env:
     AZURE_DEVOPS_EXT_PAT: ${{ secrets.ADO_READ_PAT }}

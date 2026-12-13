@@ -28,15 +28,20 @@ function Get-AdoRepositoryActivity {
     # ponytail: one commits call per repository; batch via Git stats if orgs with thousands of repos get slow.
     foreach ($repo in Get-AdoRepository -Organization $Organization -Auth $Auth -Project $Project) {
         if (-not $repo['defaultBranch'] -or $repo['isDisabled']) { continue }
-        $uri = Get-AdoScopeApiUri -Organization $Organization -Path "$($Project.id)/_apis/git/repositories/$($repo.id)/commits" `
-            -Query @{ 'searchCriteria.$top' = 1 }
-        $last = (Invoke-AdoScopeRequest -Uri $uri -Auth $Auth).Content?['value'] | Select-Object -First 1
-        @{
+        $item = @{
             id             = $repo.id
             name           = $repo.name
             defaultBranch  = $repo.defaultBranch
-            lastCommitDate = ${last}?['committer']?['date']
+            lastCommitDate = $null
             _project       = @{ id = $Project.id; name = $Project.name }
         }
+        # One repository that cannot be read marks only itself; the others are still read.
+        Add-AdoScopeEnrichment -Item $item -Key 'lastCommitDate' -What 'last commit' -Value {
+            $uri = Get-AdoScopeApiUri -Organization $Organization -Path "$($Project.id)/_apis/git/repositories/$($repo.id)/commits" `
+                -Query @{ 'searchCriteria.$top' = 1 }
+            $last = (Invoke-AdoScopeRequest -Uri $uri -Auth $Auth).Content?['value'] | Select-Object -First 1
+            ${last}?['committer']?['date']
+        }
+        $item
     }
 }

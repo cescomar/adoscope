@@ -5,6 +5,71 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-13
+
+Companion release of [adotaint](https://github.com/cescomar/adotaint) v0.5.0.
+
+Expect new Partial results and new credential findings against an existing baseline: data
+that was missing used to read as compliant, and several credential formats were not
+recognized. The default parameters of SEC009, SEC011, SEC012 and SEC021 changed, so their
+resolved findings show as unverified once.
+
+### Security
+
+- PEM private keys were neither redacted nor recognized: a key in an error message or log
+  line was printed, and one stored as a plain-text variable was reported by its name at most.
+  The whole block, header to footer, is now redacted and counts as a credential value
+  (SEC009, SEC011, SEC012), like Entra ID client secrets, SAS signatures and fine-grained
+  GitHub tokens, also new.
+- The response cache kept the whole HTTP response, which still referenced the request and
+  its Authorization header, for the duration of a project or of the organization phase. Only
+  the status, the headers read and the body text are kept now.
+- Text written to a console or CI log turns control characters (a lone carriage return,
+  escape sequences) into `?`, so a name cannot start a workflow command or rewrite the
+  terminal.
+
+### Added
+
+- `docs/permissions.md`: endpoint and documented token scope of every collection, with the
+  two that document scopes able to change data (`vso.tokenadministration` for the token
+  inventory, `vso.environment_manage` for environments) and the checks behind them.
+- `templates/azure-pipelines.yml`: `templateCheckouts` and `templateRepositories` map the
+  template repositories each pipeline repository includes, so their facts are complete
+  instead of Partial (`ExternalTemplate`).
+- Baseline files record each finding's severity: a finding whose severity rose since the
+  baseline counts as new.
+
+### Changed
+
+- `templates/azure-pipelines.yml` and the nightly lab use adotaint v0.5.0; the template is
+  pinned to the commit of release v0.11.0.
+- PIP009 does not report a variable the YAML defines at pipeline level outside conditional
+  branches (adotaint v0.5.0 facts `yamlVariables`): a queue-time value cannot override it.
+- SEC009, SEC011, SEC012: names with `credential` or `passphrase` suggest a credential;
+  `*lifetime` and `*ttl` names do not (a value in a credential format still does).
+- Requests are retried on 500, 502, 504, dropped connections and timeouts (not only 429 and
+  503), with jitter, never sooner than `Retry-After`. A token refresh uses the source the
+  audit started with and, once failed, is not attempted again on every request.
+
+### Fixed
+
+- Name patterns (production environments, pools, scopes) followed the system culture: under
+  tr-TR, `PRODUCTION` or `LIVE` did not match and production findings disappeared while the
+  checks stayed Evaluated. Checks now run under the invariant culture.
+- Missing data read as compliant: SEC005 with one setting missing; SEC001, SEC008, SEC010
+  without the pipeline permission summary; PIP005 without the creator-approval flag; SEC003
+  with a deleted policy, a policy without `creatorVoteCounts`, or a scope that matches the
+  default branch only when case is ignored. All are now unknown (Partial) or a finding.
+- Collections dropped what they could not identify: a licensed user without descriptor in
+  the token inventory, a queue without pool metadata; both now make the collection Partial.
+  One unreadable repository no longer stops the activity reads of its project.
+- A strict list page whose `count` contradicts its items is rejected instead of read as
+  proof.
+- SEC021: the Gradle Plugins upstream that Azure Artifacts offers is allowed by default.
+- `-Project` with no visible project reports the visibility problem instead of a StrictMode
+  error; report and context files that cannot be written stop `Invoke-AdoScope`; the module
+  loads from a path containing brackets.
+
 ## [0.10.0] - 2026-12-10
 
 Companion release of [adotaint](https://github.com/cescomar/adotaint) v0.4.0, whose facts say
@@ -569,7 +634,8 @@ coverage (NotEvaluated / Partial), console, JSON, SARIF 2.1.0 and HTML reports, 
 with exit codes, configuration with expiring suppressions, baseline gate, parallel
 collection, nightly lab verification.
 
-[Unreleased]: https://github.com/cescomar/adoscope/compare/v0.10.0...HEAD
+[Unreleased]: https://github.com/cescomar/adoscope/compare/v0.11.0...HEAD
+[0.11.0]: https://github.com/cescomar/adoscope/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/cescomar/adoscope/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/cescomar/adoscope/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/cescomar/adoscope/compare/v0.7.0...v0.8.0

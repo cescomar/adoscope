@@ -14,8 +14,9 @@ $script:MaxAttempts = 5
 # Per-runspace counters read by tools/Measure-AdoScope.ps1 (parallel runspaces keep their own).
 $script:RequestStats = @{ Requests = 0; Retries = 0; ThrottlePauses = 0; ThrottleSeconds = 0 }
 # Successful responses by URI, for -Cache requests; Get-AdoScopeContext enables it ($null = off) per project
-# and for the organization phase. The raw response is kept and parsed again on each hit, so collectors
-# that add keys to items never see each other's changes.
+# and for the organization phase. Only status, the headers read here and the body text are kept (never the
+# response object, whose request still carries the Authorization header); the body is parsed again on each
+# hit, so collectors that add keys to items never see each other's changes.
 $script:ResponseCache = $null
 
 function Invoke-AdoScopeRequest {
@@ -44,38 +45,58 @@ function Invoke-AdoScopeRequest {
     $refreshed = $false
 
     for ($attempt = 1; ; $attempt++) {
-        # Network failures are terminating and propagate. A blocked redirect (invalid PAT ->
-        # sign-in page) only writes a non-terminating error and still returns the 302 response.
-        $response = Invoke-WebRequest -Uri $Uri -Method Get -Headers $headers -SkipHttpErrorCheck -MaximumRedirection 0 `
-            -TimeoutSec 100 -ErrorAction SilentlyContinue
+        # A blocked redirect (invalid PAT -> sign-in page) only writes a non-terminating error and
+        # still returns the 302 response. Connection failures and timeouts are retried like 5xx
+        # (GET is idempotent); TLS/certificate failures and a caller's cancellation are not.
+        try {
+            $response = Invoke-WebRequest -Uri $Uri -Method Get -Headers $headers -SkipHttpErrorCheck -MaximumRedirection 0 `
+                -TimeoutSec 100 -ErrorAction SilentlyContinue
+        }
+        catch {
+            $e = $_.Exception
+            $transient = $e -is [System.Threading.Tasks.TaskCanceledException] -or $e -is [System.IO.IOException] -or
+                ($e -is [System.Net.Http.HttpRequestException] -and $e.InnerException -isnot [System.Security.Authentication.AuthenticationException])
+            if (-not $transient -or $attempt -ge $script:MaxAttempts) { throw }
+            $response = $null
+        }
         $script:RequestStats.Requests++
-        if ($null -eq $response) { throw "GET $($Uri.AbsolutePath) returned no response." }
-        $status = [int]$response.StatusCode
-        if ($status -in 429, 503 -and $attempt -lt $script:MaxAttempts) {
-            $retryAfter = Get-AdoScopeHeader -Response $response -Name 'Retry-After'
-            $delay = if (($retryAfter -as [long]) -gt 0) { [math]::Min(60, [long]$retryAfter) } else { [math]::Pow(2, $attempt) }
-            $message = "HTTP $status on $($Uri.AbsolutePath); retry $attempt in ${delay}s."
+        $status = if ($null -ne $response) { [int]$response.StatusCode } else { 0 }
+        if ($status -in 0, 429, 500, 502, 503, 504 -and $attempt -lt $script:MaxAttempts) {
+            $retryAfter = if ($response) { Get-AdoScopeHeader -Response $response -Name 'Retry-After' } else { $null }
+            # Never sooner than the server asked; otherwise exponential, with up to 25% jitter so
+            # parallel runspaces do not retry in step.
+            $delay = if (($retryAfter -as [long]) -gt 0) { [math]::Min(60, [long]$retryAfter) } else { [math]::Pow(2, $attempt) * (1 + (Get-Random -Maximum 0.25)) }
+            $what = if ($status) { "HTTP $status" } else { 'no response' }
+            $message = "$what on $($Uri.AbsolutePath); retry $attempt in $([math]::Round($delay))s."
             if ($delay -gt 3) { Write-Warning $message } else { Write-Verbose $message }
             $script:RequestStats.Retries++
             $script:RequestStats.ThrottleSeconds += $delay
             Start-Sleep -Seconds $delay
             continue
         }
+        if ($null -eq $response) { throw "GET $($Uri.AbsolutePath) returned no response." }
         # Entra tokens expire (about 1 hour); long audits outlive them. Tokens from Azure CLI or
-        # Az can be re-issued: refresh once and retry. A PAT cannot, so its failure stands.
+        # Az can be re-issued: refresh from the same source (the identity must not change during
+        # the audit) and retry. A failed refresh is not tried again on every later 401. A PAT
+        # cannot be refreshed, so its failure stands.
         $authFailed = $status -in 401, 203 -or ($status -ge 300 -and $status -lt 400)
-        if ($authFailed -and -not $refreshed -and $Auth.Source -in 'Azure CLI', 'Az PowerShell') {
+        if ($authFailed -and -not $refreshed -and $Auth.Source -in 'Azure CLI', 'Az PowerShell' -and -not $Auth.PSObject.Properties['RefreshFailed']) {
             $refreshed = $true
-            $fresh = Get-AdoScopeAzureToken
+            $fresh = Get-AdoScopeAzureToken -Source $Auth.Source
             if ($fresh) {
                 Write-Verbose "Access token rejected (HTTP $status); using a new token from $($fresh.Source)."
                 $Auth.Secret = $fresh.Secret
                 $headers.Authorization = Get-AdoScopeAuthorizationHeader -Auth $Auth
                 continue
             }
+            $Auth | Add-Member -NotePropertyName RefreshFailed -NotePropertyValue $true -Force
         }
         $result = ConvertFrom-AdoScopeResponse -Response $response -Uri $Uri
-        if ($useCache) { $script:ResponseCache[$Uri.AbsoluteUri] = $response }
+        if ($useCache) {
+            $kept = @{}
+            foreach ($name in 'Content-Type', 'x-ms-continuationtoken') { $kept[$name] = Get-AdoScopeHeader -Response $response -Name $name }
+            $script:ResponseCache[$Uri.AbsoluteUri] = [pscustomobject]@{ StatusCode = $status; Headers = $kept; Content = [string]$response.Content }
+        }
         # Azure DevOps announces throttling on successful responses before it starts rejecting:
         # pausing here keeps large audits from being blocked.
         $wait = [math]::Min(60, ((Get-AdoScopeHeader -Response $response -Name 'Retry-After') -as [long]))
@@ -151,6 +172,12 @@ function Invoke-AdoScopeListRequest {
         $valid = $valid -and ($items -is [System.Collections.IList] -or
             ($null -eq $items -and ($emptyCount -or ($has -and -not $Strict -and -not ($count -is [ValueType] -and $count -gt 0)))))
         if (-not $valid) { throw "GET $($Uri.AbsolutePath) returned an invalid list: '$ItemProperty' is missing or not a list." }
+        # In Azure DevOps list responses count is the number of items on this page: a page that
+        # contradicts it is not proof of what it lists.
+        $onPage = if ($null -eq $items) { 0 } else { $items.Count }
+        if ($Strict -and ($count -is [int] -or $count -is [long]) -and $count -ne $onPage) {
+            throw "GET $($Uri.AbsolutePath) returned an invalid list: count $count, $onPage item(s)."
+        }
         foreach ($item in $items) {
             if ($Strict -and $item -isnot [hashtable]) { throw "GET $($Uri.AbsolutePath) returned an invalid list: an item is not an object." }
             if ($null -ne $item) { $item }

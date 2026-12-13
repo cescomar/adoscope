@@ -31,37 +31,46 @@ function Invoke-AdoScopeCheck {
     $projectIds = @{}
     foreach ($p in @($Context.Collections['Projects']?['Items'])) { if ($p -is [hashtable] -and $p['name']) { $projectIds[[string]$p['name']] = [string]$p['id'] } }
 
-    foreach ($c in $Check) {
-        $effective = $c.Parameters.Clone()
-        if ($Parameters[$c.Id] -is [hashtable]) {
-            foreach ($key in $Parameters[$c.Id].Keys) { $effective[$key] = $Parameters[$c.Id][$key] }
-        }
-        $state = Get-AdoScopeCheckReadiness -Check $c -Context $Context -Parameters $effective
-        if ($state.Status -eq 'NotEvaluated') {
-            $statuses.Add([pscustomobject]@{ CheckId = $c.Id; Status = $state.Status; Message = $state.Message })
-            continue
-        }
+    # Name matching in checks (-like, -match, wildcards in parameters) follows the current culture:
+    # under tr-TR 'LIVE' -like '*live*' is false and production resources would silently drop out.
+    # Checks always run under the invariant culture. Every call site in a check runs only here, so
+    # PowerShell's per-call-site wildcard cache never holds a pattern built under another culture.
+    $culture = [cultureinfo]::CurrentCulture
+    [cultureinfo]::CurrentCulture = [cultureinfo]::InvariantCulture
+    try {
+        foreach ($c in $Check) {
+            $effective = $c.Parameters.Clone()
+            if ($Parameters[$c.Id] -is [hashtable]) {
+                foreach ($key in $Parameters[$c.Id].Keys) { $effective[$key] = $Parameters[$c.Id][$key] }
+            }
+            $state = Get-AdoScopeCheckReadiness -Check $c -Context $Context -Parameters $effective
+            if ($state.Status -eq 'NotEvaluated') {
+                $statuses.Add([pscustomobject]@{ CheckId = $c.Id; Status = $state.Status; Message = $state.Message })
+                continue
+            }
 
-        try {
-            $output = @(& $c.Test $Context $effective)
-            $unknown = @($output | Where-Object { $_.PSObject.TypeNames -contains 'AdoScope.Unknown' })
-            $output = @($output | Where-Object { $_.PSObject.TypeNames -notcontains 'AdoScope.Unknown' })
-            foreach ($extra in @($output | Where-Object { $_.PSObject.TypeNames -notcontains 'AdoScope.Finding' })) {
-                if ($extra.PSObject.TypeNames -notcontains 'AdoScope.Note') { throw 'Test emitted an object that is not a finding; use New-AdoScopeFinding.' }
-                $state.Message = (@($state.Message, $extra.Message) | Where-Object { $_ }) -join ' '
+            try {
+                $output = @(& $c.Test $Context $effective)
+                $unknown = @($output | Where-Object { $_.PSObject.TypeNames -contains 'AdoScope.Unknown' })
+                $output = @($output | Where-Object { $_.PSObject.TypeNames -notcontains 'AdoScope.Unknown' })
+                foreach ($extra in @($output | Where-Object { $_.PSObject.TypeNames -notcontains 'AdoScope.Finding' })) {
+                    if ($extra.PSObject.TypeNames -notcontains 'AdoScope.Note') { throw 'Test emitted an object that is not a finding; use New-AdoScopeFinding.' }
+                    $state.Message = (@($state.Message, $extra.Message) | Where-Object { $_ }) -join ' '
+                }
+                foreach ($finding in $output) {
+                    if ($finding.PSObject.TypeNames -contains 'AdoScope.Finding') { $findings.Add((Complete-AdoScopeFinding -Finding $finding -Check $c -ProjectId $projectIds)) }
+                }
+                if ($unknown) { $state = Merge-AdoScopeUnknown -State $state -Reason @($unknown.Reason) }
+                $statuses.Add([pscustomobject]@{ CheckId = $c.Id; Status = $state.Status; Message = $state.Message })
             }
-            foreach ($finding in $output) {
-                if ($finding.PSObject.TypeNames -contains 'AdoScope.Finding') { $findings.Add((Complete-AdoScopeFinding -Finding $finding -Check $c -ProjectId $projectIds)) }
+            catch {
+                $message = Protect-AdoScopeText "Check $($c.Id) failed: $($_.Exception.Message)"
+                Write-Warning (ConvertTo-AdoScopeLogText $message)
+                $statuses.Add([pscustomobject]@{ CheckId = $c.Id; Status = 'Error'; Message = $message })
             }
-            if ($unknown) { $state = Merge-AdoScopeUnknown -State $state -Reason @($unknown.Reason) }
-            $statuses.Add([pscustomobject]@{ CheckId = $c.Id; Status = $state.Status; Message = $state.Message })
-        }
-        catch {
-            $message = Protect-AdoScopeText "Check $($c.Id) failed: $($_.Exception.Message)"
-            Write-Warning (ConvertTo-AdoScopeLogText $message)
-            $statuses.Add([pscustomobject]@{ CheckId = $c.Id; Status = 'Error'; Message = $message })
         }
     }
+    finally { [cultureinfo]::CurrentCulture = $culture }
 
     [pscustomobject]@{ Checks = $statuses.ToArray(); Findings = $findings.ToArray() }
 }

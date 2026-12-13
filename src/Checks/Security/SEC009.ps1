@@ -9,8 +9,8 @@
     # Name hints catch credentials whose value pattern is unknown; values are never stored by the collector.
     # Exclusions drop names that point to a credential rather than hold it (TokenEndpoint, PasswordPolicyUrl).
     Parameters  = @{
-        namePatterns     = @('*pat', '*pat_*', '*password*', '*passwd*', '*pwd*', '*secret*', '*token*', '*apikey*', '*api_key*', '*connectionstring*', '*privatekey*')
-        nameExclusions   = @('*url', '*uri', '*endpoint', '*id', '*name', '*path', '*type', '*scope', '*expiry', '*expiration', '*length', '*header', '*audience', '*issuer')
+        namePatterns     = @('*pat', '*pat_*', '*password*', '*passwd*', '*pwd*', '*secret*', '*token*', '*apikey*', '*api_key*', '*connectionstring*', '*privatekey*', '*credential*', '*passphrase*')
+        nameExclusions   = @('*url', '*uri', '*endpoint', '*id', '*name', '*path', '*type', '*scope', '*expiry', '*expiration', '*length', '*header', '*audience', '*issuer', '*lifetime', '*ttl')
         # Severity of a finding based on the name alone; a value in a credential format keeps the check severity.
         nameOnlySeverity = 'High'
     }

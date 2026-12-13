@@ -21,7 +21,7 @@ function Import-AdoScopeContext {
         [Parameter(Mandatory)][string]$Path
     )
 
-    $context = Get-Content -LiteralPath $Path -Raw | ConvertFrom-Json -AsHashtable -Depth 100
+    $context = Get-Content -LiteralPath $Path -Raw -ErrorAction Stop | ConvertFrom-Json -AsHashtable -Depth 100
     $where = "Context file '$Path'"
     if ($context -isnot [hashtable]) { throw "$where must contain a JSON object." }
     if ([string]::IsNullOrWhiteSpace($context['Organization'])) { throw "$where is missing 'Organization'." }

@@ -13,7 +13,7 @@
     Parameters  = @{
         allowedUpstreams = @(
             'https://registry.npmjs.org/*', 'https://api.nuget.org/*', 'https://pypi.org/*', 'https://repo.maven.apache.org/*',
-            'https://index.crates.io/*', 'https://www.powershellgallery.com/*'
+            'https://index.crates.io/*', 'https://www.powershellgallery.com/*', 'https://plugins.gradle.org/m2/*'
         )
     }
     Requires    = @('Feeds', 'Projects')

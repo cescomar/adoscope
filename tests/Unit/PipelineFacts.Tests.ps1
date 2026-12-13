@@ -245,6 +245,11 @@ Describe 'Checks using pipeline facts' {
                 $target.Detail | Should -Match 'passed as program arguments without a shell'
                 ((Invoke-FactCheck -Id PIP009 -Pipeline @{ variablesInCodeSinks = @('TARGET') }).Findings | Where-Object Key -eq 'Target').Severity | Should -Be 'High'
             }
+            It 'does not report a variable the YAML defines at pipeline level (yamlVariables, adotaint v0.5.0+), even with facts that are incomplete' {
+                $r = Invoke-FactCheck -Id PIP009 -Pipeline @{ yamlVariables = @('TARGET'); coverage = $script:partial }
+                @($r.Findings.Key) | Should -Be 'Region'
+                $r.Checks.Status | Should -Be 'Evaluated'
+            }
             It 'still reports a declared critical pipeline when deployment records are unreadable, as Partial' {
                 $r = Invoke-FactCheck -Id PIP009 -DeploymentStatus Forbidden -Parameters $script:critical
                 $r.Checks.Status | Should -Be 'Partial'; $r.Checks.Message | Should -Match 'EnvironmentDeployments \(Forbidden\)'

@@ -41,6 +41,9 @@
                 $v = $variables[$name]
                 if ($v -isnot [hashtable] -or -not $v.ContainsKey('allowOverride')) { $unknownVariables++; continue }   # a context collected before
                 if ($v.allowOverride -ne $true) { continue }
+                # yamlVariables (adotaint v0.5.0+): a pipeline-level YAML definition outside conditionals
+                # fixes the value; a queue-time value cannot override it. Older facts lack the list.
+                if ($match -and $match.Pipeline.ContainsKey('yamlVariables') -and @($match.Pipeline.yamlVariables | Where-Object { $_ -eq $name }).Count) { continue }
                 $secret = if ($v['isSecret'] -eq $true) { 'Secret variable' } else { 'Variable' }
                 # Positive evidence holds whatever the facts' coverage. -eq: variable names are case-insensitive.
                 # variablesInCodeSinks (adotaint v0.3.0+) tells a script from arguments passed as argv without a shell;

@@ -11,6 +11,8 @@
         param($Context, $Parameters)
         $null = $Parameters
         foreach ($file in $Context.Collections.SecureFiles.Items) {
+            if ($file['_error']) { continue }   # permissions unreadable: unknown, not restricted (collection is Partial)
+            if ($file['_pipelinePermissions'] -isnot [hashtable]) { New-AdoScopeUnknown -Reason "pipeline permissions of secure file '$($file['name'])' are missing"; continue }
             $all = $file['_pipelinePermissions']?['allPipelines']
             if (-not ($all -and $all['authorized'] -eq $true)) { continue }
             New-AdoScopeFinding -Project $file['_project']?['name'] -Resource $file.name -ResourceId ([string]$file.id) `

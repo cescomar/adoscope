@@ -21,8 +21,16 @@ function Get-AdoPersonalAccessToken {
     $users = 0; $failed = 0; $firstError = $null
     foreach ($entitlement in Invoke-AdoScopeListRequest -Uri $usersUri -Auth $Auth -ItemProperty 'members' -Cache) {
         $descriptor = $entitlement['user']?['descriptor']
-        if (-not $descriptor) { continue }
         $users++
+        if (-not $descriptor) {
+            # A licensed user whose tokens cannot be asked for: unread, never "no tokens".
+            $user = [string]($entitlement['user']?['principalName'] ?? $entitlement['id'] ?? 'a licensed user')
+            $failed++
+            $message = "personal access tokens of '$user': the user entitlement has no descriptor"
+            if (-not $firstError) { $firstError = $message }
+            @{ user = $user; userDescriptor = $null; _error = $message }
+            continue
+        }
         $user = [string]($entitlement['user']?['principalName'] ?? $descriptor)
         $uri = Get-AdoScopeApiUri -Organization $Organization -Path "_apis/tokenadmin/personalaccesstokens/$([uri]::EscapeDataString($descriptor))" -Service vssps
         try { $tokens = @(Invoke-AdoScopeListRequest -Uri $uri -Auth $Auth) }

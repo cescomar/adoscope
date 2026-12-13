@@ -132,6 +132,10 @@
           },
           "Suppressed": {
             "type": "boolean"
+          },
+          "Severity": {
+            "description": "Since 0.11.0: the severity when the baseline was written. A finding whose severity rose since then counts as new.",
+            "enum": ["Info", "Low", "Medium", "High", "Critical"]
           }
         }
       }

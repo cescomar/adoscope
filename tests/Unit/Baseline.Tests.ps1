@@ -5,12 +5,12 @@ BeforeAll {
     $script:pwsh = (Get-Process -Id $PID).Path
 
     # Baseline = today's report minus the SEC009 findings (two variables), plus one finding that no
-    # longer exists (an SEC001 resource, no project) and one of a project outside today's scope.
+    # longer exists (an SEC002 resource, no project; SEC002 is Evaluated) and one of a project outside today's scope.
     $script:fullPath = Join-Path $TestDrive 'full.json'
     Invoke-AdoScope -ContextPath $contextPath -JsonPath $fullPath -Quiet
     $baseline = Get-Content $fullPath -Raw | ConvertFrom-Json -AsHashtable
     $baseline.Findings = @($baseline.Findings | Where-Object { $_.CheckId -ne 'SEC009' }) +
-    @(@{ CheckId = 'SEC001'; Fingerprint = 'f' * 64 }, @{ CheckId = 'SEC001'; Project = 'archived'; Fingerprint = 'e' * 64 })
+    @(@{ CheckId = 'SEC002'; Fingerprint = 'f' * 64 }, @{ CheckId = 'SEC001'; Project = 'archived'; Fingerprint = 'e' * 64 })
     $script:baselinePath = Join-Path $TestDrive 'baseline.json'
     $baseline | ConvertTo-Json -Depth 20 | Set-Content $baselinePath
 }
@@ -73,11 +73,14 @@ Describe 'Invoke-AdoScope -BaselinePath' {
 
     It 'does not count a suppressed finding as new, like the CI gate' {
         # api-generic (SEC001) is suppressed by the fixture config and absent from this baseline.
-        $baseline = Get-Content $fullPath -Raw | ConvertFrom-Json -AsHashtable
+        # The baseline comes from a run with the same config (it raises PIP003 to Medium).
+        $config = Join-Path $root 'tests/Fixtures/Config/org.config.psd1'
+        $withConfig = Join-Path $TestDrive 'full-config.json'
+        Invoke-AdoScope -ContextPath $contextPath -ConfigPath $config -JsonPath $withConfig -Quiet -WarningAction SilentlyContinue
+        $baseline = Get-Content $withConfig -Raw | ConvertFrom-Json -AsHashtable
         $baseline.Findings = @($baseline.Findings | Where-Object { -not ($_.CheckId -eq 'SEC001' -and $_.Resource -eq 'api-generic') })
         $path = Join-Path $TestDrive 'without-suppressed.json'
         $baseline | ConvertTo-Json -Depth 20 | Set-Content $path
-        $config = Join-Path $root 'tests/Fixtures/Config/org.config.psd1'
         $report = Invoke-AdoScope -ContextPath $contextPath -ConfigPath $config -BaselinePath $path -Quiet -PassThru -WarningAction SilentlyContinue
         $report.Baseline.New | Should -Be 0
     }
@@ -157,10 +160,22 @@ Describe 'Baseline governance (report schema 2)' {
         $data = Get-Content $path -Raw | ConvertFrom-Json
         $data.Kind | Should -Be 'Baseline'
         @($data.PSObject.Properties.Name) | Should -Be 'Tool', 'SchemaVersion', 'Kind', 'Version', 'Organization', 'GeneratedAt', 'Scope', 'Rules', 'Findings'
-        @($data.Findings | ForEach-Object { $_.PSObject.Properties.Name } | Sort-Object -Unique) | Should -Be 'CheckId', 'Fingerprint', 'Key', 'Project', 'ProjectId', 'Suppressed'
+        @($data.Findings | ForEach-Object { $_.PSObject.Properties.Name } | Sort-Object -Unique) | Should -Be 'CheckId', 'Fingerprint', 'Key', 'Project', 'ProjectId', 'Severity', 'Suppressed'
         $report = Invoke-AdoScope -ContextPath $contextPath -BaselinePath $path -Quiet -PassThru
         $report.Baseline.New | Should -Be 0
         $report.Baseline.Resolved + $report.Baseline.Unverified | Should -Be 0
+    }
+
+    It 'counts a finding whose severity rose since the baseline as new; a baseline without severities accepts it' {
+        $finding = (Get-Content $fullPath -Raw | ConvertFrom-Json).Findings | Where-Object Severity -ne 'Info' | Select-Object -First 1
+        $order = @('Info', 'Low', 'Medium', 'High', 'Critical')
+        $lower = $order[$order.IndexOf([string]$finding.Severity) - 1]
+        $escalated = Write-Baseline -Name 'escalated.json' -Change { param($d) ($d.Findings | Where-Object Fingerprint -eq $finding.Fingerprint).Severity = $lower }
+        $report = Invoke-AdoScope -ContextPath $contextPath -BaselinePath $escalated -Quiet -PassThru
+        @($report.Findings | Where-Object { -not $_.InBaseline }).Fingerprint | Should -Be $finding.Fingerprint
+        $report.Baseline.New | Should -Be 1
+        $noSeverity = Write-Baseline -Name 'no-severity.json' -Change { param($d) foreach ($f in $d.Findings) { $f.Remove('Severity') } }
+        (Invoke-AdoScope -ContextPath $contextPath -BaselinePath $noSeverity -Quiet -PassThru).Baseline.New | Should -Be 0
     }
 
     It 'keeps finding identity when a project is renamed' {

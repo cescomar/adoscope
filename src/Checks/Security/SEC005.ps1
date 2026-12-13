@@ -21,8 +21,14 @@
                 New-AdoScopeUnknown -Reason "pipeline settings of project '$project' have none of the expected fields"
                 continue
             }
-            # One finding per setting: turning another one off later is a new finding.
-            foreach ($name in $Parameters.required | Where-Object { $settings.ContainsKey($_) -and $settings[$_] -ne $true }) {
+            # One finding per setting: turning another one off later is a new finding. A single
+            # missing or malformed key is unknown too: the API omits some settings when false.
+            foreach ($name in $Parameters.required) {
+                if ($settings[$name] -isnot [bool]) {
+                    New-AdoScopeUnknown -Reason "pipeline setting '$name' of project '$project' is missing or malformed"
+                    continue
+                }
+                if ($settings[$name]) { continue }
                 New-AdoScopeFinding -Project $project -Resource 'Pipeline settings' -ResourceId "$($settings['_project']?['id'])/generalsettings" -Key $name `
                     -Detail "Setting '$name' is disabled."
             }

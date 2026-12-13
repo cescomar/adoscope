@@ -127,6 +127,9 @@ function Assert-AdoScopePipelineFact {
         if ($p.ContainsKey('variablesInCodeSinks')) {
             if (-not (& $isList $p.variablesInCodeSinks) -or @($p.variablesInCodeSinks | Where-Object { $_ -isnot [string] }).Count) { throw "$at has a 'variablesInCodeSinks' that is not a list of strings." }
         }
+        if ($p.ContainsKey('yamlVariables')) {
+            if (-not (& $isList $p.yamlVariables) -or @($p.yamlVariables | Where-Object { $_ -isnot [string] }).Count) { throw "$at has a 'yamlVariables' that is not a list of strings." }
+        }
         $code = $p['untrustedCodeSinkFindings']
         if ($p.ContainsKey('untrustedCodeSinkFindings') -and -not (($null -eq $code -and $null -eq $count) -or ($code -is [long] -and $count -is [long] -and $code -ge 0 -and $code -le $count))) {
             throw "$at has an 'untrustedCodeSinkFindings' that is not a count up to 'untrustedSinkFindings' (null exactly when that is null)."

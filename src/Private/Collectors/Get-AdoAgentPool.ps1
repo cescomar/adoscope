@@ -56,8 +56,14 @@ function Get-AdoQueuePermission {
 
     $uri = Get-AdoScopeApiUri -Organization $Organization -Path "$($Project.id)/_apis/distributedtask/queues"
     foreach ($queue in Invoke-AdoScopeListRequest -Uri $uri -Auth $Auth -Cache) {
-        if ($queue['pool'] -isnot [hashtable] -or $queue.pool['isHosted'] -eq $true) { continue }
-        $item = @{ id = $queue.id; name = $queue['name']; pool = $queue.pool; _project = @{ id = $Project.id; name = $Project.name } }
+        if ($queue['pool'] -is [hashtable] -and $queue.pool['isHosted'] -eq $true) { continue }
+        $item = @{ id = $queue['id']; name = $queue['name']; pool = $queue['pool']; _project = @{ id = $Project.id; name = $Project.name } }
+        if ($queue['pool'] -isnot [hashtable]) {
+            # Hosting unknown: it may be a self-hosted production pool. Kept, so the collection is Partial.
+            $item._error = "pool of queue '$($queue['name'])' is missing: hosting unknown"
+            $item
+            continue
+        }
         Add-AdoScopeEnrichment -Item $item -Key '_pipelinePermissions' -What 'pipeline permissions' -Value {
             Get-AdoPipelinePermission -Organization $Organization -Auth $Auth -Project $Project -ResourceType queue -ResourceId ([string]$item.id)
         }

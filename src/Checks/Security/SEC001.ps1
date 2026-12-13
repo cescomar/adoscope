@@ -11,6 +11,8 @@
         param($Context, $Parameters)
         $null = $Parameters
         foreach ($endpoint in $Context.Collections.ServiceConnections.Items) {
+            if ($endpoint['_error']) { continue }   # permissions unreadable: unknown, not restricted (collection is Partial)
+            if ($endpoint['_pipelinePermissions'] -isnot [hashtable]) { New-AdoScopeUnknown -Reason "pipeline permissions of service connection '$($endpoint['name'])' are missing"; continue }
             $all = $endpoint['_pipelinePermissions']?['allPipelines']
             if ($all -and $all['authorized'] -eq $true) {
                 # A connection shared with other projects is one credential behind several projects' pipelines.

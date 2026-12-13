@@ -32,7 +32,9 @@ and to security engineers (credentials, permissions, pipeline risks).
    variables or an existing Azure session. Never print a token, even partially.
    Redact anything that looks like a credential in error messages. Text written to a
    console or CI log goes through `ConvertTo-AdoScopeLogText`: collected names are free
-   text, and `##vso[` / `##[` / a leading `::` would run as CI agent commands.
+   text, and `##vso[` / `##[` / a leading `::` would run as CI agent commands; control
+   characters other than line feed and tab (a lone carriage return starts a new line for
+   some runners) become `?` first.
 4. **No data leaves the machine.** No telemetry, no external calls except to the
    hosts above.
 5. **PowerShell 7.2+**, cross-platform. No Windows-only APIs. Development (`build.ps1`)
@@ -108,16 +110,22 @@ adoscope.psm1
   Order: `-AccessToken`, `-Pat`, `AZURE_DEVOPS_EXT_PAT`, Azure CLI / Az session,
   `SYSTEM_ACCESSTOKEN`.
 - Entra tokens from Azure CLI / Az expire (about 1 hour). On an authentication failure the
-  client asks the same source for a new token **once** and retries; a PAT is never renewed.
+  client asks the **same** source (Azure CLI or Az PowerShell, never the other) for a new token
+  once and retries; when that refresh fails it is not tried again for the rest of the run. A
+  PAT is never renewed.
 - **Observed:** an invalid PAT gets **HTTP 302 to an HTML sign-in page** (sometimes
   203), not 401. The client never follows redirects and maps 203/3xx/non-JSON 200
   to an authentication failure.
 - Handle continuation tokens (`x-ms-continuationtoken` header or
   `continuationToken` in body) for every list endpoint.
 - Rate limiting is TSTU-based: Azure DevOps often **delays** requests instead of
-  returning 429. On 429/503: retry with `Retry-After` or exponential backoff (max 5
-  attempts). On a **successful** response carrying `Retry-After`: pause that long before
-  the next call (logged with `X-RateLimit-Remaining` in verbose output).
+  returning 429. On 429, 500, 502, 503, 504 and on connection failures or timeouts (GET is
+  idempotent): retry, waiting `Retry-After` (capped at 60 s) or exponential backoff with up to
+  25% jitter, never less than `Retry-After` (max 5 attempts). Other 4xx and TLS/certificate
+  failures are not retried. On a **successful** response carrying `Retry-After`: pause that
+  long before the next call (logged with `X-RateLimit-Remaining` in verbose output).
+- `-Strict` lists (inventories that prove absence) reject a page whose `count` differs from
+  the number of items on it.
 - A failing secondary call (permissions, checks) marks **only its item**:
   `Add-AdoScopeEnrichment` sets the key to `$null` and `_error`; the item is kept, its
   siblings are analyzed, and the collection becomes `Partial`. Checks must treat a
@@ -146,9 +154,11 @@ adoscope.psm1
   EnvironmentPermissions and EnvironmentDeployments, AgentQueues and QueuePermissions (per project), UserEntitlements and
   PersonalAccessTokens (organization). Those calls pass `-Cache`; `Get-AdoScopeContext`
   enables `$script:ResponseCache` per project and for the organization phase, then drops it.
-  Only successful responses are kept, and the raw response is parsed again on each hit:
-  a collector that adds keys to its items never changes another collector's items. Each
-  collector stays separate, so a 403 on one does not weaken the other's checks.
+  Only successful responses are kept, as status, content type, continuation token and body
+  text (never the response object, which still references the request and its Authorization
+  header); the body is parsed again on each hit: a collector that adds keys to its items never
+  changes another collector's items. Each collector stays separate, so a 403 on one does not
+  weaken the other's checks.
 - **Check scaling** (synthetic context, every item copied 1×, 10×, 50×; 5,550 items at 50×):
   all checks together ran in 3.5 s at 50×, linear except SEC003, which compared every
   repository with every policy of the organization (2.8 s alone at 50×). It now indexes
@@ -335,7 +345,10 @@ in `Optional`. Invalid or duplicate checks are terminating errors at load time.
 - SEC009, SEC011 and SEC012 report a credential recognized by its name alone at
   `nameOnlySeverity` (default High), a value in a credential format at the check severity
   (Critical): `New-AdoScopeFinding -Severity` sets one finding below its check, never above
-  it (a config that lowers the check lowers its weaker findings too). The fingerprint does not
+  it (a config that lowers the check lowers its weaker findings too). Value formats:
+  Authorization headers, JWTs, Azure DevOps PATs, GitHub tokens (classic and fine-grained),
+  AWS key ids, storage account keys, connection-string secrets, Entra ID client secrets, SAS
+  signatures (with their `sv=` service version) and whole PEM private key blocks. The fingerprint does not
   change, so suppressions and baselines keep matching. Console, CI gate and the SARIF result
   `level` use the finding severity; SARIF `security-severity` stays a rule property (per
   check). The HTML shows the lower severity on the row and filters rows by their own severity.
@@ -343,7 +356,11 @@ in `Optional`. Invalid or duplicate checks are terminating errors at load time.
   credential-shaped value); an open group of plain settings is not a risk.
 - SEC009 (Critical) was added after the live probe found a real plain-text PAT.
 - SEC002/SEC007 split: one severity per rule.
-- SEC003 does not accept self-approval (`creatorVoteCounts`) by default.
+- SEC003 does not accept self-approval (`creatorVoteCounts`) by default. A policy whose flags
+  or settings are missing or malformed (also a missing `creatorVoteCounts`) is unknown, a
+  deleted one is no protection, and a scope that matches the default branch only when case is
+  ignored is unknown (the same tri-state scope logic as SEC017): the check is Partial, never
+  covered.
 - SEC017 evaluates only existing Git heads matching `branchPatterns` (default
   `refs/heads/release/*`). Reviewer and build requirements are independent: a passing
   reviewer policy cannot mask a missing build policy. Enable `requireVoteReset` to
@@ -423,6 +440,13 @@ in `Optional`. Invalid or duplicate checks are terminating errors at load time.
   GitHub repository and service connection. Live data still confirmed the settings shape:
   `forkProtectionEnabled = true`, `buildsEnabledForForks = false` (fork builds disabled).
 - Time-based checks measure from `CollectedAt`; text in details is culture-independent.
+  Checks run under the invariant culture (restored afterwards): name patterns such as
+  `*live*` match `LIVE` under every system culture (under tr-TR, case-insensitive matching
+  with the current culture does not).
+- A collection item without the data a check needs is unknown, not compliant: SEC005 with a
+  missing or non-boolean setting, SEC001/SEC008/SEC010 without the pipeline permission
+  summary (an absent `allPipelines` inside it is the normal "restricted"), PIP005 without a
+  boolean `releaseCreatorCanBeApprover` on a stage with manual approvals.
 
 Identity checks (IAM001–IAM005) read the `AdminGroups` collection: Project Collection
 Administrators and every project's Project Administrators, from the Graph API on
@@ -604,7 +628,8 @@ boolean or null), `variablesInSinks` (a list whose every element is a string),
 Hosted/Named/Default/Agentless/Unknown, `name` present, string or null). The fields added by
 adotaint v0.3.0 within schema 1 are optional and checked when present: `variablesInCodeSinks`
 (a list of strings), `untrustedCodeSinkFindings` (an integer from 0 to `untrustedSinkFindings`,
-null exactly when that is null) and each pool's `persistCredentials` (true, false or null).
+null exactly when that is null) and each pool's `persistCredentials` (true, false or null);
+adotaint v0.5.0 adds `yamlVariables` (a list of strings).
 Fields adoscope does not read are not validated. Two files with the same `repositoryId` (case-insensitive) stop
 the run: which one describes the code that runs cannot be told. A file without
 `repositoryId` matches nothing (warning). A YAML build definition (`process.type` 2) matches
@@ -626,7 +651,10 @@ unsuppressed YML001 findings: one suppressed there is not seen, by design): High
 `untrustedCodeSinkFindings` (absent in older facts: the total) is > 0, else Medium (only
 arguments passed to a program without a shell). PIP009 likewise raises a variable to High only
 when it is in `variablesInCodeSinks` (absent: `variablesInSinks`); one only in arguments stays at
-`unconfirmedSeverity`, with the evidence in its detail. Partial:
+`unconfirmedSeverity`, with the evidence in its detail. PIP009 does not report a variable named
+in the matched pipeline's `yamlVariables` (adotaint v0.5.0+: defined at pipeline level in the
+YAML outside conditional branches, so a queue-time value cannot override it); older facts
+without the list change nothing. Partial:
 `untrustedSinkFindings` null (YML001 disabled in that adotaint run), or no code-sink finding with coverage not
 `Evaluated`; a production YAML definition (or one of unknown process type) without matching facts; deployment records
 unreadable (critical pipelines still checked); plus PIP009's production unknowns.
@@ -818,13 +846,15 @@ File: `adoscope.config.psd1`, a PowerShell data file read with `Import-PowerShel
   not proof of a fix. The console and HTML mark known findings and count new/resolved/unverified,
   SARIF sets `baselineState` (`new`/`unchanged`). A baseline of another organization or of a
   newer report schema is rejected. A schema 0/1 baseline is compared on `LegacyFingerprint`
-  (whole resources, with a warning to regenerate it), schema 2 on `Fingerprint`. Findings
+  (whole resources, with a warning to regenerate it), schema 2 on `Fingerprint`. A schema 2
+  finding whose severity rose since the baseline (the baseline records it since 0.11.0; a full
+  JSON report always did) is New: debt accepted at Medium is not accepted at High. Findings
   that were suppressed in the baseline are not accepted debt. With `BaselineExpires` in the
   config, after that day (UTC, valid through it) nothing is accepted: findings are New again,
   `Baseline.Expired` is true, a warning and the HTML say so (14 days before, a warning).
 - `-BaselineOutPath <file>`: baseline file with `Kind = 'Baseline'`: tool, schema, version,
   organization, time, `Scope` (with `ProjectIds`), `Rules` (Id, Parameters) and findings
-  (CheckId, Project, ProjectId, Key, Fingerprint, Suppressed) only: project and item names stay, titles, details, resource and
+  (CheckId, Project, ProjectId, Key, Fingerprint, Suppressed, Severity) only: project and item names stay, titles, details, resource and
   user names do not. Review it before committing. The template
   commits it instead of a full report.
 - `adoscope.ps1` (CI wrapper, the only place that calls `exit`): `-FailOn

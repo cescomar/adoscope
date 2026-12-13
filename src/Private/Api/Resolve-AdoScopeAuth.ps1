@@ -31,19 +31,19 @@ function Resolve-AdoScopeAuth {
 }
 
 function Get-AdoScopeAzureToken {
-    <# Entra ID token from an existing Azure CLI or Az PowerShell session; $null if none. #>
+    <# Entra ID token from an existing Azure CLI or Az PowerShell session; $null if none. -Source keeps a refresh on the session the audit started with. #>
     [CmdletBinding()]
     [OutputType([pscustomobject])]
-    param()
+    param([ValidateSet('Azure CLI', 'Az PowerShell')][string]$Source)
 
-    if (Get-Command az -CommandType Application -ErrorAction Ignore) {
+    if ($Source -ne 'Az PowerShell' -and (Get-Command az -CommandType Application -ErrorAction Ignore)) {
         $json = az account get-access-token --resource $script:AdoResourceId --output json 2>$null
         if ($LASTEXITCODE -eq 0 -and $json) {
             $secret = ConvertTo-AdoScopeSecureString -Value ($json | ConvertFrom-Json).accessToken
             return [pscustomobject]@{ Scheme = 'Bearer'; Secret = $secret; Source = 'Azure CLI' }
         }
     }
-    if (Get-Module Az.Accounts) {
+    if ($Source -ne 'Azure CLI' -and (Get-Module Az.Accounts)) {
         try {
             $token = (Get-AzAccessToken -ResourceUrl $script:AdoResourceId -ErrorAction Stop).Token
             if ($token -isnot [securestring]) { $token = ConvertTo-AdoScopeSecureString -Value $token }   # Az < 14
