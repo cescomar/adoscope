@@ -54,7 +54,7 @@ $script:CollectionSource = [ordered]@{
     PullRequests         = '`{project}/_apis/git/pullrequests?searchCriteria.status=completed` (last 90 days, completion options only) + each pull request listed without them'
     AgentQueues          = '`{project}/_apis/distributedtask/queues`'
     QueuePermissions     = '`{project}/_apis/distributedtask/queues` + pipeline permissions of self-hosted queues'
-    GateProfiles         = '`{project}/_apis/distributedtask/environments` + self-hosted `{project}/_apis/distributedtask/queues` + `{project}/_apis/pipelines/checks/configurations?$expand=settings` (gate states only)'
+    GateProfiles         = '`{project}/_apis/distributedtask/environments` + self-hosted `{project}/_apis/distributedtask/queues` + service connections declared in PIP008 (`{project}/_apis/serviceendpoint/endpoints`) + `{project}/_apis/pipelines/checks/configurations?$expand=settings` (gate states only)'
     AgentPools           = '`_apis/distributedtask/pools` + agents of self-hosted pools'
     UserEntitlements     = '`vsaex: _apis/userentitlements`'
     AdminGroups          = '`vssps: _apis/graph/groups`, `graph/users`, `graph/Memberships` (admin groups, nested groups expanded)'
@@ -88,6 +88,8 @@ function Get-AdoScopeContext {
         # Projects (names or GUIDs) the audit identity should see when no -Project restricts the scope:
         # one not visible makes the project collections Partial instead of reading as an empty project.
         [string[]]$ExpectedProject,
+        # Service connections whose gates GateProfiles reads: '<project GUID>/endpoint/<id>' (PIP008 targets).
+        [string[]]$GateEndpoint,
         [ValidateRange(1, 16)][int]$ThrottleLimit = 1
     )
 
@@ -123,7 +125,7 @@ function Get-AdoScopeContext {
     $names = @($script:ProjectCollectors.Keys | Where-Object { $_ -in $Collection })
     if ($names -and $projects) {
         $byProject = @{}
-        foreach ($outcome in Invoke-AdoScopeProjectBatch -Organization $Organization -Auth $Auth -Project $projects -Collection $names -ThrottleLimit $ThrottleLimit -CollectedAt $context.CollectedAt) {
+        foreach ($outcome in Invoke-AdoScopeProjectBatch -Organization $Organization -Auth $Auth -Project $projects -Collection $names -ThrottleLimit $ThrottleLimit -CollectedAt $context.CollectedAt -GateEndpoint $GateEndpoint) {
             $byProject[$outcome.Project] = $outcome.Data
             Write-Progress -Activity 'adoscope: collecting' -Status "$($byProject.Count) of $($projects.Count) projects ($($outcome.Project))" `
                 -PercentComplete ([int](100 * $byProject.Count / $projects.Count))
@@ -182,11 +184,12 @@ function Invoke-AdoScopeProjectBatch {
         [Parameter(Mandatory)][hashtable[]]$Project,
         [Parameter(Mandatory)][string[]]$Collection,
         [int]$ThrottleLimit = 1,
-        [datetime]$CollectedAt = [datetime]::UtcNow
+        [datetime]$CollectedAt = [datetime]::UtcNow,
+        [string[]]$GateEndpoint
     )
 
     if ($ThrottleLimit -le 1 -or $Project.Count -le 1) {
-        foreach ($p in $Project) { Get-AdoScopeProjectData -Organization $Organization -Auth $Auth -Project $p -Collection $Collection -CollectedAt $CollectedAt }
+        foreach ($p in $Project) { Get-AdoScopeProjectData -Organization $Organization -Auth $Auth -Project $p -Collection $Collection -CollectedAt $CollectedAt -GateEndpoint $GateEndpoint }
         return
     }
     $manifest = Join-Path $MyInvocation.MyCommand.Module.ModuleBase 'adoscope.psd1'
@@ -195,10 +198,10 @@ function Invoke-AdoScopeProjectBatch {
     $work | ForEach-Object -ThrottleLimit $ThrottleLimit -Parallel {
         # Runspaces are reused across items, so the module is imported once per runspace.
         if (-not (Get-Module adoscope)) { Import-Module $using:manifest }
-        # Runs inside the module scope (private functions); arguments: organization, auth, project, collections, snapshot time.
+        # Runs inside the module scope (private functions); arguments: organization, auth, project, collections, snapshot time, gate endpoints.
         & (Get-Module adoscope) {
-            Get-AdoScopeProjectData -Organization $args[0] -Auth $args[1] -Project $args[2] -Collection $args[3] -CollectedAt $args[4]
-        } $using:Organization $_.Auth $_.Project $using:Collection $using:CollectedAt
+            Get-AdoScopeProjectData -Organization $args[0] -Auth $args[1] -Project $args[2] -Collection $args[3] -CollectedAt $args[4] -GateEndpoint $args[5]
+        } $using:Organization $_.Auth $_.Project $using:Collection $using:CollectedAt $using:GateEndpoint
     }
 }
 
@@ -216,7 +219,8 @@ function Get-AdoScopeProjectData {
         [Parameter(Mandatory)][hashtable]$Project,
         [Parameter(Mandatory)][string[]]$Collection,
         # The context's snapshot time; collectors that read a time window (PullRequests) anchor it here.
-        [datetime]$CollectedAt = [datetime]::UtcNow
+        [datetime]$CollectedAt = [datetime]::UtcNow,
+        [string[]]$GateEndpoint
     )
 
     $data = @{}
@@ -226,12 +230,14 @@ function Get-AdoScopeProjectData {
     $script:CollectionTime = $CollectedAt.ToUniversalTime()
     try {
         foreach ($name in $Collection) {
+            $extra = @{}
+            if ($name -eq 'GateProfiles') { $extra.Endpoint = @($GateEndpoint | Where-Object { $_ -like "$($Project.id)/endpoint/*" } | ForEach-Object { ($_ -split '/')[2] }) }
             $items = [System.Collections.Generic.List[object]]::new()
             $errors = [System.Collections.Generic.List[object]]::new()
             try {
                 # Streamed, not foreach: items emitted before a collector throws are kept (GateProfiles reads its
                 # queues after a failed environment list, then throws), the project is still marked Whole below.
-                & $script:ProjectCollectors[$name] -Organization $Organization -Auth $Auth -Project $Project | ForEach-Object {
+                & $script:ProjectCollectors[$name] -Organization $Organization -Auth $Auth -Project $Project @extra | ForEach-Object {
                     $items.Add($_)
                     # A failed secondary call marks only its item (Add-AdoScopeEnrichment).
                     if ($_ -is [hashtable] -and $_['_error']) {

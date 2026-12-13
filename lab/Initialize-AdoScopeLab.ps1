@@ -215,7 +215,10 @@ function Initialize-LabConnectionRun {
     $done = @((Invoke-LabApi GET $evidence).value | Where-Object { $(if ($Environment) { $_.definition } else { $_.data.definition }).id -eq $definition.id })
     if ($done -or -not $PSCmdlet.ShouldProcess($Pipeline, 'Run once')) { return }
     $run = Invoke-LabApi POST "$($Project.id)/_apis/pipelines/$($definition.id)/runs" -Body @{}
-    do { Start-Sleep -Seconds 5; $run = Invoke-LabApi GET "$($Project.id)/_apis/pipelines/$($definition.id)/runs/$($run.id)" } while ($run.state -ne 'completed')
+    # Bounded: on a re-run, lab-deploy waits for the approval on lab-generic-deploy (Initialize-LabConnectionGate).
+    $deadline = [datetime]::UtcNow.AddMinutes(10)
+    do { Start-Sleep -Seconds 5; $run = Invoke-LabApi GET "$($Project.id)/_apis/pipelines/$($definition.id)/runs/$($run.id)" } while ($run.state -ne 'completed' -and [datetime]::UtcNow -lt $deadline)
+    if ($run.state -ne 'completed') { throw "$Pipeline run $($run.id) did not complete in 10 minutes (pending approval?)." }
     Write-Output "ran ${Pipeline}: $($run.result)"
 }
 
@@ -334,6 +337,24 @@ function Initialize-LabEnvironment {
             settings = @{ extendsChecks = @(@{ repositoryType = 'git'; repositoryName = "$($Project.name)/$($Project.name)"; repositoryRef = 'refs/heads/main'; templatePath = 'templates/deploy.yml' }) }
         }
     }
+}
+
+function Initialize-LabConnectionGate {
+    # An approval on lab-generic-deploy that lets the requester approve: PIP008 reads it as a failing
+    # approval gate when lab.config.psd1 declares the connection by ID. Added after lab-deploy's only run.
+    [CmdletBinding(SupportsShouldProcess)]
+    param($Project)
+    $endpoint = @((Invoke-LabApi GET "$($Project.id)/_apis/serviceendpoint/endpoints?endpointNames=lab-generic-deploy").value)[0]
+    if (-not $endpoint) { return }
+    $checks = Invoke-LabApi GET "$($Project.id)/_apis/pipelines/checks/configurations?resourceType=endpoint&resourceId=$($endpoint.id)" -Version '7.1-preview.1'
+    if ($checks.count -or -not $PSCmdlet.ShouldProcess('lab-generic-deploy', 'Add approval that permits self-approval')) { return }
+    $me = (Invoke-LabApi GET '_apis/connectionData' -Version '7.1-preview.1').authenticatedUser.id
+    $null = Invoke-LabApi POST "$($Project.id)/_apis/pipelines/checks/configurations" -Version '7.1-preview.1' -Body @{
+        type = @{ id = '8c6f20a7-a545-4486-9777-f762fafe0d4d'; name = 'Approval' }; timeout = 43200
+        resource = @{ type = 'endpoint'; id = [string]$endpoint.id; name = 'lab-generic-deploy' }
+        settings = @{ approvers = @(@{ id = $me }); requesterCannotBeApprover = $false; executionOrder = 'anyOrder'; minRequiredApprovers = 0; instructions = 'adoscope lab'; blockedApprovers = @() }
+    }
+    Write-Output "added an approval to service connection lab-generic-deploy ($($endpoint.id))"
 }
 
 function Initialize-LabProtectedRepository {
@@ -520,6 +541,7 @@ Initialize-LabConnectionRun $project $repo -Connection 'lab-generic-deploy' -Pip
 Set-LabPipelineVariable $project -Pipeline 'lab-deploy' -Done 'added a queue-time variable to lab-deploy' -Variables @{
     DeployTarget = @{ value = 'blue'; isSecret = $false; allowOverride = $true }
 }
+Initialize-LabConnectionGate $project
 Initialize-LabProtectedRepository $project
 Initialize-LabCriticalBranch -Project $project -Repo $repo -Lab (Import-PowerShellDataFile (Join-Path $PSScriptRoot 'critical-branches.psd1'))
 Initialize-LabRelease $project

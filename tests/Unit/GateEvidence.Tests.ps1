@@ -172,4 +172,36 @@ Describe 'Get-AdoGateProfile' {
         @($gates.Items.resourceType | Sort-Object -Unique) | Should -Be @('queue')
         ($gates.Items | Where-Object name -eq 'prod-q')._checks.Count | Should -Be 0
     }
+
+    It 'reads gates of declared service connections only, by id, and keeps no settings' {
+        $sc = '6f1d6d3e-0000-4000-8000-0000000000e1'
+        $script:routes.endpoints = @{ count = 2; value = @(@{ id = $sc; name = 'prod-deploy' }, @{ id = '6f1d6d3e-0000-4000-8000-0000000000e2'; name = 'other' }) }
+        $script:routes["endpoint/$sc"] = @{ count = 1; value = @(@{ id = 9; type = @{ id = '8c6f20a7-a545-4486-9777-f762fafe0d4d' }; resource = @{ type = 'endpoint'; id = $sc }
+                    settings = @{ approvers = @(@{ id = $approverId; displayName = 'Synthetic Approver' }); minRequiredApprovers = 0 } }) }
+        Mock Invoke-WebRequest -ModuleName adoscope {
+            [pscustomobject]@{ StatusCode = 200; Content = ($script:routes[(Get-Route $Uri)] | ConvertTo-Json -Depth 10); Headers = @{ 'Content-Type' = @('application/json') } }
+        }
+        $gates = InModuleScope adoscope -Parameters @{ A = $auth; T = "p1/endpoint/$($sc.ToUpperInvariant())" } {
+            param($A, $T) (Get-AdoScopeContext -Organization 'o' -Auth $A -Collection 'GateProfiles' -GateEndpoint $T, 'p2/endpoint/6f1d6d3e-0000-4000-8000-0000000000e2' -WarningAction SilentlyContinue).Collections.GateProfiles
+        }
+        $endpoint = @($gates.Items | Where-Object resourceType -eq 'endpoint')
+        $endpoint.name | Should -Be 'prod-deploy'   # the other connection is declared in another project only
+        $endpoint._checks.kind | Should -Be 'approval'
+        $endpoint._checks.state | Should -Be 'fail'   # requesterCannotBeApprover omitted: the requester can approve
+        ($gates.Items | ConvertTo-Json -Depth 10) | Should -Not -Match "$approverId|Synthetic Approver"
+        Should -Invoke Invoke-WebRequest -ModuleName adoscope -Times 0 -Exactly -ParameterFilter { (Get-Route $Uri) -like 'endpoint/*e2' }
+    }
+
+    It 'Invoke-AdoScope asks for the service connections PIP008 declares, and none when PIP008 is disabled' {
+        $target = '875a82c7-875c-4866-8d69-e23b899cc5a9/endpoint/e351e60e-22a3-42c7-ba9d-4063cffc64e0'
+        Mock Resolve-AdoScopeAuth -ModuleName adoscope { [pscustomobject]@{ Scheme = 'Basic'; Secret = $null; Source = 'test' } }
+        Mock Get-AdoScopeContext -ModuleName adoscope { @{ SchemaVersion = 1; Organization = 'o'; CollectedAt = [datetime]'2026-12-13'; Collections = @{} } }
+        $config = Join-Path $TestDrive 'pip008.psd1'
+        "@{ Checks = @{ Parameters = @{ PIP008 = @{ resourceProfiles = @{ production = @('$target'); exclude = @('875a82c7-875c-4866-8d69-e23b899cc5a9/endpoint/11111111-2222-3333-4444-555555555555', '875a82c7-875c-4866-8d69-e23b899cc5a9/environment/3') } } } } }" | Set-Content $config
+        Invoke-AdoScope -Organization 'o' -ConfigPath $config -Quiet -WarningAction SilentlyContinue
+        Should -Invoke Get-AdoScopeContext -ModuleName adoscope -Times 1 -Exactly -ParameterFilter { "$GateEndpoint" -eq $target }
+        "@{ Checks = @{ Disabled = @('PIP008'); Parameters = @{ PIP008 = @{ resourceProfiles = @{ production = @('$target') } } } } }" | Set-Content $config
+        Invoke-AdoScope -Organization 'o' -ConfigPath $config -Quiet -WarningAction SilentlyContinue
+        Should -Invoke Get-AdoScopeContext -ModuleName adoscope -Times 1 -Exactly -ParameterFilter { -not $GateEndpoint }
+    }
 }

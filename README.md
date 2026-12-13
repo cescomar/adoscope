@@ -14,7 +14,7 @@ Every finding explains **why it matters** and **how to fix it**, and every secur
 check is mapped to the [OWASP Top 10 CI/CD Security Risks](https://owasp.org/www-project-top-10-ci-cd-security-risks/).
 
 ```
-adoscope 0.12.0 - organization 'fabrikam' - data collected 2026-11-28 09:12 UTC (Live), 12 project(s)
+adoscope 0.13.0 - organization 'fabrikam' - data collected 2026-11-28 09:12 UTC (Live), 12 project(s)
 
 Critical (1)
   [SEC011] Credential stored as a plain-text variable in a pipeline definition (1)
@@ -83,7 +83,7 @@ rather than assuming how Azure DevOps applies that policy.
 The [read-only lab probe](lab/Test-AdoScopeLabPolicyMatch.ps1) compares the policy IDs
 returned by Azure DevOps for a seeded exact match and a case-variant prefix.
 
-**PIP008** checks whether production environments and self-hosted agent queues require
+**PIP008** checks whether production environments, self-hosted agent queues and declared service connections require
 an independent approval. Business hours and exclusive locks do not satisfy that requirement.
 To require stronger gates for specific resources, add this under `Checks.Parameters`:
 
@@ -94,8 +94,9 @@ PIP008 = @{
         critical   = @('approval', 'branchControl', 'template')
     }
     resourceProfiles = @{
-        critical = @('00000000-0000-0000-0000-0000000000a1/environment/21')
-        exclude  = @('00000000-0000-0000-0000-0000000000a1/queue/40')
+        critical   = @('00000000-0000-0000-0000-0000000000a1/environment/21')
+        production = @('00000000-0000-0000-0000-0000000000a1/endpoint/6f1d6d3e-0000-4000-8000-0000000000e1')
+        exclude    = @('00000000-0000-0000-0000-0000000000a1/queue/40')
     }
     owners = @{ 'Payments team' = @('00000000-0000-0000-0000-0000000000a1/environment/21') }
 }
@@ -110,6 +111,11 @@ allowed branches, require protection and reject unknown protection status. Requi
 template must specify a repository, ref and template path; this does not verify its contents.
 Missing expanded settings mean incomplete coverage, not a missing gate. This checks
 configuration, not who deployed. Collect a fresh context before replaying offline.
+
+Service connections are checked only when listed by ID (`<project GUID>/endpoint/<service
+connection GUID>`, the GUID in the connection's URL, in the project that owns it): a name does not prove that a connection
+deploys to production. Only listed connections are read, so add them before collecting a
+context; one missing from a saved context is incomplete coverage, never compliant.
 
 **Pipeline code facts.** adoscope reads organization settings, not pipeline YAML. Its
 companion [adotaint](https://github.com/cescomar/adotaint) reads the YAML of a repository and
@@ -178,9 +184,9 @@ Requires PowerShell 7.2+ on Windows, Linux or macOS (use a [supported release](h
 7.2 is out of support). No other dependencies.
 
 ```powershell
-Install-PSResource adoscope -Version 0.12.0    # or: Install-Module adoscope -RequiredVersion 0.12.0
+Install-PSResource adoscope -Version 0.13.0    # or: Install-Module adoscope -RequiredVersion 0.13.0
 Import-Module adoscope
-# Without the Gallery: git clone --branch v0.12.0 --depth 1 https://github.com/cescomar/adoscope.git
+# Without the Gallery: git clone --branch v0.13.0 --depth 1 https://github.com/cescomar/adoscope.git
 #                      Import-Module ./adoscope/adoscope.psd1
 
 # Credentials, first match wins: -AccessToken, -Pat, $env:AZURE_DEVOPS_EXT_PAT,

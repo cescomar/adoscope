@@ -1,19 +1,22 @@
 function Get-AdoGateProfile {
     <#
     .SYNOPSIS
-        Deployment gates of one project's environments and self-hosted agent queues: id, name,
-        resourceType ('environment' | 'queue'), poolName (queues, when reported), _project and
-        _checks (ConvertTo-AdoScopeGateCheck, settings reduced to states). Microsoft-hosted queues
-        are skipped; a queue whose hosting is not reported is kept with _error. A resource whose
-        checks cannot be read gets _checks = $null and _error. One failed inventory (environments
-        or queues) does not stop the other: its error is thrown after both were read.
+        Deployment gates of one project's environments, self-hosted agent queues and the service
+        connections in -Endpoint (ids): id, name, resourceType ('environment' | 'queue' | 'endpoint'),
+        poolName (queues, when reported), _project and _checks (ConvertTo-AdoScopeGateCheck, settings
+        reduced to states). Microsoft-hosted queues are skipped; a queue whose hosting is not reported
+        is kept with _error. A resource whose checks cannot be read gets _checks = $null and _error.
+        One failed inventory does not stop the others: its error is thrown after all were read.
     #>
     [CmdletBinding()]
     [OutputType([hashtable])]
     param(
         [Parameter(Mandatory)][string]$Organization,
         [Parameter(Mandatory)][pscustomobject]$Auth,
-        [Parameter(Mandatory)][hashtable]$Project
+        [Parameter(Mandatory)][hashtable]$Project,
+        # Service connections are read only when declared by id: a name proves nothing, and one read
+        # per connection of the project would not scale.
+        [string[]]$Endpoint
     )
 
     $failed = [System.Collections.Generic.List[System.Exception]]::new()
@@ -43,6 +46,22 @@ function Get-AdoGateProfile {
         }
         catch { $failed.Add($_.Exception) }
     }
+    if ($Endpoint) {
+        try {
+            # Same URI as ServiceConnections: one read of the list per project when collected together.
+            $uri = Get-AdoScopeApiUri -Organization $Organization -Path "$($Project.id)/_apis/serviceendpoint/endpoints"
+            foreach ($resource in Invoke-AdoScopeListRequest -Uri $uri -Auth $Auth -Cache -Strict) {
+                $id = $resource['id']
+                if ($id -isnot [string] -or $id -notin $Endpoint) { continue }   # GUIDs: case-insensitive
+                $item = @{ id = $id; name = $resource['name']; resourceType = 'endpoint'; _project = @{ id = $Project.id; name = $Project.name } }
+                Add-AdoScopeEnrichment -Item $item -Key '_checks' -What 'gate checks' -Value {
+                    Get-AdoScopeGateCheck -Organization $Organization -Auth $Auth -Project $Project -ResourceType 'endpoint' -ResourceId $id
+                }
+                $item
+            }
+        }
+        catch { $failed.Add($_.Exception) }
+    }
     if ($failed.Count -eq 1) { throw $failed[0] }
     if ($failed.Count -gt 1) {
         # Both denied keeps 403 (Forbidden collection); mixed causes have no single status.
@@ -64,7 +83,7 @@ function Get-AdoScopeGateCheck {
         [Parameter(Mandatory)][string]$Organization,
         [Parameter(Mandatory)][pscustomobject]$Auth,
         [Parameter(Mandatory)][hashtable]$Project,
-        [Parameter(Mandatory)][ValidateSet('environment', 'queue')][string]$ResourceType,
+        [Parameter(Mandatory)][ValidateSet('environment', 'queue', 'endpoint')][string]$ResourceType,
         [Parameter(Mandatory)][string]$ResourceId
     )
 

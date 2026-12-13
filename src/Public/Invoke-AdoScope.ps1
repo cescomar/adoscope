@@ -159,7 +159,10 @@ function Get-AdoScopeAuditContext {
     $auth = Resolve-AdoScopeAuth -AccessToken $AccessToken -Pat $Pat
     Write-Verbose "Authenticated with $($auth.Source)."
     $required = @($Check | ForEach-Object { $_.Requires; $_['Optional'] } | Where-Object { $_ } | Sort-Object -Unique)
-    $context = Get-AdoScopeContext -Organization (ConvertTo-AdoScopeOrganization $org) -Auth $auth -Collection $required -Project $projects -ExpectedProject $Config.ExpectedProjects -ThrottleLimit $ThrottleLimit
+    # Service connections have gates read only when PIP008 declares them by id (resourceProfiles).
+    $profiles = if ($Check | Where-Object { $_.Id -eq 'PIP008' }) { $Config.Parameters['PIP008']?['resourceProfiles'] }
+    $gateEndpoint = @(if ($profiles) { $profiles.Keys | Where-Object { $_ -ne 'exclude' } | ForEach-Object { $profiles[$_] } | Where-Object { $_ -like '*/endpoint/*' } })
+    $context = Get-AdoScopeContext -Organization (ConvertTo-AdoScopeOrganization $org) -Auth $auth -Collection $required -Project $projects -ExpectedProject $Config.ExpectedProjects -GateEndpoint $gateEndpoint -ThrottleLimit $ThrottleLimit
     if ($SaveContextPath) { $context | ConvertTo-Json -Depth 100 | Set-Content -LiteralPath $SaveContextPath -Encoding utf8NoBOM -ErrorAction Stop }
     $context
 }

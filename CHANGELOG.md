@@ -5,6 +5,15 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-13
+
+### Added
+
+- PIP008 checks the gates of service connections declared by ID in `resourceProfiles`
+  (`<project GUID>/endpoint/<service connection GUID>`). A name never selects a connection, and
+  only declared connections are read; one missing from a saved context is incomplete coverage.
+  Verified live on a seeded approval.
+
 ## [0.12.0] - 2026-12-13
 
 Companion release of [adotaint](https://github.com/cescomar/adotaint) v0.6.0.
@@ -673,7 +682,8 @@ coverage (NotEvaluated / Partial), console, JSON, SARIF 2.1.0 and HTML reports, 
 with exit codes, configuration with expiring suppressions, baseline gate, parallel
 collection, nightly lab verification.
 
-[Unreleased]: https://github.com/cescomar/adoscope/compare/v0.12.0...HEAD
+[Unreleased]: https://github.com/cescomar/adoscope/compare/v0.13.0...HEAD
+[0.13.0]: https://github.com/cescomar/adoscope/compare/v0.12.0...v0.13.0
 [0.12.0]: https://github.com/cescomar/adoscope/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/cescomar/adoscope/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/cescomar/adoscope/compare/v0.9.0...v0.10.0

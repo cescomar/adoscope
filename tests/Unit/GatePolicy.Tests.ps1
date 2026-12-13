@@ -108,6 +108,19 @@ Describe 'PIP008 gate profiles' {
             $r = Invoke-GateCheck @{ resourceProfiles = @{ exclude = @('00000000-0000-0000-0000-0000000000a1/environment/29'); production = @('00000000-0000-0000-0000-0000000000b9/environment/1') }; owners = @{ ops = @('00000000-0000-0000-0000-0000000000a1/queue/9') } }
             $r.Checks.Status | Should -Be 'Evaluated'; $r.Checks.Message | Should -BeNullOrEmpty
         }
+        It 'checks a service connection only when declared by id, whatever its name' {
+            $sc = @{ id = 'e351e60e-22a3-42c7-ba9d-4063cffc64e0'; name = 'prod-deploy'; resourceType = 'endpoint'; _project = $project; _checks = @(@{ kind = 'approval'; state = 'fail' }) }
+            $script:gatePolicyContext.Collections.GateProfiles.Items += $sc
+            @((Invoke-GateCheck).Findings.ResourceId) | Should -Be '00000000-0000-0000-0000-0000000000a1/environment/21'   # production name, not declared: skipped
+            $r = Invoke-GateCheck @{ resourceProfiles = @{ production = @('00000000-0000-0000-0000-0000000000a1/endpoint/E351E60E-22A3-42C7-BA9D-4063CFFC64E0') } }
+            $f = $r.Findings | Where-Object ResourceId -like '*/endpoint/*'
+            $f.Key | Should -Be 'approval'
+            $f.Detail | Should -Be "Profile 'production' requires a qualifying approval gate; service connection 'prod-deploy' has an enabled approval gate, but none meets the requirements."
+            $sc._checks = $null; $sc._error = 'HTTP 403'
+            (Invoke-GateCheck @{ resourceProfiles = @{ production = @('00000000-0000-0000-0000-0000000000a1/endpoint/e351e60e-22a3-42c7-ba9d-4063cffc64e0') } }).Checks.Message | Should -BeLike "*service connection 'prod-deploy' could not be read*"
+            # Declared but absent from the inventory (a context saved under another configuration): unknown, never clean.
+            (Invoke-GateCheck @{ resourceProfiles = @{ production = @('00000000-0000-0000-0000-0000000000a1/endpoint/11111111-2222-3333-4444-555555555555') } }).Checks.Status | Should -Be 'Partial'
+        }
         It 'notes, without failing, when no readable resource matched a profile' {
             $r = Invoke-GateCheck @{ productionPatterns = @() }
             $r.Checks.Status | Should -Be 'Evaluated'; $r.Findings.Count | Should -Be 0
@@ -154,6 +167,8 @@ Describe 'PIP008 gate profiles' {
             @{ Case = 'an undefined profile'; Override = @{ resourceProfiles = @{ critical = @('00000000-0000-0000-0000-0000000000a1/environment/21') } }; Expected = "*undefined profile 'critical'*" }
             @{ Case = 'an unknown resource type'; Override = @{ resourceProfiles = @{ production = @('00000000-0000-0000-0000-0000000000a1/environments/21') } }; Expected = '*<project GUID>/<environment|queue>/<resource id>*' }
             @{ Case = 'a name instead of an id'; Override = @{ resourceProfiles = @{ production = @('00000000-0000-0000-0000-0000000000a1/environment/prod') } }; Expected = '*<project GUID>/<environment|queue>/<resource id>*' }
+            @{ Case = 'a numeric service connection id'; Override = @{ resourceProfiles = @{ production = @('00000000-0000-0000-0000-0000000000a1/endpoint/21') } }; Expected = '*<project GUID>/endpoint/<service connection GUID>*' }
+            @{ Case = 'a service connection name'; Override = @{ resourceProfiles = @{ production = @('00000000-0000-0000-0000-0000000000a1/endpoint/prod-deploy') } }; Expected = '*<project GUID>/endpoint/<service connection GUID>*' }
             @{ Case = 'a project name instead of its id'; Override = @{ resourceProfiles = @{ production = @('web/environment/21') } }; Expected = '*<project GUID>*' }
             @{ Case = 'an undashed project id'; Override = @{ resourceProfiles = @{ production = @('000000000000000000000000000000a1/environment/21') } }; Expected = '*<project GUID>*' }
             @{ Case = 'a braced project id'; Override = @{ resourceProfiles = @{ production = @('{00000000-0000-0000-0000-0000000000a1}/environment/21') } }; Expected = '*<project GUID>*' }

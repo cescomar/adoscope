@@ -427,6 +427,17 @@ in `Optional`. Invalid or duplicate checks are terminating errors at load time.
   override production-name inference. Unknown settings affect coverage; only confirmed
   gaps produce findings. The `GateProfiles` inventory stores normalized gate evidence,
   not approver identities or instructions. It contains no deployment history.
+  Since 0.13.0 service connections are audited too, but **only when declared by ID** in
+  `resourceProfiles` (`<project GUID>/endpoint/<service connection GUID>`): a name proves
+  nothing, and a run that used a connection and deployed to production does not prove the
+  connection was used by the deployment. Only declared connections are read (one checks
+  request each, `resourceType=endpoint`), so a context saved under another configuration
+  makes a newly declared connection unknown, never clean. **Observed live** 2026-12-13 on
+  the lab (`lab-generic-deploy`, an Approval seeded by `Initialize-AdoScopeLab.ps1`):
+  the configurations API returns it with `resource.type = endpoint` and the connection GUID
+  as `resource.id`, settings as on environments (`requesterCannotBeApprover` omitted when false).
+  **Not yet observed:** whether the checks of a connection shared into another project are
+  returned under that project; declare the owning project's GUID.
 - AGT001 needs `trustGroups` in the config; without them it is NotEvaluated. Empty pools
   (`pool.size = 0`) are skipped: the built-in `Default` pool is shared by every project but
   usually has no agents (false positive found live).
