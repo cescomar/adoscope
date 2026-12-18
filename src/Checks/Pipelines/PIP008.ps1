@@ -101,11 +101,15 @@
                     -Detail "Profile '$selected' requires a qualifying $gate gate; $label $what.$who"
             }
         }
-        # Explicit targets of visible projects must appear; other projects are out of scope.
-        $visible = @{}
-        foreach ($p in @($Context.Collections['Projects']?['Items'])) { if ($p -is [hashtable] -and $p['id']) { $visible[[string]$p.id] = $true } }
+        # Only an explicit project filter can put a declared target outside the audit.
+        $projects = $Context.Collections['Projects']
+        $filtered = ${projects}?['Filtered'] -is [bool] -and $projects.Filtered
+        if ($filtered) {
+            $visible = @{}
+            foreach ($p in $projects.Items) { if ($p -is [hashtable] -and $p['id']) { $visible[[string]$p.id] = $true } }
+        }
         foreach ($id in $assigned.Keys | Sort-Object) {
-            if ($assigned[$id] -ne 'exclude' -and -not $found.ContainsKey($id) -and $visible.ContainsKey(($id -split '/')[0])) {
+            if ($assigned[$id] -ne 'exclude' -and -not $found.ContainsKey($id) -and (-not $filtered -or $visible.ContainsKey(($id -split '/')[0]))) {
                 New-AdoScopeUnknown -Reason "explicit target '$id' is not in the readable gate inventory"
             }
         }

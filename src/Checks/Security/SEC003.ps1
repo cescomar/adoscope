@@ -36,8 +36,11 @@
         foreach ($policy in @($Context.Collections.Policies.Items | Where-Object { $_['type']?['id'] -eq 'fa4e907d-c16b-4a4c-9dfa-4906e5d171dd' })) {
             $state = & $strength $policy
             if ($state -eq 'Gap') { continue }
-            foreach ($scope in @($policy['settings']?['scope']) | Where-Object { $_ -is [hashtable] }) {
-                $key = "$($policy['_project']?['id'])|$(if ($scope['repositoryId']) { $scope['repositoryId'] } else { '*' })"
+            $entries = $policy['settings']?['scope']
+            if ($entries -isnot [array] -or -not $entries.Count) { $entries = @($null) }
+            foreach ($scope in $entries) {
+                $id = if ($scope -is [hashtable]) { $scope['repositoryId'] }
+                $key = "$($policy['_project']?['id'])|$(if ($id -is [string] -and $id) { $id } else { '*' })"
                 if (-not $scopes.ContainsKey($key)) { $scopes[$key] = [System.Collections.Generic.List[hashtable]]::new() }
                 $scopes[$key].Add(@{ Scope = $scope; Strength = $state; Policy = $policy })
             }
@@ -64,7 +67,10 @@
             $covering = [System.Collections.Generic.List[hashtable]]::new()
             foreach ($entry in @($scopes["$project|$($repo.id)"]) + @($scopes["$project|*"]) | Where-Object { $_ }) {
                 $s = $entry.Scope
-                $match = if (-not $s['refName'] -and -not $s['matchKind']) { 'Match' } else { Get-AdoScopeCriticalPolicyScope -Scope $s -Repository $repo -Branch $branch }
+                $match = if ($s -is [hashtable] -and $s.ContainsKey('repositoryId') -and
+                    ($null -eq $s.repositoryId -or ($s.repositoryId -is [string] -and $s.repositoryId -eq $repo.id)) -and
+                    $null -eq $s['refName'] -and $null -eq $s['matchKind']) { 'Match' }
+                else { Get-AdoScopeCriticalPolicyScope -Scope $s -Repository $repo -Branch $branch }
                 if ($match -eq 'Match' -and $entry.Strength -eq 'Covered') { $result = 'Covered'; $covering.Add($entry.Policy); continue }
                 if ($match -ne 'Other' -and $result -ne 'Covered') { $result = 'Unknown' }
             }
@@ -82,9 +88,15 @@
                     @{ On = $Parameters.requireVoteReset; Field = 'resetOnSourcePush'; Key = 'vote-reset'; Detail = "keeps approvals when new changes are pushed: a change pushed after approval merges without review" }
                     @{ On = $Parameters.blockLastPusher; Field = 'blockLastPusherVote'; Key = 'last-pusher'; Detail = "lets the most recent pusher approve: one account can push a change and approve it" })) {
                 if (-not $req.On) { continue }
-                $values = @($covering | ForEach-Object { $_.settings[$req.Field] })
-                if (@($values | Where-Object { $_ -eq $true }).Count) { continue }
-                if (@($values | Where-Object { $_ -isnot [bool] }).Count) {
+                $met = $false
+                $unknown = $false
+                foreach ($policy in $covering) {
+                    $value = $policy.settings[$req.Field]
+                    if ($value -isnot [bool]) { $unknown = $true }
+                    elseif ($value) { $met = $true; break }
+                }
+                if ($met) { continue }
+                if ($unknown) {
                     New-AdoScopeUnknown -Reason "'$($req.Field)' of the reviewer policy of branch '$branch' in repository '$($repo.name)' is missing or malformed"
                     continue
                 }

@@ -16,7 +16,7 @@ Describe 'Built-in checks' {
         @{ Id = 'SEC003'; Expected = @('api-gw', 'api-svc', 'web-lib') }           # not blocking / self-approval / other project's policy
         @{ Id = 'SEC004'; Expected = @('data') }
         @{ Id = 'SEC005'; Expected = @('Pipeline settings', 'Pipeline settings', 'Pipeline settings') }   # one per disabled setting: api x2, web x1
-        @{ Id = 'SEC006'; Expected = @('api-never-old', 'web-ci') }              # ops-pr: project settings unreadable, so unknown, not exposed
+        @{ Id = 'SEC006'; Expected = @('api-never-old'); Status = 'Partial' }   # web-ci lacks fork protection evidence; ops-pr lacks settings
         @{ Id = 'SEC007'; Expected = @('web-azure-cert') }
         @{ Id = 'SEC008'; Expected = @('api-kv', 'web-secrets') }                 # open group without secrets is fine
         @{ Id = 'SEC009'; Expected = @('api-config', 'api-config') }               # one finding per exposed variable

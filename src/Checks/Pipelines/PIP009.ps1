@@ -47,9 +47,8 @@
                 $v = $variables[$name]
                 if ($v -isnot [hashtable] -or -not $v.ContainsKey('allowOverride')) { $unknownVariables++; continue }   # a context collected before
                 if ($v.allowOverride -ne $true) { continue }
-                # yamlVariables (adotaint v0.5.0+): a pipeline-level YAML definition outside conditionals
-                # fixes the value; a queue-time value cannot override it. Older facts lack the list.
-                if ($match -and $match.Pipeline.ContainsKey('yamlVariables') -and @($match.Pipeline.yamlVariables | Where-Object { $_ -eq $name }).Count) { continue }
+                # A pipeline-wide definition, or a binding at every code read (including job/stage scopes).
+                if ($match -and ($name -in $match.Pipeline['yamlVariables'] -or $name -in $match.Pipeline['yamlBoundVariablesInCodeSinks'])) { continue }
                 $secret = if ($v['isSecret'] -eq $true) { 'Secret variable' } else { 'Variable' }
                 # Positive evidence holds whatever the facts' coverage. -eq: variable names are case-insensitive.
                 # variablesInCodeSinks (adotaint v0.3.0+) tells a script from arguments passed as argv without a shell;
@@ -74,6 +73,10 @@
             }
             if ($s['enforceSettableVar'] -isnot [bool]) { New-AdoScopeUnknown -Reason "'Limit variables that can be set at queue time' of project '$($definition['project']?['name'])' is missing or malformed"; continue }
             if ($s.enforceSettableVar) { continue }
+            if (-not (Test-AdoScopeMaybeYaml $definition)) {
+                New-AdoScopeUnknown -Reason "adotaint cannot inspect scripts in classic production pipeline '$($definition['name'])'; review its tasks manually or enable 'Limit variables that can be set at queue time'"
+                continue
+            }
             if (-not $match -or -not $match.Pipeline.ContainsKey('undefinedVariablesInCodeSinks')) { $openWithoutFacts++; continue }
             $pipeline = $match.Pipeline
             if ($pipeline.coverage.status -ne 'Evaluated') {

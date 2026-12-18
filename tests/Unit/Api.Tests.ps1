@@ -146,24 +146,58 @@ Describe 'Invoke-AdoScopeRequest' {
         Should -Invoke Start-Sleep -ModuleName adoscope -Times 1 -Exactly -ParameterFilter { $Seconds -ge 16 -and $Seconds -le 20 }
     }
 
-    It 'caps long Retry-After waits and warns for HTTP <Status>' -ForEach @(@{ Status = 200 }, @{ Status = 429 }) {
+    It 'honours Retry-After above one minute for HTTP <Status>' -ForEach @(@{ Status = 200 }, @{ Status = 429 }) {
         $script:waitStatus = $Status
         Mock Start-Sleep -ModuleName adoscope {}
+        Mock Invoke-WebRequest -ModuleName adoscope {
+            $first = $script:waitStatus
+            $script:waitStatus = 200
+            if ($first -eq 429) { New-Response 429 '' @{ 'Retry-After' = '120' } }
+            else { New-Response 200 '{"value":[]}' @{ 'Retry-After' = '180' } }
+        }
+        InModuleScope adoscope -Parameters @{ U = $uri; A = $auth } {
+            param($U, $A) Invoke-AdoScopeRequest -Uri $U -Auth $A -WarningAction SilentlyContinue
+        } | Out-Null
+        if ($Status -eq 429) { Should -Invoke Start-Sleep -ModuleName adoscope -Times 1 -Exactly -ParameterFilter { $Seconds -eq 120 } }
+        Should -Invoke Start-Sleep -ModuleName adoscope -Times 1 -Exactly -ParameterFilter { $Seconds -eq 180 }
+    }
+
+    It 'keeps successful data and warns when limiting a long throttle pause' {
+        Mock Start-Sleep -ModuleName adoscope {}
         Mock Write-Warning -ModuleName adoscope {}
-        Mock Invoke-WebRequest -ModuleName adoscope { New-Response $script:waitStatus '{"value":[]}' @{ 'Retry-After' = '86400' } }
+        Mock Invoke-WebRequest -ModuleName adoscope { New-Response 200 '{"count":2}' @{ 'Retry-After' = '86400' } }
+        $r = InModuleScope adoscope -Parameters @{ U = $uri; A = $auth } { param($U, $A) Invoke-AdoScopeRequest -Uri $U -Auth $A }
+        $r.Content.count | Should -Be 2
+        Should -Invoke Start-Sleep -ModuleName adoscope -Times 1 -Exactly -ParameterFilter { $Seconds -eq 300 }
+        Should -Invoke Write-Warning -ModuleName adoscope -Times 1 -Exactly -ParameterFilter { $Message -like '*Retry-After*300*' }
+    }
+
+    It 'ignores malformed Retry-After on HTTP <Status> and backs off only on failure' -ForEach @(@{ Status = 200 }, @{ Status = 429 }) {
+        $script:waitStatus = $Status
+        Mock Start-Sleep -ModuleName adoscope {}
+        Mock Invoke-WebRequest -ModuleName adoscope {
+            $first = $script:waitStatus
+            $script:waitStatus = 200
+            New-Response $first '{"count":2}' @{ 'Retry-After' = 'not-a-delay' }
+        }
+        $r = InModuleScope adoscope -Parameters @{ U = $uri; A = $auth } { param($U, $A) Invoke-AdoScopeRequest -Uri $U -Auth $A }
+        $r.Content.count | Should -Be 2
         if ($Status -eq 429) {
-            { InModuleScope adoscope -Parameters @{ U = $uri; A = $auth } {
-                    param($U, $A) Invoke-AdoScopeRequest -Uri $U -Auth $A
-                } } | Should -Throw '*HTTP 429*'
+            Should -Invoke Start-Sleep -ModuleName adoscope -Times 1 -Exactly -ParameterFilter { $Seconds -ge 2 -and $Seconds -le 2.5 }
+            Should -Invoke Invoke-WebRequest -ModuleName adoscope -Times 2 -Exactly
         }
-        else {
-            InModuleScope adoscope -Parameters @{ U = $uri; A = $auth } {
+        else { Should -Invoke Start-Sleep -ModuleName adoscope -Times 0 -Exactly }
+    }
+
+    It 'stops instead of retrying early beyond the HTTP <Status> wait budget' -ForEach @(@{ Status = 503 }, @{ Status = 429 }) {
+        $script:waitStatus = $Status
+        Mock Start-Sleep -ModuleName adoscope {}
+        Mock Invoke-WebRequest -ModuleName adoscope { New-Response $script:waitStatus '{"value":[]}' @{ 'Retry-After' = '86400' } }
+        { InModuleScope adoscope -Parameters @{ U = $uri; A = $auth } {
                 param($U, $A) Invoke-AdoScopeRequest -Uri $U -Auth $A
-            } | Out-Null
-        }
-        $waits = if ($Status -eq 429) { 4 } else { 1 }
-        Should -Invoke Start-Sleep -ModuleName adoscope -Times $waits -Exactly -ParameterFilter { $Seconds -eq 60 }
-        Should -Invoke Write-Warning -ModuleName adoscope -Times $waits -Exactly
+            } } | Should -Throw '*Retry-After*300-second*'
+        Should -Invoke Start-Sleep -ModuleName adoscope -Times 0 -Exactly
+        Should -Invoke Invoke-WebRequest -ModuleName adoscope -Times 1 -Exactly
     }
 
     It 'maps <Case> to an authentication failure' -ForEach @(

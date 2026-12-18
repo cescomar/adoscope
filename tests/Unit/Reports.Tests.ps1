@@ -17,6 +17,40 @@ Describe 'Report writers' {
         $sarif.runs[0].results[0].partialFingerprints.'adoscope/v2' | Should -Be $report.Findings[0].Fingerprint
     }
 
+    It 'scores security results by actual severity without assigning security scores to cost' {
+        $fresh = Invoke-AdoScope @runArgs
+        $f = $fresh.Findings[0]
+        $rule = $fresh.Rules | Where-Object Id -eq $f.CheckId
+        $rule.Category = 'Pipelines'
+        $rule.Standards = @('CICD-SEC-4')
+        $rule.Severity = 'High'
+        $cost = $fresh.Rules | Where-Object Id -ne $f.CheckId
+        $cost.Category = 'Cost'
+        $cost.Standards = @()
+        $f.Severity = 'Medium'
+        $sarif = InModuleScope adoscope -Parameters @{ Report = $fresh } { param($Report) ConvertTo-AdoScopeSarifReport -Report $Report | ConvertFrom-Json -Depth 20 }
+        $run = $sarif.runs[0]
+        $descriptor = $run.tool.driver.rules[$run.results[0].ruleIndex]
+        $descriptor.id | Should -Be $f.CheckId
+        ($descriptor.properties.tags -ccontains 'security') | Should -BeTrue
+        $descriptor.properties.'security-severity' | Should -Be '5.5'
+        $descriptor.defaultConfiguration.level | Should -Be 'warning'
+        $run.results[0].level | Should -Be 'warning'
+        $run.results[0].partialFingerprints.'adoscope/v2' | Should -Be $f.Fingerprint
+        $other = $run.tool.driver.rules | Where-Object id -eq $cost.Id
+        $other.properties.tags | Should -Not -Contain 'security'
+        $other.properties.PSObject.Properties.Name | Should -Not -Contain 'security-severity'
+
+        $high = $f.PSObject.Copy()
+        $high.Severity = 'High'
+        $fresh.Findings = @($f, $high)
+        $mixed = InModuleScope adoscope -Parameters @{ Report = $fresh } { param($Report) ConvertTo-AdoScopeSarifReport -Report $Report | ConvertFrom-Json -Depth 20 }
+        $run = $mixed.runs[0]
+        $run.results.level | Should -Be 'warning', 'error'
+        $run.results.properties.severity | Should -Be 'Medium', 'High'
+        $run.tool.driver.rules[$run.results[0].ruleIndex].properties.PSObject.Properties.Name | Should -Not -Contain 'security-severity'
+    }
+
     It 'represents suppressions and incomplete checks in SARIF' {
         $report.Findings[0].Suppressed = $true
         $report.Findings[0].SuppressionReason = 'Accepted test risk.'

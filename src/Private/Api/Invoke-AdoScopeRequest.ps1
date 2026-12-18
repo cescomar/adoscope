@@ -61,11 +61,22 @@ function Invoke-AdoScopeRequest {
         }
         $script:RequestStats.Requests++
         $status = if ($null -ne $response) { [int]$response.StatusCode } else { 0 }
+        $wait = 0
+        $retryAfter = if ($response) { Get-AdoScopeHeader -Response $response -Name 'Retry-After' }
+        if ($retryAfter) {
+            $hint = $null
+            if ([System.Net.Http.Headers.RetryConditionHeaderValue]::TryParse($retryAfter, [ref]$hint)) {
+                $wait = if ($null -ne $hint.Delta) { $hint.Delta.TotalSeconds } else { [math]::Ceiling(($hint.Date - [datetimeoffset]::UtcNow).TotalSeconds) }
+                if ($wait -gt 300 -and ($status -eq 429 -or $status -ge 500)) {
+                    throw "HTTP $status on $($Uri.AbsolutePath): Retry-After exceeds the 300-second wait budget."
+                }
+            }
+            else { Write-Verbose "HTTP $status on $($Uri.AbsolutePath): ignoring invalid Retry-After." }
+        }
         if ($status -in 0, 429, 500, 502, 503, 504 -and $attempt -lt $script:MaxAttempts) {
-            $retryAfter = if ($response) { Get-AdoScopeHeader -Response $response -Name 'Retry-After' } else { $null }
             # Never sooner than the server asked; otherwise exponential, with up to 25% jitter so
             # parallel runspaces do not retry in step.
-            $delay = if (($retryAfter -as [long]) -gt 0) { [math]::Min(60, [long]$retryAfter) } else { [math]::Pow(2, $attempt) * (1 + (Get-Random -Maximum 0.25)) }
+            $delay = if ($wait -gt 0) { $wait } else { [math]::Pow(2, $attempt) * (1 + (Get-Random -Maximum 0.25)) }
             $what = if ($status) { "HTTP $status" } else { 'no response' }
             $message = "$what on $($Uri.AbsolutePath); retry $attempt in $([math]::Round($delay))s."
             if ($delay -gt 3) { Write-Warning $message } else { Write-Verbose $message }
@@ -99,10 +110,13 @@ function Invoke-AdoScopeRequest {
         }
         # Azure DevOps announces throttling on successful responses before it starts rejecting:
         # pausing here keeps large audits from being blocked.
-        $wait = [math]::Min(60, ((Get-AdoScopeHeader -Response $response -Name 'Retry-After') -as [long]))
         if ($wait -gt 0) {
             $remaining = Get-AdoScopeHeader -Response $response -Name 'X-RateLimit-Remaining'
-            $message = "Azure DevOps is throttling (X-RateLimit-Remaining: $remaining); pausing ${wait}s."
+            $message = if ($wait -gt 300) {
+                $wait = 300
+                'Azure DevOps returned data with Retry-After above the 300-second budget; limiting the pause to 300s.'
+            }
+            else { "Azure DevOps is throttling (X-RateLimit-Remaining: $remaining); pausing ${wait}s." }
             if ($wait -gt 3) { Write-Warning $message } else { Write-Verbose $message }
             $script:RequestStats.ThrottlePauses++
             $script:RequestStats.ThrottleSeconds += $wait

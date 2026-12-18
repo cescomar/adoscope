@@ -12,32 +12,42 @@
         $null = $Parameters
         $settingsByProject = @{}
         foreach ($s in $Context.Collections.BuildGeneralSettings.Items) { $settingsByProject[[string]$s['_project']?['name']] = $s }
+        $controls = @(
+            @{ Local = 'allowSecrets'; Central = 'enforceNoAccessToSecretsFromForks'; Exposure = 'secrets' }
+            @{ Local = 'allowFullAccessToken'; Central = 'enforceJobAuthScopeForForks'; Exposure = 'full-access token' }
+        )
         foreach ($definition in $Context.Collections.BuildDefinitions.Items) {
             $s = $settingsByProject[[string]$definition['project']?['name']]
-            if (-not $s) { continue }   # project settings unreadable: unknown, not exposed
-            $protected = $s['forkProtectionEnabled'] -eq $true
-            if ($protected -and $s['buildsEnabledForForks'] -eq $false) { continue }   # fork builds disabled
-            $exposed = foreach ($trigger in @($definition['triggers'] | Where-Object { $_ -is [hashtable] })) {
+            $protected = ${s}?['forkProtectionEnabled']
+            if ($protected -is [bool] -and $protected -and $s['buildsEnabledForForks'] -is [bool] -and -not $s.buildsEnabledForForks) { continue }
+            $unknown = $false
+            $noComment = $false
+            $exposed = foreach ($trigger in $definition['triggers']) {
+                if ($trigger -isnot [hashtable] -or $trigger['triggerType'] -isnot [string] -or -not $trigger.triggerType) { $unknown = $true; continue }
+                if ($trigger.triggerType -ne 'pullRequest') { continue }
                 $forks = $trigger['forks']
-                if ($trigger['triggerType'] -ne 'pullRequest' -or $forks -isnot [hashtable] -or $forks['enabled'] -ne $true) { continue }
-                if ($forks['allowSecrets'] -eq $true -and -not ($protected -and $s['enforceNoAccessToSecretsFromForks'] -eq $true)) { 'secrets' }
-                if ($forks['allowFullAccessToken'] -eq $true -and -not ($protected -and $s['enforceJobAuthScopeForForks'] -eq $true)) { 'full-access token' }
-            }
-            # fork-no-comment (Medium): fork builds start without a team member's comment, neither required
-            # centrally (with fork protection on) nor by the trigger. Each setting must be readable.
-            $forkTriggers = @($definition['triggers'] | Where-Object { $_ -is [hashtable] -and $_['triggerType'] -eq 'pullRequest' -and $_['forks'] -is [hashtable] -and $_.forks['enabled'] -eq $true })
-            if ($forkTriggers) {
-                $central = $protected -and $s['isCommentRequiredForPullRequest'] -eq $true
-                $local = @($forkTriggers | Where-Object { $_['isCommentRequiredForPullRequest'] -eq $true }).Count
-                if (-not $central -and -not $local) {
-                    if (($protected -and $s['isCommentRequiredForPullRequest'] -isnot [bool]) -or @($forkTriggers | Where-Object { $_['isCommentRequiredForPullRequest'] -isnot [bool] }).Count) {
-                        New-AdoScopeUnknown -Reason "comment requirement for fork builds of pipeline '$($definition.name)' is missing (setting or trigger)"
-                    }
-                    else {
-                        New-AdoScopeFinding -Project $definition['project']?['name'] -Resource $definition.name -ResourceId ([string]$definition.id) -Key 'fork-no-comment' -Severity 'Medium' `
-                            -Detail "Pull requests from forks start a build of pipeline '$($definition.name)' without a team member's comment."
-                    }
+                if ($forks -isnot [hashtable] -or $forks['enabled'] -isnot [bool]) { $unknown = $true; continue }
+                if (-not $forks.enabled) { continue }
+                if ($protected -isnot [bool] -or ($protected -and $s['buildsEnabledForForks'] -isnot [bool])) { $unknown = $true; continue }
+                foreach ($control in $controls) {
+                    $enforced = $protected ? $s[$control.Central] : $false
+                    $allowed = $forks[$control.Local]
+                    if (($enforced -is [bool] -and $enforced) -or ($allowed -is [bool] -and -not $allowed)) { continue }
+                    if ($enforced -isnot [bool] -or $allowed -isnot [bool]) { $unknown = $true; continue }
+                    $control.Exposure
                 }
+                $central = $protected ? $s['isCommentRequiredForPullRequest'] : $false
+                $local = $trigger['isCommentRequiredForPullRequest']
+                if (($central -is [bool] -and $central) -or ($local -is [bool] -and $local)) { continue }
+                if ($central -isnot [bool] -or $local -isnot [bool]) { $unknown = $true }
+                else { $noComment = $true }
+            }
+            if ($unknown) {
+                New-AdoScopeUnknown -Reason "fork protection or comment requirement for pipeline '$($definition.name)' is missing or malformed (setting or trigger)"
+            }
+            if ($noComment) {
+                New-AdoScopeFinding -Project $definition['project']?['name'] -Resource $definition.name -ResourceId ([string]$definition.id) -Key 'fork-no-comment' -Severity 'Medium' `
+                    -Detail "Pull requests from forks start a build of pipeline '$($definition.name)' without a team member's comment."
             }
             if (-not $exposed) { continue }
             New-AdoScopeFinding -Project $definition['project']?['name'] -Resource $definition.name -ResourceId ([string]$definition.id) `

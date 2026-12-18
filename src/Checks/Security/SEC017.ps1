@@ -33,14 +33,13 @@
             $project = $repo._project
             $complete = Test-AdoScopeCriticalPolicyCollection -Collection $policies -Project $project.name
             $default = $repo['defaultBranch']
-            if ($Parameters.includeDefaultBranch -and $repo.refs.Count -and ($default -isnot [string] -or $default -cnotin $repo.refs)) {
-                New-AdoScopeUnknown -Reason "default branch of repository '$($repo.name)' is unknown or not in its branch inventory"
-            }
+            $foundDefault = $false
             foreach ($ref in $repo.refs) {
                 if ($ref -isnot [string] -or $ref -cnotlike 'refs/heads/?*') { New-AdoScopeUnknown -Reason 'Invalid Git head in branch inventory'; continue }
                 $selected = $false
                 foreach ($pattern in $patterns) { if ($pattern.IsMatch($ref)) { $selected = $true; break } }
                 $isDefault = $Parameters.includeDefaultBranch -and $default -is [string] -and $ref.Equals($default, [StringComparison]::Ordinal)
+                if ($isDefault) { $foundDefault = $true }
                 if (-not $selected -and -not $isDefault) { continue }
                 if ($selected) { $anySelected = $true }   # the default branch alone does not prove the patterns match anything
                 $resource = "$($repo.name): $ref"
@@ -64,6 +63,9 @@
                     $detail = if ($kind -eq 'build') { 'No required automatic build validation covers this branch.' } else { 'No required minimum-reviewer policy meets the configured count and vote-reset requirements without counting the creator vote.' }
                     New-AdoScopeFinding -Project $project.name -Resource $resource -ResourceId $repo.id -Key "${kind}:$encoded" -Detail $detail
                 }
+            }
+            if ($Parameters.includeDefaultBranch -and $repo.refs.Count -and -not $foundDefault) {
+                New-AdoScopeUnknown -Reason "default branch of repository '$($repo.name)' is unknown or not in its branch inventory"
             }
         }
         if (-not $anySelected -and @($Parameters.branchPatterns).Count) {

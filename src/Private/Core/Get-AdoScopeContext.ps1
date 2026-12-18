@@ -115,6 +115,7 @@ function Get-AdoScopeContext {
         @($ExpectedProject | Where-Object { $_ } | Where-Object { $e = $_; -not @($projects | Where-Object { $_.name -eq $e -or $_.id -eq $e }).Count } | Sort-Object -Unique)
     })
     $context.Collections.Projects = @{ Status = 'Ok'; Items = $projects; Error = $null }
+    if ($Project) { $context.Collections.Projects.Filtered = $true }
     if ($missing) {
         $message = "expected project(s) not visible to the audit identity: $($missing -join ', ')"
         Write-Warning (ConvertTo-AdoScopeLogText "Organization '$Organization': $message; checks that read them are Partial.")

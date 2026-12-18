@@ -3,7 +3,17 @@ function ConvertTo-AdoScopeSarifReport {
     [OutputType([string])]
     param([Parameter(Mandatory)][pscustomobject]$Report)
 
-    $rules = @($Report.Rules | ForEach-Object { ConvertTo-AdoScopeSarifRule -Rule $_ })
+    # One descriptor per stable ID: a single score cannot describe mixed results.
+    $severity = @{}
+    foreach ($finding in $Report.Findings) {
+        $id = $finding.CheckId
+        if (-not $severity.ContainsKey($id)) { $severity[$id] = $finding.Severity }
+        elseif ($severity[$id] -ne $finding.Severity) { $severity[$id] = $null }
+    }
+    $rules = @($Report.Rules | ForEach-Object {
+        $scoreSeverity = if ($severity.ContainsKey($_.Id)) { $severity[$_.Id] } else { $_.Severity }
+        ConvertTo-AdoScopeSarifRule -Rule $_ -ScoreSeverity $scoreSeverity
+    })
     $hasBaseline = $null -ne $Report.Baseline
     $results = @($Report.Findings | ForEach-Object { ConvertTo-AdoScopeSarifResult -Finding $_ -Organization $Report.Organization -Rule $Report.Rules -HasBaseline:$hasBaseline })
     $notifications = @($Report.Checks | Where-Object Status -notin 'Evaluated', 'Disabled' |
@@ -22,17 +32,22 @@ function ConvertTo-AdoScopeSarifReport {
 function ConvertTo-AdoScopeSarifRule {
     [CmdletBinding()]
     [OutputType([System.Collections.Specialized.OrderedDictionary])]
-    param([Parameter(Mandatory)][pscustomobject]$Rule)
+    param([Parameter(Mandatory)][pscustomobject]$Rule, [string]$ScoreSeverity)
 
+    $tags = @($Rule.Category, 'azure-devops') + @($Rule.Standards | Where-Object { $_ })
+    $properties = @{ category = $Rule.Category; tags = $tags }
+    if ($Rule.Category -eq 'Security' -or $Rule.Standards -like 'CICD-SEC-*') {
+        $properties.tags += 'security'
+        if ($ScoreSeverity) { $properties['security-severity'] = ConvertTo-AdoScopeSarifScore -Severity $ScoreSeverity }
+    }
     [ordered]@{
         id                   = $Rule.Id
         name                 = ConvertTo-AdoScopePascalName -Text $Rule.Title
         shortDescription     = @{ text = $Rule.Title }
         fullDescription      = @{ text = $Rule.Rationale }
         help                 = @{ text = $Rule.Remediation }
-        defaultConfiguration = @{ level = ConvertTo-AdoScopeSarifLevel -Severity $Rule.Severity }
-        # Standards as tags: code scanning UIs can filter results by OWASP CI/CD risk.
-        properties           = @{ category = $Rule.Category; tags = @(@($Rule.Category, 'azure-devops') + @($Rule.Standards | Where-Object { $_ })); 'security-severity' = ConvertTo-AdoScopeSarifScore -Severity $Rule.Severity }
+        defaultConfiguration = @{ level = ConvertTo-AdoScopeSarifLevel -Severity $(if ($ScoreSeverity) { $ScoreSeverity } else { $Rule.Severity }) }
+        properties           = $properties
     }
 }
 
@@ -55,6 +70,7 @@ function ConvertTo-AdoScopeSarifResult {
         ruleId              = $Finding.CheckId
         ruleIndex           = $index
         level               = ConvertTo-AdoScopeSarifLevel -Severity $Finding.Severity
+        properties          = @{ severity = $Finding.Severity }
         message             = @{ text = $Finding.Detail }
         # Report schema 2 identity (one item of a resource): a new key, so viewers do not mix it with v1 alerts.
         partialFingerprints = @{ 'adoscope/v2' = $Finding.Fingerprint }

@@ -120,10 +120,12 @@ adoscope.psm1
   `continuationToken` in body) for every list endpoint.
 - Rate limiting is TSTU-based: Azure DevOps often **delays** requests instead of
   returning 429. On 429, 500, 502, 503, 504 and on connection failures or timeouts (GET is
-  idempotent): retry, waiting `Retry-After` (capped at 60 s) or exponential backoff with up to
+  idempotent): retry, waiting `Retry-After` (seconds or HTTP date) or exponential backoff with up to
   25% jitter, never less than `Retry-After` (max 5 attempts). Other 4xx and TLS/certificate
-  failures are not retried. On a **successful** response carrying `Retry-After`: pause that
-  long before the next call (logged with `X-RateLimit-Remaining` in verbose output).
+  failures are not retried. Ignore malformed hints (normal backoff on retryable errors).
+  On 429 or 5xx, a delay over 300 seconds fails the request instead of retrying early.
+  On **success**, keep the data and pause for the requested delay, limited to 300 seconds
+  per response with a warning if the server requested longer.
 - `-Strict` lists (inventories that prove absence) reject a page whose `count` differs from
   the number of items on it.
 - A failing secondary call (permissions, checks) marks **only its item**:
@@ -354,8 +356,8 @@ in `Optional`. Invalid or duplicate checks are terminating errors at load time.
   AWS key ids, storage account keys, connection-string secrets, Entra ID client secrets, SAS
   signatures (with their `sv=` service version) and whole PEM private key blocks. The fingerprint does not
   change, so suppressions and baselines keep matching. Console, CI gate and the SARIF result
-  `level` use the finding severity; SARIF `security-severity` stays a rule property (per
-  check). The HTML shows the lower severity on the row and filters rows by their own severity.
+  `level` use the finding severity. The HTML shows the lower severity on the row and filters
+  rows by their own severity.
 - SEC008 flags an open variable group only when it holds secrets (secret, Key Vault or
   credential-shaped value); an open group of plain settings is not a risk.
 - SEC009 (Critical) was added after the live probe found a real plain-text PAT.
@@ -369,10 +371,13 @@ in `Optional`. Invalid or duplicate checks are terminating errors at load time.
   or `blockLastPusherVote` true; **observed live** 2026-12-13 as booleans on the reviewer
   policy. A fresh vote on the last iteration (`requireVoteOnLastIteration`) is not a reset.
   A missing or non-boolean field is unknown. No reviewer policy at all: only the base finding.
+  A global scope must carry `repositoryId: null`; a missing key is unknown. A valid
+  repository scope without a ref or match kind applies to all its branches.
 - SEC017 evaluates only existing Git heads matching `branchPatterns` (default
   `refs/heads/release/*`) and, with `includeDefaultBranch` (default on), the repository's
   default branch for build validation only (its reviewers are SEC003's). A default branch
-  missing or absent from the refs inventory is unknown. Reviewer and build requirements are
+  missing or absent from the refs inventory by ordinal comparison (no Unicode normalization)
+  is unknown. Reviewer and build requirements are
   independent: a passing
   reviewer policy cannot mask a missing build policy. Enable `requireVoteReset` to
   require review votes to reset on source changes. The evidence is configuration, not
@@ -398,7 +403,9 @@ in `Optional`. Invalid or duplicate checks are terminating errors at load time.
   Fork builds without a required comment are a separate Medium finding (Key
   `fork-no-comment`): not reported when protection is on and the project requires a comment
   (`isCommentRequiredForPullRequest`, general settings), or when the trigger itself does
-  (`isCommentRequiredForPullRequest` on the pull request trigger). A non-boolean value is unknown.
+  (`isCommentRequiredForPullRequest` on the pull request trigger). Evaluate each enabled fork
+  trigger separately. A known gap gives one finding per pipeline even if another trigger is
+  protected or uncertain. Missing or non-boolean evidence needed for a decision is unknown.
 - PIP002 detects the Required template check instead of parsing YAML `extends:`.
 - SEC018 reports **use** of a bypass, where SEC015 reports the permission. `PullRequests`
   lists completed pull requests closed from the context's `CollectedAt` minus 90 days to the collector's start
@@ -438,6 +445,10 @@ in `Optional`. Invalid or duplicate checks are terminating errors at load time.
   as `resource.id`, settings as on environments (`requesterCannotBeApprover` omitted when false).
   **Not yet observed:** whether the checks of a connection shared into another project are
   returned under that project; declare the owning project's GUID.
+  A missing explicit target is unknown even for an invisible project. Only an explicit
+  project filter (`-Project` or configuration `Projects`) excludes unselected projects.
+  Filtered collections record `Collections.Projects.Filtered = true`; older contexts without
+  that boolean are treated as unfiltered. Exclusions and owner labels are not requirements.
 - AGT001 needs `trustGroups` in the config; without them it is NotEvaluated. Empty pools
   (`pool.size = 0`) are skipped: the built-in `Default` pool is shared by every project but
   usually has no agents (false positive found live).
@@ -704,6 +715,11 @@ a facts pipeline when its `repository.id` equals `repositoryId` (case-insensitiv
 `process.yamlFilename`, with `\` as `/` and then one leading `/` removed, equals `entryPoint`
 (ordinal, case-sensitive); `Get-AdoScopePipelineFact` does the matching for every check.
 PIP009 notes how many YAML definitions had no facts and applies the coverage rules above.
+Classic definitions still receive UI variable checks. With unrestricted queue-time variables
+their script coverage is unknown: review the tasks manually rather than supplying YAML facts.
+The Linux pipeline template validates each consumer's `templateRepositories` alias-to-checkout
+object before scanning. A missing consumer means no mapping; invalid JSON, a malformed map
+or names outside `[A-Za-z0-9_-]+` stop the job with exit 3.
 PIP010 and AGT005 are Partial when an applicable YAML definition has none
 (`N of M ... YAML pipeline definition(s) have no matching adotaint facts`): a finding that
 disappears because its facts no longer match is then never counted as resolved by a baseline.
@@ -721,7 +737,11 @@ when it is in `variablesInCodeSinks` (absent: `variablesInSinks`); one only in a
 `unconfirmedSeverity`, with the evidence in its detail. PIP009 does not report a variable named
 in the matched pipeline's `yamlVariables` (adotaint v0.5.0+: defined at pipeline level in the
 YAML outside conditional branches, so a queue-time value cannot override it); older facts
-without the list change nothing. Partial:
+without the list change nothing. PIP009 also excludes a UI variable explicitly listed in
+`yamlBoundVariablesInCodeSinks`: every direct or transitive read in code sees an unconditional
+YAML definition at pipeline, stage or job scope. This optional schema 1 string array requires
+`variablesInCodeSinks` and `Evaluated` coverage. Names compare case-insensitively. Absence of
+the field (including v0.8.0) or of a name supplies no new evidence. Partial:
 `untrustedSinkFindings` null (YML001 disabled in that adotaint run), or no code-sink finding with coverage not
 `Evaluated`; a production YAML definition (or one of unknown process type) without matching facts; deployment records
 unreadable (critical pipelines still checked); plus PIP009's production unknowns.
@@ -875,6 +895,10 @@ File: `adoscope.config.psd1`, a PowerShell data file read with `Import-PowerShel
   `partialFingerprints` (`adoscope/v2`) from Fingerprint, `logicalLocations` with project and
   resource names, plus a synthetic `ado://{organization}/{project id or _org}/{resourceId}`
   artifact URI (code scanning requires a location; ids keep it stable across renames).
+  Security-category checks and those mapped to `CICD-SEC-*` carry the exact `security` tag.
+  Their `security-severity` score follows the observed severity (configured severity with no
+  results); a rule with mixed results omits the shared score. Each result carries its own
+  `properties.severity` and `level` (Critical/High error, Medium warning, Low/Info note).
   `executionSuccessful` is false only when a check is in `Error`; coverage gaps are warning
   notifications, not tool failures.
 - **Html**: single self-contained file (CSP `default-src 'none'`, no external resources:

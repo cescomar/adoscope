@@ -12,7 +12,7 @@ Describe 'Phase 2 checks' {
 
         Context 'PIP009 with "Limit variables that can be set at queue time" off' {
             BeforeAll {
-                function Invoke-Settable([hashtable]$Pipeline = @{ undefinedVariablesInCodeSinks = @('DeployTarget', 'Build.SourceBranch', 'region') }, $Settable = $false, [switch]$NoFacts, [hashtable]$Variables = @{ Region = @{ isSecret = $false; allowOverride = $true } }) {
+                function Invoke-Settable([hashtable]$Pipeline = @{ undefinedVariablesInCodeSinks = @('DeployTarget', 'Build.SourceBranch', 'region') }, $Settable = $false, [switch]$NoFacts, [hashtable]$Variables = @{ Region = @{ isSecret = $false; allowOverride = $true } }, [switch]$Classic) {
                     $facts = @{ entryPoint = 'deploy.yml'; coverage = @{ status = 'Partial'; reasons = @('ExternalTemplate') }; pools = @(); persistCredentials = $null; variablesInSinks = @(); untrustedSinkFindings = 0 }
                     foreach ($k in $Pipeline.Keys) { $facts[$k] = $Pipeline[$k] }
                     $c = @{
@@ -22,6 +22,7 @@ Describe 'Phase 2 checks' {
                         BuildGeneralSettings   = @{ Status = 'Ok'; Items = @(@{ enforceSettableVar = $Settable; _project = $script:project }) }
                     }
                     if (-not $NoFacts) { $c.PipelineFacts = @{ Status = 'Ok'; Items = @(@{ repository = @{ repositoryId = 'repo1'; revision = 'abc' }; pipelines = @($facts) }) } }
+                    if ($Classic) { $c.BuildDefinitions.Items[0].process = @{ type = 1 } }
                     Invoke-One PIP009 $c
                 }
             }
@@ -57,6 +58,14 @@ Describe 'Phase 2 checks' {
                 $pipeline.variablesInCodeSinks = @()
                 (Invoke-Settable -Pipeline $pipeline).Checks.Status | Should -Be 'Evaluated'
             }
+            It 'keeps UI findings on classic pipelines and asks for manual review, not YAML facts' {
+                $r = Invoke-Settable -Classic -NoFacts
+                $r.Findings.Key | Should -Be 'Region'
+                $r.Checks.Status | Should -Be 'Partial'
+                $r.Checks.Message | Should -Match 'classic.*review.*manually'
+                $r.Checks.Message | Should -Not -Match 'no adotaint.*facts'
+                (Invoke-Settable -Classic -NoFacts -Settable $true).Checks.Status | Should -Be 'Evaluated'
+            }
             It 'reports nothing new when the project limits queue-time variables' {
                 @((Invoke-Settable -Settable $true).Findings.Key) | Should -Be 'Region'
             }
@@ -87,6 +96,17 @@ Describe 'Phase 2 checks' {
                 $r = Invoke-Reviewer @{}
                 $r.Checks.Status | Should -Be 'Evaluated'; $r.Findings | Should -BeNullOrEmpty
             }
+            It 'does not infer reviewer protection from <Case>' -ForEach @(
+                @{ Case = 'text'; Settings = @{ resetOnSourcePush = 'true' } }
+                @{ Case = 'number'; Settings = @{ blockLastPusherVote = 1 } }
+                @{ Case = 'array'; Settings = @{ resetOnSourcePush = @($true) } }
+                @{ Case = 'missing repository id'; Settings = @{ scope = @(@{}) } }
+                @{ Case = 'missing scope'; Settings = @{ scope = $null } }
+            ) {
+                $r = Invoke-Reviewer $Settings
+                $r.Checks.Status | Should -Be 'Partial'
+                $r.Findings | Should -BeNullOrEmpty
+            }
             It 'reports each missing requirement under its own key; a fresh vote on the last iteration is not a reset' {
                 $r = Invoke-Reviewer @{ resetOnSourcePush = $false; blockLastPusherVote = $false; requireVoteOnLastIteration = $true }
                 @($r.Findings.Key | Sort-Object) | Should -Be 'last-pusher', 'vote-reset'
@@ -111,6 +131,11 @@ Describe 'Phase 2 checks' {
                         Projects   = @{ Status = 'Ok'; Items = @($script:project) }
                     } -Parameters $Parameters
                 }
+            }
+            It 'does not equate distinct Git refs with canonically equivalent Unicode' {
+                $r = Invoke-Default -Default "refs/heads/`u{e9}" -Refs @("refs/heads/e`u{301}")
+                $r.Checks.Status | Should -Be 'Partial'
+                $r.Checks.Message | Should -Match 'not in its branch inventory'
             }
             It 'checks only build validation on the default branch (reviewers are SEC003)' {
                 $r = Invoke-Default
@@ -180,13 +205,28 @@ Describe 'Phase 2 checks' {
                 function Invoke-Fork([hashtable]$Settings, $TriggerComment = $false) {
                     $s = @{ forkProtectionEnabled = $true; buildsEnabledForForks = $true; enforceNoAccessToSecretsFromForks = $true; enforceJobAuthScopeForForks = $true; isCommentRequiredForPullRequest = $false; _project = $script:project }
                     foreach ($k in $Settings.Keys) { if ($null -eq $Settings[$k]) { $s.Remove($k) } else { $s[$k] = $Settings[$k] } }
-                    $trigger = @{ triggerType = 'pullRequest'; forks = @{ enabled = $true; allowSecrets = $false; allowFullAccessToken = $false } }
-                    if ('absent' -ne $TriggerComment) { $trigger.isCommentRequiredForPullRequest = $TriggerComment }
+                    $triggers = foreach ($comment in $TriggerComment) {
+                        $trigger = @{ triggerType = 'pullRequest'; forks = @{ enabled = $true; allowSecrets = $false; allowFullAccessToken = $false } }
+                        if ('absent' -ne $comment) { $trigger.isCommentRequiredForPullRequest = $comment }
+                        $trigger
+                    }
                     Invoke-One SEC006 @{
-                        BuildDefinitions     = @{ Status = 'Ok'; Items = @(@{ id = 8; name = 'ci'; project = $script:project; triggers = @($trigger) }) }
+                        BuildDefinitions     = @{ Status = 'Ok'; Items = @(@{ id = 8; name = 'ci'; project = $script:project; triggers = @($triggers) }) }
                         BuildGeneralSettings = @{ Status = 'Ok'; Items = @($s) }
                     }
                 }
+            }
+            It 'checks every fork trigger and keeps proven gaps alongside unknowns' {
+                $settings = @{ forkProtectionEnabled = $false }
+                $r = Invoke-Fork $settings @($false, $true, $false)
+                $r.Checks.Status | Should -Be 'Evaluated'
+                @($r.Findings.Key) | Should -Be @('fork-no-comment')
+                $r = Invoke-Fork $settings @($true, 'absent', $false)
+                $r.Checks.Status | Should -Be 'Partial'
+                $r.Findings.Key | Should -Be 'fork-no-comment'
+                (Invoke-Fork $settings @($true, 'true')).Checks.Status | Should -Be 'Partial'
+                (Invoke-Fork @{ isCommentRequiredForPullRequest = 1 }).Checks.Status | Should -Be 'Partial'
+                (Invoke-Fork @{ isCommentRequiredForPullRequest = $true } @($false, 'absent')).Checks.Status | Should -Be 'Evaluated'
             }
             It 'reports fork builds with no comment required centrally or by the trigger, at Medium under its own key' {
                 $r = Invoke-Fork @{}

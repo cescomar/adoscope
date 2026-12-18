@@ -100,11 +100,28 @@ Describe 'PIP008 gate profiles' {
             (Invoke-GateCheck $opts).Findings.Key | Should -Be 'template', 'template'
             (Invoke-GateCheck @{ productionPatterns = @() }).Findings.Count | Should -Be 0
         }
+        It 'distinguishes hidden projects from deliberate project filters for declared endpoints' {
+            Mock Get-AdoProject { @{ id = '00000000-0000-0000-0000-0000000000a1'; name = 'web' } }
+            $target = '00000000-0000-0000-0000-0000000000b9/endpoint/e351e60e-22a3-42c7-ba9d-4063cffc64e0'
+            $options = @{ resourceProfiles = @{ production = @($target) } }
+            $gates.Items = @()
+            foreach ($filter in '', 'web') {
+                $context = Get-AdoScopeContext -Organization 'o' -Auth ([pscustomobject]@{}) -Collection @() -Project @($filter | Where-Object { $_ })
+                $script:gatePolicyContext.Collections.Projects = $context.Collections.Projects
+                $r = Invoke-GateCheck $options
+                if ($filter) { $r.Checks.Status | Should -Be 'Evaluated' }
+                else {
+                    $r.Checks.Status | Should -Be 'Partial'
+                    $r.Checks.Message | Should -BeLike "*explicit target '$target'*"
+                }
+            }
+        }
         It 'reports an explicit target missing from a visible project as unknown' {
             $r = Invoke-GateCheck @{ resourceProfiles = @{ production = @('00000000-0000-0000-0000-0000000000a1/environment/29') } }
             $r.Checks.Status | Should -Be 'Partial'; $r.Checks.Message | Should -BeLike "*explicit target '00000000-0000-0000-0000-0000000000a1/environment/29'*"
             $r.Findings.ResourceId | Should -Be '00000000-0000-0000-0000-0000000000a1/environment/21'
             # Excluded, owners-only and out-of-scope project targets are not requirements.
+            $script:gatePolicyContext.Collections.Projects.Filtered = $true
             $r = Invoke-GateCheck @{ resourceProfiles = @{ exclude = @('00000000-0000-0000-0000-0000000000a1/environment/29'); production = @('00000000-0000-0000-0000-0000000000b9/environment/1') }; owners = @{ ops = @('00000000-0000-0000-0000-0000000000a1/queue/9') } }
             $r.Checks.Status | Should -Be 'Evaluated'; $r.Checks.Message | Should -BeNullOrEmpty
         }

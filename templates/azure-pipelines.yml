@@ -142,11 +142,23 @@ steps:
           set -u
           # Template repositories this pipeline repository includes (its alias -> a checkout).
           # Names are checked before they reach a path: they come from this pipeline's parameters.
+          if ! mapping=$(jq -ers --arg c "$ALIAS" '
+            def valid: type == "string" and length > 0 and (test("[^A-Za-z0-9_-]") | not);
+            if length != 1 or (.[0] | type) != "object" then error("expected an object")
+            else .[0] | if has($c) then .[$c] else {} end end |
+            if type != "object" then error("expected an alias map")
+            else to_entries | map(
+              if (.key | valid) and (.value | valid) then "\(.key)=\(.value)"
+              else error("invalid alias or checkout") end
+            ) | join(" ") end' <<< "$TEMPLATE_MAP"); then
+            echo "invalid templateRepositories map for $ALIAS" >&2
+            exit 3
+          fi
           mapped=()
-          while IFS='=' read -r alias checkout; do
-            case "$alias=$checkout" in *[!A-Za-z0-9_=-]* | *= | =* | *=*=*) echo "invalid templateRepositories entry for $ALIAS" >&2; exit 3 ;; esac
-            mapped+=(--repository "$alias=$(Pipeline.Workspace)/templates/$checkout")
-          done < <(printf '%s' "$TEMPLATE_MAP" | jq -r --arg c "$ALIAS" '.[$c] // {} | to_entries[] | "\(.key)=\(.value)"')
+          read -ra entries <<< "${mapping%$'\r'}"
+          for entry in "${entries[@]}"; do
+            mapped+=(--repository "${entry%%=*}=$(Pipeline.Workspace)/templates/${entry#*=}")
+          done
           # Exit 0 (clean), 1 (findings) or 2 (incomplete coverage): the facts are written and
           # record their coverage. 3: no facts, the audit does not run. Findings go to the
           # repository's own adotaint run, not to this log.

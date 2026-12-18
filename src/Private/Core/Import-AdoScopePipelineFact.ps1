@@ -123,12 +123,11 @@ function Assert-AdoScopePipelineFact {
         foreach ($name in $p.variablesInSinks) { if ($name -isnot [string]) { throw "$at has a 'variablesInSinks' entry that is not a string." } }
         $count = $p['untrustedSinkFindings']
         if (-not $p.ContainsKey('untrustedSinkFindings') -or -not ($null -eq $count -or ($count -is [long] -and $count -ge 0))) { throw "$at has no 'untrustedSinkFindings' (a count or null)." }
-        # Added by adotaint v0.3.0 (still schema 1): optional, checked when present. Absent: the pipeline-wide fields are used.
-        if ($p.ContainsKey('variablesInCodeSinks')) {
-            if (-not (& $isList $p.variablesInCodeSinks) -or @($p.variablesInCodeSinks | Where-Object { $_ -isnot [string] }).Count) { throw "$at has a 'variablesInCodeSinks' that is not a list of strings." }
-        }
-        foreach ($list in 'yamlVariables', 'undefinedVariablesInCodeSinks') {   # adotaint v0.5.0 and v0.6.0
+        foreach ($list in 'variablesInCodeSinks', 'yamlVariables', 'undefinedVariablesInCodeSinks', 'yamlBoundVariablesInCodeSinks') {
             if ($p.ContainsKey($list) -and (-not (& $isList $p[$list]) -or @($p[$list] | Where-Object { $_ -isnot [string] }).Count)) { throw "$at has a '$list' that is not a list of strings." }
+        }
+        if ($p.ContainsKey('yamlBoundVariablesInCodeSinks') -and ($p.coverage.status -cne 'Evaluated' -or -not $p.ContainsKey('variablesInCodeSinks'))) {
+            throw "$at has invalid 'yamlBoundVariablesInCodeSinks' (requires Evaluated coverage and variablesInCodeSinks)."
         }
         if ($p.ContainsKey('undefinedVariablesInCodeSinksComplete')) {
             if ($p.undefinedVariablesInCodeSinksComplete -isnot [bool] -or -not $p.ContainsKey('undefinedVariablesInCodeSinks') -or

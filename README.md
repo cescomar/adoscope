@@ -102,6 +102,10 @@ PIP008 = @{
 }
 ```
 
+A declared target missing from the inventory makes PIP008 incomplete, even if the audit
+identity cannot see its project. Only projects deliberately excluded by `-Project` or the
+`Projects` configuration are out of scope. Recollect older filtered contexts to record that choice.
+
 Replace the example IDs with your project GUID and environment or project queue ID
 (not the pool ID). Explicit assignments take precedence over `productionPatterns`,
 which match the environment, queue or pool name. Microsoft-hosted queues are outside
@@ -128,6 +132,11 @@ the leading `/`, `\` read as `/`) equals an `entryPoint` (case-sensitive, as Git
   shell-parsed arguments at High (the check severity); the others, including one passed only
   as program arguments without a shell (adotaint v0.3.0+), stay at `unconfirmedSeverity`
   (Medium), as without facts. Fingerprints do not change.
+  A UI variable is excluded when facts show that every code read has a YAML definition,
+  including one local to the job or stage. Older facts without that evidence still work.
+  For classic builds with unrestricted queue-time variables, UI variables are still checked,
+  but script coverage is Partial. Review tasks manually or restrict queue-time variables;
+  YAML facts cannot cover a classic build.
 - **PIP010** (High) reports a pipeline that deploys to production (as PIP009) with untrusted
   input reaching its scripts (adotaint YML001 findings); input only in program arguments
   without a shell is reported at Medium. Findings suppressed in adotaint are not counted:
@@ -161,6 +170,7 @@ adoscope; an adotaint error (exit 3) stops the run before the audit. Pipelines t
 templates from another repository (`template: x.yml@templates`) need that repository too:
 list it in `templateCheckouts` and map the alias per pipeline repository in
 `templateRepositories`; without it their facts stay Partial (`ExternalTemplate`), never clean.
+An invalid map stops the scan, even if no template uses that alias.
 
 ## How it works
 
@@ -206,7 +216,7 @@ Invoke-AdoScope -ContextPath ./context.json -ConfigPath ./adoscope.config.psd1
 |---|---|
 | Console | findings by severity and check with the fix once, data not fully read, coverage gaps, summary |
 | HTML (`-HtmlPath`) | one self-contained file in the Azure DevOps visual style: KPI tiles and charts, findings per check with why/how to fix, coverage, suppressions; filters; prints to A4; shareable |
-| SARIF 2.1.0 (`-SarifPath`) | GitHub code scanning and other SARIF viewers; stable fingerprints, OWASP tags |
+| SARIF 2.1.0 (`-SarifPath`) | Stable fingerprints, OWASP and `security` tags; mixed severities keep individual levels without a shared score |
 | JSON (`-JsonPath`) | automation, and the baseline for the CI gate |
 
 [![HTML report generated from the synthetic test data](docs/sample-report.png)](docs/sample-report.html)
@@ -268,6 +278,11 @@ second plain-text secret in an accepted variable group is a new finding. Accepte
 should not be forever: set `BaselineExpires = 'yyyy-MM-dd'` in the config, and after that
 day the accepted findings count as new again. A finding that was suppressed when the
 baseline was written is not accepted debt: it comes back when its suppression expires.
+
+Incomplete evidence includes malformed reviewer safeguards, an uncertain fork trigger
+(even alongside a protected one), or a default branch missing by exact Git spelling.
+If Azure DevOps asks for a pause over five minutes, adoscope keeps successful responses
+and pauses for five minutes with a warning. Failed requests stop rather than retry early.
 
 A known finding counts as *resolved* only when the run could have seen it (check fully
 evaluated, project in scope, same parameters). One that vanished because of a 403, a

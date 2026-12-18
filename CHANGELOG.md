@@ -5,6 +5,23 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- SEC003 no longer treats missing reviewer scopes or non-boolean safeguards as protection.
+  SEC006 checks each fork trigger independently, and reports Partial instead of a finding
+  when a project's fork protection settings are missing. SEC017 distinguishes Git refs even
+  when their Unicode spellings look identical.
+- PIP008 marks missing declared targets as unknown even in invisible projects, unless a
+  project filter excludes them. PIP009 recommends manual script review for classic builds
+  instead of asking for YAML facts.
+- PIP009 no longer flags a queue-time variable when facts prove every code read has an
+  unconditional YAML definition, including definitions local to a stage or job.
+- Throttled requests honour `Retry-After` beyond one minute. For delays over five minutes,
+  successful requests keep the data and pause for five minutes with a warning; failed
+  requests stop rather than retry early. Invalid delays are ignored.
+- SARIF marks security checks consistently and avoids overstating lower-severity findings.
+  Invalid template repository maps stop the pipeline before the affected scan.
+
 ## [0.14.0] - 2026-12-18
 
 Companion release of [adotaint](https://github.com/cescomar/adotaint) v0.8.0. In projects that

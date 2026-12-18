@@ -50,6 +50,15 @@ Describe 'Import-AdoScopePipelineFact' {
         @($collection.Items[0].pipelines[0].pools.kind) | Should -Be 'Default', 'Agentless'
     }
 
+    It 'accepts optional YAML bindings on evaluated code sinks' {
+        $pipeline = New-FactsPipeline -Sinks 'Target'
+        $pipeline.variablesInCodeSinks = @('Target')
+        $pipeline.yamlBoundVariablesInCodeSinks = @('Target')
+        $path = New-FactsFile -Pipeline $pipeline
+        $collection = InModuleScope adoscope -Parameters @{ Path = $path } { param($Path) Import-AdoScopePipelineFact -Path $Path }
+        $collection.Items[0].pipelines[0].yamlBoundVariablesInCodeSinks | Should -Be 'Target'
+    }
+
     It 'accepts an RFC 3339 time with more than 7 fraction digits' {
         $path = New-FactsFile -Override @{ generatedAt = '2027-01-15T10:00:00.123456789Z' }
         $collection = InModuleScope adoscope -Parameters @{ Path = $path } { param($Path) Import-AdoScopePipelineFact -Path $Path }
@@ -88,6 +97,10 @@ Describe 'Import-AdoScopePipelineFact' {
         @{ Case = 'a pool has no name key'; Pipeline = @{ Pools = @(@{ kind = 'Named'; file = 'a.yml'; line = 1 }) }; Message = 'pool' }
         @{ Case = 'a pool name is a number'; Pipeline = @{ Pools = @(@{ kind = 'Named'; name = 7; file = 'a.yml'; line = 1 }) }; Message = 'pool' }
         @{ Case = 'variablesInCodeSinks is not a list of strings'; Edit = { param($f) $f.pipelines[0].variablesInCodeSinks = 'SENTINEL-SECRET' }; Message = "'variablesInCodeSinks'" }
+        @{ Case = 'YAML bindings are a scalar'; Edit = { param($f) $f.pipelines[0].variablesInCodeSinks = @('Target'); $f.pipelines[0].yamlBoundVariablesInCodeSinks = 'Target' }; Message = "'yamlBoundVariablesInCodeSinks'" }
+        @{ Case = 'YAML bindings include a non-string'; Edit = { param($f) $f.pipelines[0].variablesInCodeSinks = @('Target'); $f.pipelines[0].yamlBoundVariablesInCodeSinks = @('Target', 1) }; Message = "'yamlBoundVariablesInCodeSinks'" }
+        @{ Case = 'YAML bindings have no code list'; Edit = { param($f) $f.pipelines[0].yamlBoundVariablesInCodeSinks = @('Target') }; Message = "'yamlBoundVariablesInCodeSinks'" }
+        @{ Case = 'partial coverage claims YAML bindings'; Edit = { param($f) $f.pipelines[0].coverage.status = 'Partial'; $f.pipelines[0].variablesInCodeSinks = @('Target'); $f.pipelines[0].yamlBoundVariablesInCodeSinks = @('Target') }; Message = "'yamlBoundVariablesInCodeSinks'" }
         @{ Case = 'variable completeness is a string'; Edit = { param($f) $f.pipelines[0].undefinedVariablesInCodeSinks = @(); $f.pipelines[0].undefinedVariablesInCodeSinksComplete = 'SENTINEL-SECRET' }; Message = "'undefinedVariablesInCodeSinksComplete'" }
         @{ Case = 'variable completeness is null'; Edit = { param($f) $f.pipelines[0].undefinedVariablesInCodeSinks = @(); $f.pipelines[0].undefinedVariablesInCodeSinksComplete = $null }; Message = "'undefinedVariablesInCodeSinksComplete'" }
         @{ Case = 'variable completeness has no list'; Edit = { param($f) $f.pipelines[0].undefinedVariablesInCodeSinksComplete = $false }; Message = "'undefinedVariablesInCodeSinksComplete'" }
@@ -249,6 +262,16 @@ Describe 'Checks using pipeline facts' {
                 $target.Severity | Should -Be 'Medium'
                 $target.Detail | Should -Match 'passed as program arguments without a shell'
                 ((Invoke-FactCheck -Id PIP009 -Pipeline @{ variablesInCodeSinks = @('TARGET') }).Findings | Where-Object Key -eq 'Target').Severity | Should -Be 'High'
+            }
+            It 'excludes a job-bound Target only with positive evidence at every code read' {
+                # Job variables: Target: safe; step: bash: echo $(Target). No pipeline-level definition.
+                $pipeline = @{ variablesInCodeSinks = @('Target') }
+                $legacy = Invoke-FactCheck -Id PIP009 -Pipeline $pipeline
+                ($legacy.Findings | Where-Object Key -eq 'Target').Severity | Should -Be 'High'
+                $pipeline.yamlBoundVariablesInCodeSinks = @('target')
+                $bound = Invoke-FactCheck -Id PIP009 -Pipeline $pipeline
+                $bound.Checks.Status | Should -Be 'Evaluated'
+                @($bound.Findings.Key) | Should -Be 'Region'
             }
             It 'does not report a variable the YAML defines at pipeline level (yamlVariables, adotaint v0.5.0+), even with facts that are incomplete' {
                 $r = Invoke-FactCheck -Id PIP009 -Pipeline @{ yamlVariables = @('TARGET'); coverage = $script:partial }
