@@ -468,7 +468,7 @@ Describe 'Facts provenance in reports' {
 }
 
 Describe 'Baseline across facts files' {
-    It 'does not count a finding as resolved when its pipeline no longer has matching facts' {
+    BeforeAll {
         $project = @{ id = '875a82c7-875c-4866-8d69-e23b899cc5a9'; name = 'web' }
         $context = @{ SchemaVersion = 1; Organization = 'o'; CollectedAt = '2026-12-08T00:00:00Z'; Collections = @{
                 Projects               = @{ Status = 'Ok'; Items = @($project) }
@@ -476,8 +476,31 @@ Describe 'Baseline across facts files' {
                 EnvironmentDeployments = @{ Status = 'Ok'; Items = @(@{ id = 7; name = 'production'; _project = $project; _deploymentsTruncated = $false
                             _deployments = @(@{ planType = 'Build'; definitionId = 8; time = '2026-12-07T00:00:00Z'; result = 'succeeded' }) }) }
             } }
-        $contextPath = Join-Path $TestDrive 'pip010.json'
+        $context.Collections.BuildGeneralSettings = @{ Status = 'Ok'; Items = @(@{ enforceSettableVar = $false; _project = $project }) }
+        $contextPath = Join-Path $TestDrive 'production.json'
         $context | ConvertTo-Json -Depth 20 | Set-Content $contextPath
+    }
+
+    It 'does not resolve PIP009 when an incomplete scan no longer lists a variable' {
+        $checks = New-Item -ItemType Directory (Join-Path $TestDrive 'pip009-checks')
+        Copy-Item (Join-Path $PSScriptRoot '../../src/Checks/Pipelines/PIP009.ps1') $checks
+        $run = @{ ContextPath = $contextPath; CheckPath = $checks.FullName; Quiet = $true; PassThru = $true; WarningAction = 'SilentlyContinue' }
+        $baseline = Join-Path $TestDrive 'pip009-baseline.json'
+        $pipeline = New-FactsPipeline
+        $pipeline.undefinedVariablesInCodeSinks = @('TargetSubscription')
+        $first = Invoke-AdoScope @run -PipelineFactsPath (New-FactsFile -Pipeline $pipeline) -BaselineOutPath $baseline
+        $first.Findings.Key | Should -Be 'TargetSubscription'
+
+        $pipeline = New-FactsPipeline -Status Partial -Sinks @() -Persist $null
+        $pipeline.coverage.reasons = @('TemplateNotFound')
+        $pipeline.undefinedVariablesInCodeSinks = @()
+        $second = Invoke-AdoScope @run -PipelineFactsPath (New-FactsFile -Pipeline $pipeline) -BaselinePath $baseline
+        $second.Checks.Status | Should -Be 'Partial'
+        $second.Baseline.Resolved | Should -Be 0
+        $second.Baseline.Unverified | Should -Be 1
+    }
+
+    It 'does not count a finding as resolved when its pipeline no longer has matching facts' {
         $checks = New-Item -ItemType Directory (Join-Path $TestDrive 'pip010-checks')
         Copy-Item (Join-Path $PSScriptRoot '../../src/Checks/Pipelines/PIP010.ps1') $checks
         $run = @{ ContextPath = $contextPath; CheckPath = $checks.FullName; Quiet = $true; PassThru = $true; WarningAction = 'SilentlyContinue' }

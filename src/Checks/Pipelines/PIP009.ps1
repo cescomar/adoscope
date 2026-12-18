@@ -74,6 +74,9 @@
             if ($s['enforceSettableVar'] -isnot [bool]) { New-AdoScopeUnknown -Reason "'Limit variables that can be set at queue time' of project '$($definition['project']?['name'])' is missing or malformed"; continue }
             if ($s.enforceSettableVar) { continue }
             if (-not $match -or -not $match.Pipeline.ContainsKey('undefinedVariablesInCodeSinks')) { $openWithoutFacts++; continue }
+            if ($match.Pipeline.coverage.status -ne 'Evaluated') {
+                New-AdoScopeUnknown -Reason "adotaint facts for production pipeline '$($definition['name'])' are incomplete: scripts may read other queue-time variables"
+            }
             foreach ($name in @($match.Pipeline.undefinedVariablesInCodeSinks | Sort-Object -Unique)) {
                 if ($reported.Contains($name) -or $name -match '^(Build|System|Agent|Pipeline|Environment|Resources|Release|Common)\.') { continue }
                 $null = $reported.Add($name)

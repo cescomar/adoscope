@@ -25,9 +25,9 @@ Describe 'Phase 2 checks' {
                     Invoke-One PIP009 $c
                 }
             }
-            It 'reports each undefined name a script reads, at High, once, never a predefined variable (positive evidence holds on Partial facts)' {
+            It 'keeps known undefined names at High on Partial facts without claiming full coverage' {
                 $r = Invoke-Settable
-                $r.Checks.Status | Should -Be 'Evaluated'
+                $r.Checks.Status | Should -Be 'Partial'
                 @($r.Findings.Key | Sort-Object) | Should -Be 'DeployTarget', 'Region'
                 ($r.Findings | Where-Object Key -eq 'DeployTarget').Severity | Should -Be 'High'
                 ($r.Findings | Where-Object Key -eq 'DeployTarget').Detail | Should -Match 'does not limit the variables'

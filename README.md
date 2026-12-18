@@ -278,10 +278,11 @@ script) counts as new.
 **Upgrading from 0.11:** expect new findings from IAM010, SEC023, SEC024, AGT006, AGT007 and
 from the new requirements of SEC003 (vote reset, last pusher), SEC006 (fork builds without a
 required comment), SEC017 (build validation on the default branch) and PIP005 (approval
-skipped after a previous stage). Generate the facts with adotaint v0.6.0 (the template does,
+skipped after a previous stage). Generate the facts with adotaint v0.7.0 (the template does,
 pinned): in projects that do not limit queue-time variables, PIP009 is Partial for production
-pipelines without them. The parameters of SEC003 and SEC017 changed, so their resolved
-findings show as unverified once. Write a new baseline with `-BaselineOutPath` after reviewing.
+pipelines with missing or incomplete facts. The parameters of SEC003 and SEC017 changed, so
+their resolved findings show as unverified once. Write a new baseline with `-BaselineOutPath`
+after reviewing.
 
 **Upgrading from 0.10:** expect new Partial results where data was missing and used to read as
 compliant (SEC001, SEC003, SEC005, SEC008, SEC010, PIP005, queues without pool metadata, users

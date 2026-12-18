@@ -5,6 +5,13 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- PIP009 keeps known findings but reports incomplete coverage when a production pipeline in
+  a project that allows arbitrary queue-time variables has partial adotaint facts. A variable
+  no longer seen in those facts is unverified, not resolved, against the baseline.
+- The pipeline template and nightly lab now use adotaint v0.7.0 to follow nested `extends`.
+
 ## [0.13.0] - 2026-12-13
 
 ### Added

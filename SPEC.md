@@ -657,8 +657,8 @@ optional), any name can be set at queue time: each name of the facts'
 `undefinedVariablesInCodeSinks` (adotaint v0.6.0+) is reported High with Key the name,
 except names already reported and predefined prefixes (`Build.`, `System.`, `Agent.`,
 `Pipeline.`, `Environment.`, `Resources.`, `Release.`, `Common.`). Partial, never clean:
-the setting missing or unreadable; a production pipeline in such a project without v0.6.0
-facts;
+the setting missing or unreadable; a production pipeline in such a project without matching
+v0.6.0+ facts or with coverage other than `Evaluated` (known variables are still reported);
 production deployment records unreadable; a list cut at 50 records (or with a continuation
 token) whose oldest record is inside the window, as in SEC019, while what was read is still
 reported; an in-window record without a readable time, a definition id (contexts from
