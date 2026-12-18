@@ -13,7 +13,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 - PIP009 no longer treats a variable hidden by a variable group, matrix or computed name
   as resolved. In projects allowing arbitrary queue-time variables, older facts without
   `undefinedVariablesInCodeSinksComplete` can now give Partial; see the upgrade notes.
-- The pipeline template and nightly lab now use adotaint v0.7.0 to follow nested `extends`.
+- The pipeline template and nightly lab now use adotaint v0.8.0: it follows nested `extends`,
+  counts code sinks per pipeline and writes `undefinedVariablesInCodeSinksComplete`.
 
 ## [0.13.0] - 2026-12-13
 
