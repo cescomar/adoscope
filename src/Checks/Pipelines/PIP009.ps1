@@ -27,6 +27,7 @@
     Optional    = @('EnvironmentDeployments', 'BuildGeneralSettings')
     Test        = {
         param($Context, $Parameters)
+        $predefined = '^(Build|System|Agent|Pipeline|Environment|Resources|Release|Common)\.'
         $production = Get-AdoScopeProductionPipeline -Context $Context -Parameters $Parameters
         # Optional: without facts every finding is unconfirmed, as before facts existed.
         $facts = if ($Context.Collections['PipelineFacts']) { Get-AdoScopePipelineFact -Context $Context }
@@ -74,11 +75,21 @@
             if ($s['enforceSettableVar'] -isnot [bool]) { New-AdoScopeUnknown -Reason "'Limit variables that can be set at queue time' of project '$($definition['project']?['name'])' is missing or malformed"; continue }
             if ($s.enforceSettableVar) { continue }
             if (-not $match -or -not $match.Pipeline.ContainsKey('undefinedVariablesInCodeSinks')) { $openWithoutFacts++; continue }
-            if ($match.Pipeline.coverage.status -ne 'Evaluated') {
+            $pipeline = $match.Pipeline
+            if ($pipeline.coverage.status -ne 'Evaluated') {
                 New-AdoScopeUnknown -Reason "adotaint facts for production pipeline '$($definition['name'])' are incomplete: scripts may read other queue-time variables"
             }
+            elseif ($pipeline.ContainsKey('undefinedVariablesInCodeSinksComplete')) {
+                if (-not $pipeline.undefinedVariablesInCodeSinksComplete) {
+                    New-AdoScopeUnknown -Reason "an open variable scope in production pipeline '$($definition['name'])' may hide queue-time variables read by scripts"
+                }
+            }
+            elseif (-not $pipeline.ContainsKey('variablesInCodeSinks') -or ($pipeline.variablesInCodeSinks -notmatch $predefined).Count) {
+                # Older facts cannot distinguish an open scope from a fixed YAML value for non-predefined reads.
+                New-AdoScopeUnknown -Reason "regenerate adotaint facts for production pipeline '$($definition['name'])' with undefinedVariablesInCodeSinksComplete to verify all queue-time variables"
+            }
             foreach ($name in @($match.Pipeline.undefinedVariablesInCodeSinks | Sort-Object -Unique)) {
-                if ($reported.Contains($name) -or $name -match '^(Build|System|Agent|Pipeline|Environment|Resources|Release|Common)\.') { continue }
+                if ($reported.Contains($name) -or $name -match $predefined) { continue }
                 $null = $reported.Add($name)
                 New-AdoScopeFinding -Project $definition['project']?['name'] -Resource $definition['name'] -ResourceId ([string]$definition['id']) -Key $name `
                     -Detail "Variable '$name' can be set when pipeline '$($definition['name'])' is queued: project '$($definition['project']?['name'])' does not limit the variables that can be set at queue time (SEC005), and a script reads it with no YAML definition in scope (adotaint, revision $revision). The pipeline $($production.Pipelines[$key])."

@@ -10,6 +10,9 @@ versions follow [Semantic Versioning](https://semver.org/).
 - PIP009 keeps known findings but reports incomplete coverage when a production pipeline in
   a project that allows arbitrary queue-time variables has partial adotaint facts. A variable
   no longer seen in those facts is unverified, not resolved, against the baseline.
+- PIP009 no longer treats a variable hidden by a variable group, matrix or computed name
+  as resolved. In projects allowing arbitrary queue-time variables, older facts without
+  `undefinedVariablesInCodeSinksComplete` can now give Partial; see the upgrade notes.
 - The pipeline template and nightly lab now use adotaint v0.7.0 to follow nested `extends`.
 
 ## [0.13.0] - 2026-12-13

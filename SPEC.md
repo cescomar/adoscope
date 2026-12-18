@@ -658,7 +658,14 @@ optional), any name can be set at queue time: each name of the facts'
 except names already reported and predefined prefixes (`Build.`, `System.`, `Agent.`,
 `Pipeline.`, `Environment.`, `Resources.`, `Release.`, `Common.`). Partial, never clean:
 the setting missing or unreadable; a production pipeline in such a project without matching
-v0.6.0+ facts or with coverage other than `Evaluated` (known variables are still reported);
+v0.6.0+ facts, with coverage other than `Evaluated`, or with an incomplete
+`undefinedVariablesInCodeSinks` list. A false `undefinedVariablesInCodeSinksComplete`
+means an open scope may have hidden a name even on an Evaluated scan. Without this flag,
+only an Evaluated pipeline with the undefined list and an explicit `variablesInCodeSinks`
+list that is empty or contains only the predefined prefixes above proves completeness.
+Those prefixes are also ignored by the producer when setting the flag.
+Keep positive findings in every case;
+unseen baseline findings are Unverified on Partial coverage. Also Partial:
 production deployment records unreadable; a list cut at 50 records (or with a continuation
 token) whose oldest record is inside the window, as in SEC019, while what was read is still
 reported; an in-window record without a readable time, a definition id (contexts from
@@ -687,15 +694,17 @@ Hosted/Named/Default/Agentless/Unknown, `name` present, string or null). The fie
 adotaint v0.3.0 within schema 1 are optional and checked when present: `variablesInCodeSinks`
 (a list of strings), `untrustedCodeSinkFindings` (an integer from 0 to `untrustedSinkFindings`,
 null exactly when that is null) and each pool's `persistCredentials` (true, false or null);
-adotaint v0.5.0 adds `yamlVariables` (a list of strings).
+adotaint v0.5.0 adds `yamlVariables` and v0.6.0 adds `undefinedVariablesInCodeSinks` (lists
+of strings). The optional `undefinedVariablesInCodeSinksComplete` must be a boolean,
+requires the latter list, and can be true only when `coverage.status` is `Evaluated`.
 Fields adoscope does not read are not validated. Two files with the same `repositoryId` (case-insensitive) stop
 the run: which one describes the code that runs cannot be told. A file without
 `repositoryId` matches nothing (warning). A YAML build definition (`process.type` 2) matches
 a facts pipeline when its `repository.id` equals `repositoryId` (case-insensitive) and its
 `process.yamlFilename`, with `\` as `/` and then one leading `/` removed, equals `entryPoint`
 (ordinal, case-sensitive); `Get-AdoScopePipelineFact` does the matching for every check.
-PIP009 notes how many YAML definitions had no facts (a definition without facts changes
-nothing there). PIP010 and AGT005 are Partial when an applicable YAML definition has none
+PIP009 notes how many YAML definitions had no facts and applies the coverage rules above.
+PIP010 and AGT005 are Partial when an applicable YAML definition has none
 (`N of M ... YAML pipeline definition(s) have no matching adotaint facts`): a finding that
 disappears because its facts no longer match is then never counted as resolved by a baseline.
 The report's `YamlDefinitions` and `YamlDefinitionsWithoutFacts` are null (unknown) unless

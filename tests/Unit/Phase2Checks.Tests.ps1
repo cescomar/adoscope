@@ -32,6 +32,31 @@ Describe 'Phase 2 checks' {
                 ($r.Findings | Where-Object Key -eq 'DeployTarget').Severity | Should -Be 'High'
                 ($r.Findings | Where-Object Key -eq 'DeployTarget').Detail | Should -Match 'does not limit the variables'
             }
+            It 'keeps known positives without treating an open or legacy scope as complete' -ForEach @(
+                @{ Extra = @{ undefinedVariablesInCodeSinksComplete = $false }; Reason = 'open variable scope' }
+                @{ Extra = @{}; Reason = 'regenerate adotaint facts' }
+            ) {
+                $pipeline = @{ coverage = @{ status = 'Evaluated' }; variablesInCodeSinks = @('Known', 'Maybe'); undefinedVariablesInCodeSinks = @('Known') } + $Extra
+                $r = Invoke-Settable -Pipeline $pipeline -Variables @{}
+                $r.Checks.Status | Should -Be 'Partial'
+                $r.Checks.Message | Should -Match $Reason
+                $r.Findings.Key | Should -Be 'Known'
+                $r.Findings.Severity | Should -Be 'High'
+            }
+            It 'accepts legacy facts with only predefined code reads but not mixed names' {
+                $pipeline = @{ coverage = @{ status = 'Evaluated' }; undefinedVariablesInCodeSinks = @(); variablesInCodeSinks = @('Build.BuildId', 'system.DefinitionId', 'Common.X', 'Release.X') }
+                $r = Invoke-Settable -Pipeline $pipeline -Variables @{}
+                $r.Checks.Status | Should -Be 'Evaluated'
+                $r.Findings | Should -BeNullOrEmpty
+                $pipeline.variablesInCodeSinks += 'BuildTarget'
+                (Invoke-Settable -Pipeline $pipeline -Variables @{}).Checks.Status | Should -Be 'Partial'
+            }
+            It 'distinguishes an empty legacy list of code reads from a missing one' {
+                $pipeline = @{ coverage = @{ status = 'Evaluated' }; undefinedVariablesInCodeSinks = @() }
+                (Invoke-Settable -Pipeline $pipeline).Checks.Status | Should -Be 'Partial'
+                $pipeline.variablesInCodeSinks = @()
+                (Invoke-Settable -Pipeline $pipeline).Checks.Status | Should -Be 'Evaluated'
+            }
             It 'reports nothing new when the project limits queue-time variables' {
                 @((Invoke-Settable -Settable $true).Findings.Key) | Should -Be 'Region'
             }

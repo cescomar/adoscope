@@ -88,6 +88,10 @@ Describe 'Import-AdoScopePipelineFact' {
         @{ Case = 'a pool has no name key'; Pipeline = @{ Pools = @(@{ kind = 'Named'; file = 'a.yml'; line = 1 }) }; Message = 'pool' }
         @{ Case = 'a pool name is a number'; Pipeline = @{ Pools = @(@{ kind = 'Named'; name = 7; file = 'a.yml'; line = 1 }) }; Message = 'pool' }
         @{ Case = 'variablesInCodeSinks is not a list of strings'; Edit = { param($f) $f.pipelines[0].variablesInCodeSinks = 'SENTINEL-SECRET' }; Message = "'variablesInCodeSinks'" }
+        @{ Case = 'variable completeness is a string'; Edit = { param($f) $f.pipelines[0].undefinedVariablesInCodeSinks = @(); $f.pipelines[0].undefinedVariablesInCodeSinksComplete = 'SENTINEL-SECRET' }; Message = "'undefinedVariablesInCodeSinksComplete'" }
+        @{ Case = 'variable completeness is null'; Edit = { param($f) $f.pipelines[0].undefinedVariablesInCodeSinks = @(); $f.pipelines[0].undefinedVariablesInCodeSinksComplete = $null }; Message = "'undefinedVariablesInCodeSinksComplete'" }
+        @{ Case = 'variable completeness has no list'; Edit = { param($f) $f.pipelines[0].undefinedVariablesInCodeSinksComplete = $false }; Message = "'undefinedVariablesInCodeSinksComplete'" }
+        @{ Case = 'an incomplete scan claims a complete variable list'; Edit = { param($f) $f.pipelines[0].coverage.status = 'Partial'; $f.pipelines[0].undefinedVariablesInCodeSinks = @(); $f.pipelines[0].undefinedVariablesInCodeSinksComplete = $true }; Message = "'undefinedVariablesInCodeSinksComplete'" }
         @{ Case = 'untrustedCodeSinkFindings exceeds the total'; Edit = { param($f) $f.pipelines[0].untrustedCodeSinkFindings = 2 }; Message = "'untrustedCodeSinkFindings'" }
         @{ Case = 'untrustedCodeSinkFindings is null while the total is a count'; Edit = { param($f) $f.pipelines[0].untrustedCodeSinkFindings = $null }; Message = "'untrustedCodeSinkFindings'" }
         @{ Case = 'a pool persistCredentials is a string'; Pipeline = @{ Pools = @(@{ kind = 'Named'; name = 'p'; file = 'a.yml'; line = 1; persistCredentials = 'SENTINEL-SECRET' }) }; Message = "'persistCredentials'" }
@@ -488,7 +492,9 @@ Describe 'Baseline across facts files' {
         $baseline = Join-Path $TestDrive 'pip009-baseline.json'
         $pipeline = New-FactsPipeline
         $pipeline.undefinedVariablesInCodeSinks = @('TargetSubscription')
+        $pipeline.undefinedVariablesInCodeSinksComplete = $true
         $first = Invoke-AdoScope @run -PipelineFactsPath (New-FactsFile -Pipeline $pipeline) -BaselineOutPath $baseline
+        $first.Checks.Status | Should -Be 'Evaluated'
         $first.Findings.Key | Should -Be 'TargetSubscription'
 
         $pipeline = New-FactsPipeline -Status Partial -Sinks @() -Persist $null
@@ -498,6 +504,23 @@ Describe 'Baseline across facts files' {
         $second.Checks.Status | Should -Be 'Partial'
         $second.Baseline.Resolved | Should -Be 0
         $second.Baseline.Unverified | Should -Be 1
+
+        # Regenerate from the adoscope root with a current adotaint binary:
+        # adotaint scan --root tests/Fixtures/PipelineFacts --repository-id 6f1b7a52-3c0e-4d55-9b1e-2b8f0c6d9a10 --facts tests/Fixtures/PipelineFacts/group.json pipelines/release.yml
+        $group = Join-Path $PSScriptRoot '../Fixtures/PipelineFacts/group.json'
+        $third = Invoke-AdoScope @run -PipelineFactsPath $group -BaselinePath $baseline
+        $third.Checks.Status | Should -Be 'Partial'
+        $third.Checks.Message | Should -Match 'open variable scope'
+        $third.Baseline.Resolved | Should -Be 0
+        $third.Baseline.Unverified | Should -Be 1
+
+        $pipeline = New-FactsPipeline -Sinks @()
+        $pipeline.undefinedVariablesInCodeSinks = @()
+        $pipeline.undefinedVariablesInCodeSinksComplete = $true
+        $fixed = Invoke-AdoScope @run -PipelineFactsPath (New-FactsFile -Pipeline $pipeline) -BaselinePath $baseline
+        $fixed.Checks.Status | Should -Be 'Evaluated'
+        $fixed.Baseline.Resolved | Should -Be 1
+        $fixed.Baseline.Unverified | Should -Be 0
     }
 
     It 'does not count a finding as resolved when its pipeline no longer has matching facts' {

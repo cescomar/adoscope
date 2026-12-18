@@ -275,6 +275,16 @@ narrower scope or a changed threshold is reported as *unverified*, never as fixe
 finding whose severity rose since the baseline (for example once facts show the variable in a
 script) counts as new.
 
+**Upgrading from 0.13:** when a project allows arbitrary queue-time variables, regenerate
+facts with an adotaint build that writes `undefinedVariablesInCodeSinksComplete`. A script
+input may come from a variable group, matrix or computed definition even with `Evaluated`
+coverage. PIP009 keeps known findings but reports Partial if the list is incomplete; a
+finding that disappears is then *unverified*, not resolved. Older facts (including the
+template's pinned v0.7.0) without this flag also give Partial unless they are `Evaluated`,
+include the undefined list and explicitly show that `variablesInCodeSinks` is empty or
+contains only predefined names such as `Build.BuildId` and `System.DefinitionId`.
+Projects that limit queue-time variables do not need this additional evidence.
+
 **Upgrading from 0.11:** expect new findings from IAM010, SEC023, SEC024, AGT006, AGT007 and
 from the new requirements of SEC003 (vote reset, last pusher), SEC006 (fork builds without a
 required comment), SEC017 (build validation on the default branch) and PIP005 (approval

@@ -130,6 +130,12 @@ function Assert-AdoScopePipelineFact {
         foreach ($list in 'yamlVariables', 'undefinedVariablesInCodeSinks') {   # adotaint v0.5.0 and v0.6.0
             if ($p.ContainsKey($list) -and (-not (& $isList $p[$list]) -or @($p[$list] | Where-Object { $_ -isnot [string] }).Count)) { throw "$at has a '$list' that is not a list of strings." }
         }
+        if ($p.ContainsKey('undefinedVariablesInCodeSinksComplete')) {
+            if ($p.undefinedVariablesInCodeSinksComplete -isnot [bool] -or -not $p.ContainsKey('undefinedVariablesInCodeSinks') -or
+                ($p.undefinedVariablesInCodeSinksComplete -and $p.coverage.status -cne 'Evaluated')) {
+                throw "$at has invalid 'undefinedVariablesInCodeSinksComplete' (boolean with a list, true only on Evaluated coverage)."
+            }
+        }
         $code = $p['untrustedCodeSinkFindings']
         if ($p.ContainsKey('untrustedCodeSinkFindings') -and -not (($null -eq $code -and $null -eq $count) -or ($code -is [long] -and $count -is [long] -and $code -ge 0 -and $code -le $count))) {
             throw "$at has an 'untrustedCodeSinkFindings' that is not a count up to 'untrustedSinkFindings' (null exactly when that is null)."

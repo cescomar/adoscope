@@ -1,0 +1,4 @@
+variables:
+- group: shared
+steps:
+- bash: echo $(TargetSubscription)
