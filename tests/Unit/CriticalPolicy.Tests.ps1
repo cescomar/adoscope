@@ -28,6 +28,15 @@ Describe 'SEC017 critical branches' {
             $r = Invoke-BranchCheck
             $r.Checks.Status | Should -Be 'Evaluated'; $r.Findings.Count | Should -Be 0
         }
+        It 'does not accept an array match kind starting with <First>' -ForEach @(
+            @{ First = 'Exact'; Last = 'nonsense' }
+            @{ First = 'nonsense'; Last = 'Exact' }
+        ) {
+            $build.settings.scope[0].matchKind = @($First, $Last)
+            $r = Invoke-BranchCheck
+            $r.Checks.Status | Should -Be 'Partial'
+            $r.Findings | Should -BeNullOrEmpty
+        }
         It 'distinguishes build and review gaps: <Case>' -ForEach @(
             @{ Case = 'optional build'; Change = { $build.isBlocking = $false }; Kind = 'build' }
             @{ Case = 'disabled validation'; Change = { $build.isEnabled = $false }; Kind = 'build' }

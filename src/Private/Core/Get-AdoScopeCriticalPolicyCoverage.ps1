@@ -26,6 +26,7 @@ function Get-AdoScopeCriticalPolicyScope {
         if ($repoId -ne $Repository.id) { return 'Other' }
     }
     $ref = $Scope['refName']
+    if ($Scope['matchKind'] -isnot [string] -or ($null -ne $ref -and $ref -isnot [string])) { return 'Unknown' }
     switch ($Scope['matchKind']) {
         'Exact' {
             if ($ref -isnot [string] -or -not $ref.StartsWith('refs/heads/', [StringComparison]::Ordinal)) { return 'Unknown' }
@@ -116,7 +117,7 @@ function Get-AdoScopeCriticalPolicyIndex {
                 # The hashtable lookup deliberately admits case variants; the ordinal scope check
                 # distinguishes confirmed matches from Unknown. Malformed Exact scopes stay in
                 # the fallback bucket. Prefix scopes still need a scan within the candidate repo.
-                if ($scope -is [hashtable] -and $scope['matchKind'] -eq 'Exact' -and
+                if ($scope -is [hashtable] -and $scope['matchKind'] -is [string] -and $scope.matchKind -eq 'Exact' -and
                     $scope['refName'] -is [string] -and $scope.refName.StartsWith('refs/heads/', [StringComparison]::Ordinal) -and
                     $scope.ContainsKey('repositoryId') -and ($null -eq $scope.repositoryId -or ($scope.repositoryId -is [string] -and $scope.repositoryId))) {
                     $bucket += "|$($scope.refName)"

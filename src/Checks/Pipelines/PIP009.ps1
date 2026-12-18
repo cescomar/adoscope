@@ -47,7 +47,7 @@
                 $v = $variables[$name]
                 if ($v -isnot [hashtable] -or -not $v.ContainsKey('allowOverride')) { $unknownVariables++; continue }   # a context collected before
                 if ($v.allowOverride -ne $true) { continue }
-                # A pipeline-wide definition, or a binding at every code read (including job/stage scopes).
+                # A pipeline-wide definition, or a binding at every sink read (including argv and job/stage scopes).
                 if ($match -and ($name -in $match.Pipeline['yamlVariables'] -or $name -in $match.Pipeline['yamlBoundVariablesInCodeSinks'])) { continue }
                 $secret = if ($v['isSecret'] -eq $true) { 'Secret variable' } else { 'Variable' }
                 # Positive evidence holds whatever the facts' coverage. -eq: variable names are case-insensitive.

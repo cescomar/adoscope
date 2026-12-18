@@ -52,7 +52,7 @@ Describe 'Import-AdoScopePipelineFact' {
 
     It 'accepts optional YAML bindings on evaluated code sinks' {
         $pipeline = New-FactsPipeline -Sinks 'Target'
-        $pipeline.variablesInCodeSinks = @('Target')
+        $pipeline.variablesInCodeSinks = @('target')
         $pipeline.yamlBoundVariablesInCodeSinks = @('Target')
         $path = New-FactsFile -Pipeline $pipeline
         $collection = InModuleScope adoscope -Parameters @{ Path = $path } { param($Path) Import-AdoScopePipelineFact -Path $Path }
@@ -100,6 +100,8 @@ Describe 'Import-AdoScopePipelineFact' {
         @{ Case = 'YAML bindings are a scalar'; Edit = { param($f) $f.pipelines[0].variablesInCodeSinks = @('Target'); $f.pipelines[0].yamlBoundVariablesInCodeSinks = 'Target' }; Message = "'yamlBoundVariablesInCodeSinks'" }
         @{ Case = 'YAML bindings include a non-string'; Edit = { param($f) $f.pipelines[0].variablesInCodeSinks = @('Target'); $f.pipelines[0].yamlBoundVariablesInCodeSinks = @('Target', 1) }; Message = "'yamlBoundVariablesInCodeSinks'" }
         @{ Case = 'YAML bindings have no code list'; Edit = { param($f) $f.pipelines[0].yamlBoundVariablesInCodeSinks = @('Target') }; Message = "'yamlBoundVariablesInCodeSinks'" }
+        @{ Case = 'a bound variable is not a code sink'; Edit = { param($f) $f.pipelines[0].variablesInCodeSinks = @('target'); $f.pipelines[0].yamlBoundVariablesInCodeSinks = @('Target', 'SENTINEL-SECRET') }; Message = "absent from 'variablesInCodeSinks'" }
+        @{ Case = 'a bound variable is also undefined'; Edit = { param($f) $f.pipelines[0].variablesInCodeSinks = @('target'); $f.pipelines[0].yamlBoundVariablesInCodeSinks = @('Target'); $f.pipelines[0].undefinedVariablesInCodeSinks = @('TARGET') }; Message = "both 'yamlBoundVariablesInCodeSinks' and 'undefinedVariablesInCodeSinks'" }
         @{ Case = 'partial coverage claims YAML bindings'; Edit = { param($f) $f.pipelines[0].coverage.status = 'Partial'; $f.pipelines[0].variablesInCodeSinks = @('Target'); $f.pipelines[0].yamlBoundVariablesInCodeSinks = @('Target') }; Message = "'yamlBoundVariablesInCodeSinks'" }
         @{ Case = 'variable completeness is a string'; Edit = { param($f) $f.pipelines[0].undefinedVariablesInCodeSinks = @(); $f.pipelines[0].undefinedVariablesInCodeSinksComplete = 'SENTINEL-SECRET' }; Message = "'undefinedVariablesInCodeSinksComplete'" }
         @{ Case = 'variable completeness is null'; Edit = { param($f) $f.pipelines[0].undefinedVariablesInCodeSinks = @(); $f.pipelines[0].undefinedVariablesInCodeSinksComplete = $null }; Message = "'undefinedVariablesInCodeSinksComplete'" }

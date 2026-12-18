@@ -126,8 +126,17 @@ function Assert-AdoScopePipelineFact {
         foreach ($list in 'variablesInCodeSinks', 'yamlVariables', 'undefinedVariablesInCodeSinks', 'yamlBoundVariablesInCodeSinks') {
             if ($p.ContainsKey($list) -and (-not (& $isList $p[$list]) -or @($p[$list] | Where-Object { $_ -isnot [string] }).Count)) { throw "$at has a '$list' that is not a list of strings." }
         }
-        if ($p.ContainsKey('yamlBoundVariablesInCodeSinks') -and ($p.coverage.status -cne 'Evaluated' -or -not $p.ContainsKey('variablesInCodeSinks'))) {
-            throw "$at has invalid 'yamlBoundVariablesInCodeSinks' (requires Evaluated coverage and variablesInCodeSinks)."
+        if ($p.ContainsKey('yamlBoundVariablesInCodeSinks')) {
+            if ($p.coverage.status -cne 'Evaluated' -or -not $p.ContainsKey('variablesInCodeSinks')) {
+                throw "$at has invalid 'yamlBoundVariablesInCodeSinks' (requires Evaluated coverage and variablesInCodeSinks)."
+            }
+            $bound = [System.Collections.Generic.HashSet[string]]::new([string[]]$p.yamlBoundVariablesInCodeSinks, [StringComparer]::OrdinalIgnoreCase)
+            if (-not $bound.IsSubsetOf([string[]]$p.variablesInCodeSinks)) {
+                throw "$at has a name in 'yamlBoundVariablesInCodeSinks' absent from 'variablesInCodeSinks'."
+            }
+            if ($p.ContainsKey('undefinedVariablesInCodeSinks') -and $bound.Overlaps([string[]]$p.undefinedVariablesInCodeSinks)) {
+                throw "$at has a name in both 'yamlBoundVariablesInCodeSinks' and 'undefinedVariablesInCodeSinks'."
+            }
         }
         if ($p.ContainsKey('undefinedVariablesInCodeSinksComplete')) {
             if ($p.undefinedVariablesInCodeSinksComplete -isnot [bool] -or -not $p.ContainsKey('undefinedVariablesInCodeSinks') -or

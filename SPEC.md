@@ -377,7 +377,9 @@ in `Optional`. Invalid or duplicate checks are terminating errors at load time.
   `refs/heads/release/*`) and, with `includeDefaultBranch` (default on), the repository's
   default branch for build validation only (its reviewers are SEC003's). A default branch
   missing or absent from the refs inventory by ordinal comparison (no Unicode normalization)
-  is unknown. Reviewer and build requirements are
+  is unknown, even when the inventory is empty but a default is declared. A repository
+  with neither a default nor any heads is skipped. For both SEC003 and SEC017, an array
+  instead of a scalar scope match kind or ref name is unknown. Reviewer and build requirements are
   independent: a passing
   reviewer policy cannot mask a missing build policy. Enable `requireVoteReset` to
   require review votes to reset on source changes. The evidence is configuration, not
@@ -406,6 +408,11 @@ in `Optional`. Invalid or duplicate checks are terminating errors at load time.
   (`isCommentRequiredForPullRequest` on the pull request trigger). Evaluate each enabled fork
   trigger separately. A known gap gives one finding per pipeline even if another trigger is
   protected or uncertain. Missing or non-boolean evidence needed for a decision is unknown.
+  A missing or empty trigger list means no triggers; unreadable entries are retained as
+  markers, not discarded or copied into the context. **Needs live verification:** central
+  settings can only restrict a trigger, not relax its protections. A local denial of secrets
+  or full tokens, or a local comment requirement, therefore suffices for that control even
+  when project settings are missing.
 - PIP002 detects the Required template check instead of parsing YAML `extends:`.
 - SEC018 reports **use** of a bypass, where SEC015 reports the permission. `PullRequests`
   lists completed pull requests closed from the context's `CollectedAt` minus 90 days to the collector's start
@@ -738,9 +745,12 @@ when it is in `variablesInCodeSinks` (absent: `variablesInSinks`); one only in a
 in the matched pipeline's `yamlVariables` (adotaint v0.5.0+: defined at pipeline level in the
 YAML outside conditional branches, so a queue-time value cannot override it); older facts
 without the list change nothing. PIP009 also excludes a UI variable explicitly listed in
-`yamlBoundVariablesInCodeSinks`: every direct or transitive read in code sees an unconditional
-YAML definition at pipeline, stage or job scope. This optional schema 1 string array requires
-`variablesInCodeSinks` and `Evaluated` coverage. Names compare case-insensitively. Absence of
+`yamlBoundVariablesInCodeSinks`: every direct or transitive use in **any** sink, including
+program arguments passed without a shell, sees an unconditional YAML definition at pipeline,
+stage or job scope. A binding in a script's job does not cover an unbound argv use in another
+job. This optional schema 1 string array requires `Evaluated` coverage. It must be a subset
+of `variablesInCodeSinks` and disjoint from `undefinedVariablesInCodeSinks`; conflicting facts
+are rejected. Names compare ordinally, ignoring case. Absence of
 the field (including v0.8.0) or of a name supplies no new evidence. Partial:
 `untrustedSinkFindings` null (YML001 disabled in that adotaint run), or no code-sink finding with coverage not
 `Evaluated`; a production YAML definition (or one of unknown process type) without matching facts; deployment records

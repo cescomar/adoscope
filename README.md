@@ -132,8 +132,8 @@ the leading `/`, `\` read as `/`) equals an `entryPoint` (case-sensitive, as Git
   shell-parsed arguments at High (the check severity); the others, including one passed only
   as program arguments without a shell (adotaint v0.3.0+), stay at `unconfirmedSeverity`
   (Medium), as without facts. Fingerprints do not change.
-  A UI variable is excluded when facts show that every code read has a YAML definition,
-  including one local to the job or stage. Older facts without that evidence still work.
+  A UI variable used in code is excluded when facts show that every use, including program
+  arguments, has a YAML definition in scope. Older facts without that evidence still work.
   For classic builds with unrestricted queue-time variables, UI variables are still checked,
   but script coverage is Partial. Review tasks manually or restrict queue-time variables;
   YAML facts cannot cover a classic build.

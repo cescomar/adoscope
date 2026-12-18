@@ -162,10 +162,14 @@ Describe 'Invoke-AdoScopeRequest' {
         Should -Invoke Start-Sleep -ModuleName adoscope -Times 1 -Exactly -ParameterFilter { $Seconds -eq 180 }
     }
 
-    It 'keeps successful data and warns when limiting a long throttle pause' {
+    It 'keeps successful data and warns when limiting a <Delay> second pause' -ForEach @(
+        @{ Delay = '86400' }
+        @{ Delay = '2147483648' }
+    ) {
+        $script:waitDelay = $Delay
         Mock Start-Sleep -ModuleName adoscope {}
         Mock Write-Warning -ModuleName adoscope {}
-        Mock Invoke-WebRequest -ModuleName adoscope { New-Response 200 '{"count":2}' @{ 'Retry-After' = '86400' } }
+        Mock Invoke-WebRequest -ModuleName adoscope { New-Response 200 '{"count":2}' @{ 'Retry-After' = $script:waitDelay } }
         $r = InModuleScope adoscope -Parameters @{ U = $uri; A = $auth } { param($U, $A) Invoke-AdoScopeRequest -Uri $U -Auth $A }
         $r.Content.count | Should -Be 2
         Should -Invoke Start-Sleep -ModuleName adoscope -Times 1 -Exactly -ParameterFilter { $Seconds -eq 300 }
@@ -189,10 +193,15 @@ Describe 'Invoke-AdoScopeRequest' {
         else { Should -Invoke Start-Sleep -ModuleName adoscope -Times 0 -Exactly }
     }
 
-    It 'stops instead of retrying early beyond the HTTP <Status> wait budget' -ForEach @(@{ Status = 503 }, @{ Status = 429 }) {
+    It 'stops instead of retrying HTTP <Status> early for delay <Delay>' -ForEach @(
+        @{ Status = 503; Delay = '86400' }
+        @{ Status = 429; Delay = '86400' }
+        @{ Status = 429; Delay = '2147483648' }
+    ) {
         $script:waitStatus = $Status
+        $script:waitDelay = $Delay
         Mock Start-Sleep -ModuleName adoscope {}
-        Mock Invoke-WebRequest -ModuleName adoscope { New-Response $script:waitStatus '{"value":[]}' @{ 'Retry-After' = '86400' } }
+        Mock Invoke-WebRequest -ModuleName adoscope { New-Response $script:waitStatus '{"value":[]}' @{ 'Retry-After' = $script:waitDelay } }
         { InModuleScope adoscope -Parameters @{ U = $uri; A = $auth } {
                 param($U, $A) Invoke-AdoScopeRequest -Uri $U -Auth $A
             } } | Should -Throw '*Retry-After*300-second*'

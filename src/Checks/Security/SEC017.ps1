@@ -64,7 +64,7 @@
                     New-AdoScopeFinding -Project $project.name -Resource $resource -ResourceId $repo.id -Key "${kind}:$encoded" -Detail $detail
                 }
             }
-            if ($Parameters.includeDefaultBranch -and $repo.refs.Count -and -not $foundDefault) {
+            if ($Parameters.includeDefaultBranch -and ($default -or $repo.refs.Count) -and -not $foundDefault) {
                 New-AdoScopeUnknown -Reason "default branch of repository '$($repo.name)' is unknown or not in its branch inventory"
             }
         }

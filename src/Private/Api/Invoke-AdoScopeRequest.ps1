@@ -65,13 +65,18 @@ function Invoke-AdoScopeRequest {
         $retryAfter = if ($response) { Get-AdoScopeHeader -Response $response -Name 'Retry-After' }
         if ($retryAfter) {
             $hint = $null
-            if ([System.Net.Http.Headers.RetryConditionHeaderValue]::TryParse($retryAfter, [ref]$hint)) {
-                $wait = if ($null -ne $hint.Delta) { $hint.Delta.TotalSeconds } else { [math]::Ceiling(($hint.Date - [datetimeoffset]::UtcNow).TotalSeconds) }
-                if ($wait -gt 300 -and ($status -eq 429 -or $status -ge 500)) {
-                    throw "HTTP $status on $($Uri.AbsolutePath): Retry-After exceeds the 300-second wait budget."
-                }
+            $retryAfter = $retryAfter.Trim()
+            if ($retryAfter -match '^[0-9]+$') {
+                # Delay-seconds has no Int32 limit. Only values up to the 300s budget need exact precision.
+                $wait = [double]::Parse($retryAfter, [cultureinfo]::InvariantCulture)
+            }
+            elseif ([System.Net.Http.Headers.RetryConditionHeaderValue]::TryParse($retryAfter, [ref]$hint) -and $null -ne $hint.Date) {
+                $wait = [math]::Ceiling(($hint.Date - [datetimeoffset]::UtcNow).TotalSeconds)
             }
             else { Write-Verbose "HTTP $status on $($Uri.AbsolutePath): ignoring invalid Retry-After." }
+            if ($wait -gt 300 -and ($status -eq 429 -or $status -ge 500)) {
+                throw "HTTP $status on $($Uri.AbsolutePath): Retry-After exceeds the 300-second wait budget."
+            }
         }
         if ($status -in 0, 429, 500, 502, 503, 504 -and $attempt -lt $script:MaxAttempts) {
             # Never sooner than the server asked; otherwise exponential, with up to 25% jitter so

@@ -20,26 +20,29 @@
             $s = $settingsByProject[[string]$definition['project']?['name']]
             $protected = ${s}?['forkProtectionEnabled']
             if ($protected -is [bool] -and $protected -and $s['buildsEnabledForForks'] -is [bool] -and -not $s.buildsEnabledForForks) { continue }
+            $buildsKnown = $protected -is [bool] -and (-not $protected -or $s['buildsEnabledForForks'] -is [bool])
             $unknown = $false
             $noComment = $false
             $exposed = foreach ($trigger in $definition['triggers']) {
                 if ($trigger -isnot [hashtable] -or $trigger['triggerType'] -isnot [string] -or -not $trigger.triggerType) { $unknown = $true; continue }
                 if ($trigger.triggerType -ne 'pullRequest') { continue }
                 $forks = $trigger['forks']
-                if ($forks -isnot [hashtable] -or $forks['enabled'] -isnot [bool]) { $unknown = $true; continue }
-                if (-not $forks.enabled) { continue }
-                if ($protected -isnot [bool] -or ($protected -and $s['buildsEnabledForForks'] -isnot [bool])) { $unknown = $true; continue }
+                if ($forks -isnot [hashtable]) { $unknown = $true; continue }
+                if ($forks['enabled'] -is [bool] -and -not $forks.enabled) { continue }
+                $enabled = $buildsKnown -and $forks['enabled'] -is [bool]
                 foreach ($control in $controls) {
-                    $enforced = $protected ? $s[$control.Central] : $false
                     $allowed = $forks[$control.Local]
-                    if (($enforced -is [bool] -and $enforced) -or ($allowed -is [bool] -and -not $allowed)) { continue }
-                    if ($enforced -isnot [bool] -or $allowed -isnot [bool]) { $unknown = $true; continue }
+                    if ($allowed -is [bool] -and -not $allowed) { continue }
+                    $enforced = $protected -is [bool] -and $protected ? $s[$control.Central] : $false
+                    if ($enforced -is [bool] -and $enforced) { continue }
+                    if (-not $enabled -or $enforced -isnot [bool] -or $allowed -isnot [bool]) { $unknown = $true; continue }
                     $control.Exposure
                 }
-                $central = $protected ? $s['isCommentRequiredForPullRequest'] : $false
                 $local = $trigger['isCommentRequiredForPullRequest']
-                if (($central -is [bool] -and $central) -or ($local -is [bool] -and $local)) { continue }
-                if ($central -isnot [bool] -or $local -isnot [bool]) { $unknown = $true }
+                if ($local -is [bool] -and $local) { continue }
+                $central = $protected -is [bool] -and $protected ? $s['isCommentRequiredForPullRequest'] : $false
+                if ($central -is [bool] -and $central) { continue }
+                if (-not $enabled -or $central -isnot [bool] -or $local -isnot [bool]) { $unknown = $true }
                 else { $noComment = $true }
             }
             if ($unknown) {

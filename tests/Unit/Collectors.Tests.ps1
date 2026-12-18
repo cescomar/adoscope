@@ -26,6 +26,33 @@ Describe 'Get-AdoVariableGroup' {
 }
 
 Describe 'Get-AdoBuildDefinition' {
+    It 'preserves unreadable trigger positions for SEC006 without keeping their contents' {
+        Mock Invoke-AdoScopeListRequest -ModuleName adoscope {
+            @{ id = 1; name = 'mixed'; triggers = @('sensitive', @{ triggerType = 'continuousIntegration' }, $null) }
+            @{ id = 2; name = 'absent' }
+            @{ id = 3; name = 'empty'; triggers = @() }
+        }
+        InModuleScope adoscope {
+            $project = @{ id = 'p'; name = 'web' }
+            $definitions = @(Get-AdoBuildDefinition -Organization 'o' -Auth ([pscustomobject]@{}) -Project $project)
+            $definitions[0].triggers.Count | Should -Be 3
+            $definitions[0].triggers[0]._malformed | Should -BeTrue
+            $definitions[0].triggers[2]._malformed | Should -BeTrue
+            ($definitions | ConvertTo-Json -Depth 10) | Should -Not -Match 'sensitive'
+            $check = @(Import-AdoScopeCheck -Path $script:CheckRoot | Where-Object Id -eq 'SEC006')
+            $ctx = @{ Collections = @{
+                    BuildDefinitions = @{ Status = 'Ok'; Items = $definitions }
+                    BuildGeneralSettings = @{ Status = 'Ok'; Items = @(@{ _project = $project; forkProtectionEnabled = $false }) }
+                } }
+            $r = Invoke-AdoScopeCheck -Context $ctx -Check $check
+            $r.Checks.Status | Should -Be 'Partial'
+            $r.Checks.Message | Should -Match 'mixed'
+            $r.Findings | Should -BeNullOrEmpty
+            $ctx.Collections.BuildDefinitions.Items = $definitions[1..2]
+            (Invoke-AdoScopeCheck -Context $ctx -Check $check).Checks.Status | Should -Be 'Evaluated'
+        }
+    }
+
     It 'keeps only what checks use: no variable values, no classic task inputs' {
         # Synthetic credential-shaped value (legacy PAT format), not a real token.
         $script:fakePat = 'wxyz2345' * 6 + 'wxyz'

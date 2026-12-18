@@ -36,13 +36,14 @@ function Get-AdoBuildDefinition {
             }
             else { $null }
             latestBuild = if ($latest -is [hashtable]) { @{ queueTime = $latest['queueTime']; finishTime = $latest['finishTime']; result = $latest['result'] } } else { $null }
-            triggers    = @(@($d['triggers']) | Where-Object { $_ -is [hashtable] } | ForEach-Object {
-                    $forks = $_['forks']
+            triggers    = @(foreach ($trigger in $d['triggers']) {
+                    if ($trigger -isnot [hashtable]) { @{ _malformed = $true }; continue }
+                    $forks = $trigger['forks']
                     @{
-                        triggerType = $_['triggerType']
+                        triggerType = $trigger['triggerType']
                         forks       = if ($forks -is [hashtable]) { @{ enabled = $forks['enabled']; allowSecrets = $forks['allowSecrets']; allowFullAccessToken = $forks['allowFullAccessToken'] } } else { $null }
                         # Pull request trigger: a team member's comment required before a build (SEC006).
-                        isCommentRequiredForPullRequest = $_['isCommentRequiredForPullRequest']
+                        isCommentRequiredForPullRequest = $trigger['isCommentRequiredForPullRequest']
                     }
                 })
             variables   = ConvertTo-AdoScopeVariableSummary -Variable $d['variables']

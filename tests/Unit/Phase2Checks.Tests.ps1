@@ -101,6 +101,8 @@ Describe 'Phase 2 checks' {
                 @{ Case = 'number'; Settings = @{ blockLastPusherVote = 1 } }
                 @{ Case = 'array'; Settings = @{ resetOnSourcePush = @($true) } }
                 @{ Case = 'missing repository id'; Settings = @{ scope = @(@{}) } }
+                @{ Case = 'array starting with Exact'; Settings = @{ scope = @(@{ repositoryId = 'r1'; refName = 'refs/heads/main'; matchKind = @('Exact', 'nonsense') }) } }
+                @{ Case = 'array ending with Exact'; Settings = @{ scope = @(@{ repositoryId = 'r1'; refName = 'refs/heads/main'; matchKind = @('nonsense', 'Exact') }) } }
                 @{ Case = 'missing scope'; Settings = @{ scope = $null } }
             ) {
                 $r = Invoke-Reviewer $Settings
@@ -151,6 +153,7 @@ Describe 'Phase 2 checks' {
             It 'is Partial when the default branch is unknown or missing from the inventory, and silent for an empty repository' {
                 (Invoke-Default -Default $null).Checks.Status | Should -Be 'Partial'
                 (Invoke-Default -Default 'refs/heads/Main').Checks.Status | Should -Be 'Partial'
+                (Invoke-Default -Refs @()).Checks.Status | Should -Be 'Partial'
                 $r = Invoke-Default -Default $null -Refs @()
                 $r.Checks.Status | Should -Be 'Evaluated'; $r.Findings | Should -BeNullOrEmpty
             }
@@ -215,6 +218,13 @@ Describe 'Phase 2 checks' {
                         BuildGeneralSettings = @{ Status = 'Ok'; Items = @($s) }
                     }
                 }
+            }
+            It 'needs central settings only where a local control does not prove safety' {
+                $r = Invoke-Fork @{ forkProtectionEnabled = $null } $true
+                $r.Checks.Status | Should -Be 'Evaluated'
+                $r.Findings | Should -BeNullOrEmpty
+                (Invoke-Fork @{ buildsEnabledForForks = $null } $true).Checks.Status | Should -Be 'Evaluated'
+                (Invoke-Fork @{ forkProtectionEnabled = $null } $false).Checks.Status | Should -Be 'Partial'
             }
             It 'checks every fork trigger and keeps proven gaps alongside unknowns' {
                 $settings = @{ forkProtectionEnabled = $false }

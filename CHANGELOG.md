@@ -7,15 +7,17 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
-- SEC003 no longer treats missing reviewer scopes or non-boolean safeguards as protection.
-  SEC006 checks each fork trigger independently, and reports Partial instead of a finding
-  when a project's fork protection settings are missing. SEC017 distinguishes Git refs even
-  when their Unicode spellings look identical.
+- SEC003 and SEC017 no longer treat malformed policy scopes as protection. SEC003 requires
+  boolean reviewer safeguards. SEC017 distinguishes Git refs by exact spelling and flags
+  missing coverage even when a declared default branch has an empty branch inventory.
+- SEC006 checks each fork trigger independently, including unreadable entries. Missing
+  project settings no longer leave coverage incomplete when local controls prove safety.
 - PIP008 marks missing declared targets as unknown even in invisible projects, unless a
   project filter excludes them. PIP009 recommends manual script review for classic builds
   instead of asking for YAML facts.
-- PIP009 no longer flags a queue-time variable when facts prove every code read has an
-  unconditional YAML definition, including definitions local to a stage or job.
+- PIP009 excludes a queue-time variable used in code when facts prove every use, including
+  program arguments, has an unconditional YAML definition in scope. Contradictory claims
+  about bound and undefined variables are rejected.
 - Throttled requests honour `Retry-After` beyond one minute. For delays over five minutes,
   successful requests keep the data and pause for five minutes with a warning; failed
   requests stop rather than retry early. Invalid delays are ignored.
