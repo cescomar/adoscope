@@ -5,6 +5,13 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-18
+
+Companion release of [adotaint](https://github.com/cescomar/adotaint) v0.8.0. In projects that
+allow arbitrary queue-time variables, expect PIP009 to turn Partial where facts are partial or
+a variable group may hide a script input: findings that used to resolve there are now
+unverified. See the upgrade notes in the README.
+
 ### Fixed
 
 - PIP009 keeps known findings but reports incomplete coverage when a production pipeline in
