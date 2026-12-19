@@ -79,7 +79,7 @@ Describe 'Declared production targets outside the project inventory' {
                 if ($filtered) { $r.Checks.Status | Should -Be 'Evaluated' }
                 else {
                     $r.Checks.Status | Should -Be 'Partial'
-                    $r.Checks.Message | Should -Match 'declared .*not found'
+                    $r.Checks.Message | Should -Match 'not found in the audited projects'
                 }
             }
         }

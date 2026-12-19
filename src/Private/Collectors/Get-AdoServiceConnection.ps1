@@ -2,7 +2,8 @@ function Get-AdoServiceConnection {
     <#
     .SYNOPSIS
         Service connections of one project, reduced to the fields checks use (no endpoint
-        data or authorization parameters other than authenticationType), each enriched with:
+        data or authorization parameters other than authenticationType and, for NuGet feeds
+        with scheme None, whether a nugetkey parameter exists), each enriched with:
           _project             @{ id; name } of the project it was listed in
           _pipelinePermissions pipeline permissions in that project ('allPipelines' is absent unless open to all)
         sharedWith: names of the other projects the connection is shared with (empty if none).
@@ -30,6 +31,12 @@ function Get-AdoServiceConnection {
             # serviceEndpointProjectReferences may include the listing project itself: keep only the others.
             sharedWith    = @(@($endpoint['serviceEndpointProjectReferences']) | Where-Object { $_ -is [hashtable] -and $_['projectReference'] -is [hashtable] } |
                     ForEach-Object { $_.projectReference } | Where-Object { $_['id'] -ne $Project.id -and $_['name'] } | ForEach-Object { [string]$_['name'] } | Sort-Object -Unique)
+        }
+        if ($item.type -eq 'externalnugetfeed' -and $item.authorization.scheme -eq 'None') {
+            # The API can redact the value. Keep only the parameter's presence, never the key;
+            # without parameters it is unknown ($null), not absent.
+            $p = $endpoint['authorization']['parameters']
+            $item.authorization.hasNuGetKeyParameter = if ($p -is [hashtable]) { $p.ContainsKey('nugetkey') } else { $null }
         }
         Add-AdoScopeEnrichment -Item $item -Key '_pipelinePermissions' -What 'pipeline permissions' -Value {
             Get-AdoPipelinePermission -Organization $Organization -Auth $Auth -Project $Project -ResourceType endpoint -ResourceId $item.id

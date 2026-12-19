@@ -11,9 +11,17 @@
         param($Context, $Parameters)
         $null = $Parameters
         # origin msa = personal Microsoft account; Entra-backed organizations only contain Entra identities.
-        $personal = @(Get-AdoScopeScopedAdminGroup -Context $Context | ForEach-Object { @($_['members']) } |
-                Where-Object { $_ -is [hashtable] -and $_['origin'] -eq 'msa' } | ForEach-Object { $_.descriptor } | Sort-Object -Unique)
-        if (-not $personal) { return }
+        $personal = [System.Collections.Generic.HashSet[string]]::new()
+        foreach ($group in Get-AdoScopeScopedAdminGroup -Context $Context) {
+            foreach ($m in $group['members']) {
+                if ($m -isnot [hashtable]) { continue }
+                if (-not $m['origin'] -and $m['descriptor'] -match '^(aad|msa)\.') {
+                    New-AdoScopeUnknown -Reason "identity provider of administrator '$($m.descriptor)' is unknown"
+                }
+                if ($m['origin'] -eq 'msa') { $null = $personal.Add($m.descriptor) }
+            }
+        }
+        if (-not $personal.Count) { return }
         New-AdoScopeFinding -Resource $Context.Organization -ResourceId "$($Context.Organization)/identity-provider" `
             -Detail "$($personal.Count) administrator(s) sign in with a personal Microsoft account; the organization is not backed by Entra ID."
     }

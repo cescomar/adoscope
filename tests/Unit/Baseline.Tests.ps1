@@ -16,6 +16,37 @@ BeforeAll {
 }
 
 Describe 'Invoke-AdoScope -BaselinePath' {
+    It 'protects the approved baseline from <Output> via <Alias>' -ForEach @(
+        @{ Output = 'JsonPath'; Alias = 'relative' }
+        @{ Output = 'BaselineOutPath'; Alias = 'hardlink' }
+    ) {
+        $path = Join-Path $TestDrive "$Output.json"
+        Copy-Item $baselinePath $path
+        $before = Get-Content $path -Raw
+        $destination = if ($Alias -eq 'relative') { Join-Path $TestDrive "./$Output.json" }
+        else { (New-Item -ItemType HardLink -Path "$path.link" -Target $path).FullName }
+        $outputs = @{ $Output = $destination }
+        { Invoke-AdoScope -ContextPath $contextPath -BaselinePath $path @outputs -Quiet } | Should -Throw '*separate output file*'
+        Get-Content $path -Raw | Should -BeExactly $before
+    }
+
+    It 'can replace a separate existing output while reading the baseline' {
+        $path = Join-Path $TestDrive 'separate.json'
+        Set-Content $path 'old'
+        Invoke-AdoScope -ContextPath $contextPath -BaselinePath $baselinePath -JsonPath $path -Quiet
+        (Get-Content $path -Raw | ConvertFrom-Json).Baseline.Resolved | Should -Be 1
+    }
+
+    It 'does not resolve missing findings from a context older than the baseline' {
+        $data = Get-Content $baselinePath -Raw | ConvertFrom-Json -AsHashtable
+        $data.Scope.CollectedAt = ([datetimeoffset]$data.Scope.CollectedAt).AddHours(2).ToString('o')
+        $path = Join-Path $TestDrive 'newer.json'
+        $data | ConvertTo-Json -Depth 20 | Set-Content $path
+        $report = Invoke-AdoScope -ContextPath $contextPath -BaselinePath $path -Quiet -PassThru
+        $report.Baseline.Resolved | Should -Be 0
+        $report.Baseline.Unverified | Should -Be 2
+    }
+
     It 'marks known findings, counts new and resolved ones' {
         $report = Invoke-AdoScope -ContextPath $contextPath -BaselinePath $baselinePath -Quiet -PassThru
         @($report.Findings | Where-Object { -not $_.InBaseline }).CheckId | Should -Be 'SEC009', 'SEC009'

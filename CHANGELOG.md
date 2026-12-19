@@ -13,6 +13,11 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- An audit rejects output paths that would overwrite its input baseline. Write a new
+  baseline separately and review it before replacing the approved file.
+- Replaying a context collected before the baseline leaves missing findings `Unverified`.
+- PIP009 and PIP010 report partial coverage when a recent production deployment names a
+  pipeline missing from the definition inventory.
 - A case-only change to a check parameter, such as a SEC017 branch filter, now leaves
   missing baseline findings `Unverified` instead of counting them as resolved.
 - SEC019, PIP009 and PIP010 now report partial coverage when a declared target's project
@@ -21,6 +26,13 @@ versions follow [Semantic Versioning](https://semver.org/).
 - SEC009, SEC011 and SEC012 now recognize quoted connection-string credentials, including
   values containing semicolons. Recollect saved contexts to apply the new detection.
 - Repository activity no longer requests the same latest commit twice on PowerShell 7.6.
+- SEC023 reports Docker Registry connections authenticated with a service principal key
+  and NuGet feeds authenticated with an API key (the key is never saved). An Azure
+  Resource Manager connection without an authentication scheme makes SEC002, SEC007 and
+  SEC023 Partial instead of clean. Recollect saved contexts to check NuGet feeds.
+- An empty administrator-group inventory makes the identity checks Partial instead of
+  clean. IAM003 and IAM005 report partial coverage when an administrator's user profile
+  was not resolved.
 
 ## [0.16.0] - 2026-12-19
 

@@ -35,7 +35,8 @@ Describe 'PIP009 variable settable at queue time on a pipeline that deploys to p
                 }
                 $context = @{ CollectedAt = '2026-12-08T00:00:00Z'; Collections = @{
                         Projects               = @{ Status = 'Ok'; Items = @($project) }
-                        BuildDefinitions       = @{ Status = 'Ok'; Items = @(@{ id = 8; name = 'deploy'; project = $project; variables = $vars }) }
+                        # 9 deploys to production too but has no variables: present, so its records are covered.
+                        BuildDefinitions       = @{ Status = 'Ok'; Items = @(@{ id = 8; name = 'deploy'; project = $project; variables = $vars }, @{ id = 9; name = 'other'; project = $project; variables = @{} }) }
                         EnvironmentDeployments = @{ Status = 'Ok'; Items = @(@{ id = 7; name = $Environment; _project = $project; _deployments = $records; _deploymentsTruncated = $Truncated }) }
                         BuildGeneralSettings   = @{ Status = 'Ok'; Items = @(@{ enforceSettableVar = $SettableVar; _project = $project }) }
                     } }

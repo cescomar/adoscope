@@ -888,7 +888,7 @@ Standards: [OWASP Top 10 CI/CD Security Risks](https://owasp.org/www-project-top
 
 **Parameters** (defaults):
 
-- `credentialSchemes` = `@('UsernamePassword', 'Token', 'PersonalAccessToken', 'Certificate')`
+- `credentialSchemes` = `@('UsernamePassword', 'Token', 'PersonalAccessToken', 'Certificate', 'ServicePrincipal', 'None')`
 
 ## SEC024
 

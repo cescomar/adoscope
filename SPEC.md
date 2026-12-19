@@ -509,6 +509,11 @@ administrator" with "last access" for IAM002. Service principals (`aadsp.`) in a
 are out of IAM002's scope (no sign-in record); a person without a license record or access
 date makes IAM002 Partial, never clean. IAM005 relies on `origin = msa` (personal
 Microsoft account), which only exists in organizations not backed by Entra ID.
+An inventory with no administrator group at all makes the dependent checks Partial: every
+organization has Project Collection Administrators, so zero groups means missing data, not
+zero administrators. A user member (`aad.`/`msa.`) whose profile was not resolved (no
+`metaType` for IAM003, no `origin` for IAM005), for example one added during the audit,
+makes that check Partial instead of counting as compliant.
 Since 0.12.0 the dropped service identities are kept apart (`serviceMembers`: descriptor,
 name, `via`) and named through the identities API (`_apis/identities?subjectDescriptors=`,
 20 per request, matched by `subjectDescriptor`, never by position). IAM010 (High,
@@ -543,8 +548,17 @@ installed extensions list), never contribution properties. Missing types are unk
 
 SEC023 (Low, CICD-SEC-6) reports a non-azurerm service connection whose authorization
 scheme is in `credentialSchemes` (default `UsernamePassword`, `Token`,
-`PersonalAccessToken`, `Certificate`): a stored long-lived secret. azurerm connections are
-SEC002/SEC007's. Shared connections are reported once; a missing scheme is unknown.
+`PersonalAccessToken`, `Certificate`, `ServicePrincipal`, `None`): a stored long-lived
+secret. azurerm connections are SEC002/SEC007's. Shared connections are reported once; a
+missing scheme is unknown. The last two entries are conditional, never general matches:
+`ServicePrincipal` only matches `dockerregistry` with `authenticationType = spnKey` (ACR
+with a service principal key; workload identity federation and managed identity stay
+clean); `None` only matches `externalnugetfeed` with a `nugetkey` parameter (API key). The
+collector keeps only that parameter's presence (`authorization.hasNuGetKeyParameter`),
+never its value; a NuGet feed with scheme None and no key is anonymous and clean. A missing
+discriminator (no `authenticationType`, no parameters, older contexts) is unknown. An
+azurerm connection without a scheme makes SEC002, SEC007 and SEC023 Partial: none of them
+can classify it.
 
 AGT006 (Low) reports a self-hosted agent pool with `autoProvision` (new projects get a queue
 for it automatically); deployment pools are skipped. AGT007 (Low) reports a self-hosted,
@@ -671,7 +685,9 @@ strict boolean `true` counts. A pipeline deploys to production when a deployment
 `skipped`) of a production environment (names as PIP001, or `productionEnvironments`) in the
 last `days` (default 30, from collection time) carries its definition id (`definitionId`,
 kept from the record's `definition.id`, the build definition of the YAML pipeline: observed
-live); `criticalPipelines` adds others as `<project GUID>/definition/<id>`. One finding per
+live); `criticalPipelines` adds others as `<project GUID>/definition/<id>`. For both PIP009
+and PIP010, a production pipeline identified either way but absent from the audited
+definitions makes coverage Partial, without a finding for the missing definition. One finding per
 settable variable, Key the variable name, ResourceId the definition id. Not read: the
 pipeline YAML itself (runtime parameters), release definitions (their "settable at release
 time" variables). PIP009's severity is High; a finding is High only when
@@ -962,6 +978,10 @@ File: `adoscope.config.psd1`, a PowerShell data file read with `Import-PowerShel
 - `-BaselinePath <JSON report or baseline file>`: findings already in it get
   `InBaseline = $true`; the report gains `Baseline { New; Existing; Resolved; Unverified }`
   (`New` and `Existing` count open findings only: together they equal the unsuppressed findings).
+  Use a separate output file when updating a baseline: the audit rejects outputs that
+  would overwrite `-BaselinePath`, including `-SaveContextPath`.
+  If both collection times are known and the current `Scope.CollectedAt` predates the
+  baseline's, missing findings are **Unverified**, regardless of report generation time.
   A baseline finding that is gone counts as **Resolved** only if the run could have seen
   it: its check is `Evaluated` now, its project is in scope (compared by `ProjectId` against
   `Scope.ProjectIds` when both reports have them, otherwise by name: a renamed project is the

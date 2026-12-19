@@ -202,7 +202,7 @@ Describe 'Checks using pipeline facts' {
             function Invoke-FactCheck {
                 param([string]$Id, [hashtable]$Pipeline = @{}, [switch]$NoFacts, [string[]]$SelfHosted = @('linux-selfhosted'), [string]$Environment = 'production',
                     [string]$EntryPoint = 'pipelines/release.yml', [hashtable]$Queue, $QueueHosted = $false, [string]$QueueStatus = 'Ok', [string]$DeploymentStatus = 'Ok', [hashtable]$Parameters = @{},
-                    $Type = 2, $SettableVar = $true, [string]$FactsRepository = $script:repo)
+                    $Type = 2, $SettableVar = $true, [string]$FactsRepository = $script:repo, [switch]$NoDefinition)
                 $project = @{ id = $script:guid; name = 'web' }
                 $facts = @{
                     entryPoint = $EntryPoint; coverage = @{ status = 'Evaluated'; reasons = @() }
@@ -225,6 +225,7 @@ Describe 'Checks using pipeline facts' {
                     # A 403 on one queue's pipeline permissions: AGT005 does not read them, so it is no gap.
                     QueuePermissions       = @{ Status = 'Partial'; Items = @() }
                 }
+                if ($NoDefinition) { $collections.BuildDefinitions.Items = @() }
                 if (-not $NoFacts) { $collections.PipelineFacts = @{ Status = 'Ok'; Items = @(@{ repository = @{ repositoryId = $FactsRepository; revision = 'abc123' }; pipelines = @($facts) }) } }
                 Invoke-AdoScopeCheck -Context @{ CollectedAt = '2026-12-08T00:00:00Z'; Collections = $collections } -Check @($script:catalog | Where-Object Id -eq $Id) -Parameters @{ $Id = $Parameters }
             }
@@ -232,6 +233,15 @@ Describe 'Checks using pipeline facts' {
             $script:hosted = @{ kind = 'Hosted'; name = $null; file = 'a.yml'; line = 1 }
             $script:default = @{ kind = 'Default'; name = $null; file = 'a.yml'; line = 3 }
             $script:partial = @{ status = 'Partial'; reasons = @('ExternalTemplate') }
+        }
+
+        It 'leaves <Id> incomplete only when the missing definition deployed to production' -ForEach @(
+            @{ Id = 'PIP009' }, @{ Id = 'PIP010' }
+        ) {
+            (Invoke-FactCheck -Id $Id -NoDefinition -Environment 'dev').Checks.Status | Should -Be 'Evaluated'
+            $result = Invoke-FactCheck -Id $Id -NoDefinition
+            $result.Checks.Status | Should -Be 'Partial'
+            $result.Findings | Should -BeNullOrEmpty
         }
 
         Context 'PIP009' {

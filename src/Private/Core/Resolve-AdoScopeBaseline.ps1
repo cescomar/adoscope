@@ -56,13 +56,16 @@ function Resolve-AdoScopeBaseline {
     # @(): an if-expression unrolls a one-element array to a scalar.
     $dropped = @(if ($byId) { $previous.Data.Scope['ProjectIds'] | Where-Object { $_ -notin $currentIds } }
         else { $previous.Data['Scope']?['Projects'] | Where-Object { $_ -notin $Report.Scope.Projects } })
+    $baselineTime = $previous.Data['Scope']?['CollectedAt'] -as [datetimeoffset]
+    $older = $baselineTime -and ($Report.Scope.CollectedAt -as [datetimeoffset]) -lt $baselineTime
+    if ($older) { Write-Warning "The current context predates baseline '$Path': missing findings are unverified." }
     $resolved = 0; $unverified = 0
     foreach ($old in $known.Values | Where-Object { -not $current.Contains($_.Fingerprint) }) {
         $id = $old['CheckId']
         $inScope = if ($old['ProjectId'] -and $byId) { $old['ProjectId'] -in $currentIds }
         elseif ($old['Project']) { $old['Project'] -in $Report.Scope.Projects }
         else { $scopeKnown -and $dropped.Count -eq 0 }
-        $proven = $status[$id] -eq 'Evaluated' -and $inScope -and $then.ContainsKey($id) -and
+        $proven = -not $older -and $status[$id] -eq 'Evaluated' -and $inScope -and $then.ContainsKey($id) -and
             [string]::Equals($then[$id], $now[$id], [StringComparison]::Ordinal)
         if ($proven) { $resolved++ } else { $unverified++ }
     }

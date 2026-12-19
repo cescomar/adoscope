@@ -160,6 +160,59 @@ Describe 'Phase 2 checks' {
         }
 
         Context 'SEC023, SEC024, AGT006, AGT007' {
+            It 'SEC023 identifies <Type> <Scheme> only with the credential discriminator' -ForEach @(
+                @{ Type = 'dockerregistry'; Scheme = 'ServicePrincipal'; Params = @{ authenticationType = 'spnKey' } }
+                @{ Type = 'externalnugetfeed'; Scheme = 'None'; Params = @{ nugetkey = $null } }
+            ) {
+                Mock Invoke-AdoScopeListRequest { @{ id = 'e'; name = 'feed'; type = $Type; authorization = @{ scheme = $Scheme; parameters = $Params } } }
+                Mock Get-AdoPipelinePermission { @{} }
+                $item = Get-AdoServiceConnection -Organization o -Auth ([pscustomobject]@{}) -Project $script:project
+                $c = @{ ServiceConnections = @{ Status = 'Ok'; Items = @($item) } }
+                $r = Invoke-One SEC023 $c
+                $r.Findings | Should -HaveCount 1
+                $r.Findings.ResourceId | Should -Be 'e'
+                (Invoke-One SEC023 $c -Parameters @{ credentialSchemes = @('Token') }).Findings | Should -BeNullOrEmpty
+                $item.authorization.parameters.ContainsKey('nugetkey') | Should -BeFalse
+            }
+            It 'SEC023 does not infer a key when <Type> lacks its discriminator' -ForEach @(
+                @{ Type = 'dockerregistry'; Scheme = 'ServicePrincipal' }
+                @{ Type = 'externalnugetfeed'; Scheme = 'None' }
+            ) {
+                $item = @{ id = 'old'; name = 'old'; type = $Type; authorization = @{ scheme = $Scheme } }
+                $r = Invoke-One SEC023 @{ ServiceConnections = @{ Status = 'Ok'; Items = @($item) } }
+                $r.Findings | Should -BeNullOrEmpty
+                $r.Checks.Status | Should -Be Partial
+            }
+            It 'SEC023 keeps an anonymous NuGet feed (no nugetkey parameter) clean' {
+                Mock Invoke-AdoScopeListRequest { @{ id = 'anon'; name = 'public'; type = 'externalnugetfeed'; authorization = @{ scheme = 'None'; parameters = @{} } } }
+                Mock Get-AdoPipelinePermission { @{} }
+                $item = Get-AdoServiceConnection -Organization o -Auth ([pscustomobject]@{}) -Project $script:project
+                $r = Invoke-One SEC023 @{ ServiceConnections = @{ Status = 'Ok'; Items = @($item) } }
+                $r.Findings | Should -BeNullOrEmpty
+                $r.Checks.Status | Should -Be Evaluated
+            }
+            It 'SEC023 excludes keyless Docker and unrelated schemes and still recognizes NuGet Basic and Token' {
+                $items = @(
+                    @{ id = 'a'; type = 'dockerregistry'; authorization = @{ scheme = 'ManagedServiceIdentity' } }
+                    @{ id = 'b'; type = 'dockerregistry'; authorization = @{ scheme = 'WorkloadIdentityFederation' } }
+                    @{ id = 'c'; type = 'generic'; authorization = @{ scheme = 'None' } }
+                    @{ id = 'd'; type = 'generic'; authorization = @{ scheme = 'ServicePrincipal'; parameters = @{ authenticationType = 'spnKey' } } }
+                    @{ id = 'e'; name = 'basic'; type = 'externalnugetfeed'; authorization = @{ scheme = 'UsernamePassword' } }
+                    @{ id = 'f'; name = 'pat'; type = 'externalnugetfeed'; authorization = @{ scheme = 'Token' } }
+                )
+                $r = Invoke-One SEC023 @{ ServiceConnections = @{ Status = 'Ok'; Items = $items } }
+                $r.Checks.Status | Should -Be Evaluated
+                $r.Findings.ResourceId | Should -Be @('e', 'f')
+            }
+            It '<_> cannot classify ARM without a scheme but accepts WIF' -ForEach 'SEC002','SEC007','SEC023' {
+                $arm = @{ id = 'arm'; name = 'azure'; type = 'azurerm'; authorization = @{} }
+                $c = @{ ServiceConnections = @{ Status = 'Ok'; Items = @($arm) } }
+                $r = Invoke-One $_ $c
+                $r.Findings | Should -BeNullOrEmpty
+                $r.Checks.Status | Should -Be Partial
+                $arm.authorization.scheme = 'WorkloadIdentityFederation'
+                (Invoke-One $_ $c).Checks.Status | Should -Be Evaluated
+            }
             It 'SEC023 reports a known credential scheme once per connection, is Partial on a missing scheme, ignores azurerm and federated schemes' {
                 $items = @(
                     @{ id = 'e1'; name = 'nexus'; type = 'generic'; authorization = @{ scheme = 'UsernamePassword' }; _project = $script:project }
@@ -275,6 +328,25 @@ Describe 'Phase 2 checks' {
                         Projects    = @{ Status = 'Ok'; Items = @($script:project) }
                     }
                 }
+            }
+            It '<_> cannot assess an empty administrator inventory' -ForEach 'IAM001','IAM002','IAM003','IAM004','IAM005','IAM010' {
+                $c = Get-AdminContext @()
+                $c.AdminGroups.Items[0].members = @()
+                $c.UserEntitlements = @{ Status = 'Ok'; Items = @() }
+                (Invoke-One $_ $c).Checks.Status | Should -Be Evaluated
+                $c.AdminGroups.Items = @()
+                (Invoke-One $_ $c).Checks.Status | Should -Be Partial
+            }
+            It '<_> distinguishes an unresolved administrator from a service principal and an Entra member' -ForEach 'IAM003','IAM005' {
+                $c = Get-AdminContext @()
+                $c.AdminGroups.Items[0].members += @{ descriptor = 'aad.user'; origin = 'aad'; metaType = 'member' }
+                $r = Invoke-One $_ $c
+                $r.Checks.Status | Should -Be Evaluated
+                $r.Findings | Should -BeNullOrEmpty
+                $c.AdminGroups.Items[0].members += @{ descriptor = 'aad.missing'; origin = $null; metaType = $null; subjectKind = $null }
+                $r = Invoke-One $_ $c
+                $r.Findings | Should -BeNullOrEmpty
+                $r.Checks.Status | Should -Be Partial
             }
             It 'reports a build service identity in an administrator group, ignores other service identities, is Partial on an unnamed one' {
                 $r = Invoke-One IAM010 (Get-AdminContext @(

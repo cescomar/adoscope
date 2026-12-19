@@ -13,7 +13,9 @@
         $seen = [System.Collections.Generic.HashSet[string]]::new()
         foreach ($endpoint in $Context.Collections.ServiceConnections.Items) {
             $scheme = $endpoint['authorization']?['scheme']
-            if ($endpoint['type'] -ne 'azurerm' -or $scheme -ne 'ServicePrincipal') { continue }
+            if ($endpoint['type'] -ne 'azurerm') { continue }
+            if ($scheme -isnot [string] -or [string]::IsNullOrWhiteSpace($scheme)) { New-AdoScopeUnknown -Reason "authentication scheme of service connection '$($endpoint['name'])' is missing"; continue }
+            if ($scheme -ne 'ServicePrincipal') { continue }
             # authenticationType is absent on old connections; spnKey is the default.
             if ($endpoint['authorization']['parameters']?['authenticationType'] -eq 'spnCertificate') { continue }
             if (-not $seen.Add($endpoint.id)) { continue }   # shared across projects: report once

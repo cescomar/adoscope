@@ -12,7 +12,12 @@
         $null = $Parameters
         $guests = [ordered]@{}
         foreach ($group in Get-AdoScopeScopedAdminGroup -Context $Context) {
-            foreach ($m in @($group['members'] | Where-Object { $_ -is [hashtable] -and $_['metaType'] -eq 'guest' })) {
+            foreach ($m in $group['members']) {
+                if ($m -isnot [hashtable]) { continue }
+                if (-not $m['metaType'] -and $m['descriptor'] -match '^(aad|msa)\.' -and $m['origin'] -ne 'msa') {
+                    New-AdoScopeUnknown -Reason "guest status of administrator '$($m.descriptor)' is unknown"
+                }
+                if ($m['metaType'] -ne 'guest') { continue }
                 if (-not $guests.Contains($m.descriptor)) { $guests[$m.descriptor] = @{ Member = $m; Groups = [System.Collections.Generic.List[string]]::new() } }
                 $guests[$m.descriptor].Groups.Add([string]$group.principalName)
             }

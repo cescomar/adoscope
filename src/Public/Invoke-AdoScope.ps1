@@ -96,6 +96,27 @@ function Invoke-AdoScope {
         [switch]$PassThru
     )
 
+    if ($BaselinePath) {
+        # Probe existing outputs without truncating them. The file lock also covers hard links
+        # and aliases through directory links, which comparing absolute paths would miss.
+        $baselineFile = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($BaselinePath)
+        $reader = [IO.File]::OpenRead($baselineFile)
+        try {
+            foreach ($output in $SaveContextPath, $JsonPath, $SarifPath, $HtmlPath, $BaselineOutPath) {
+                if (-not $output) { continue }
+                $file = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($output)
+                if ([string]::Equals($file, $baselineFile, [StringComparison]::Ordinal)) {
+                    throw "Cannot overwrite baseline '$BaselinePath'. Choose a separate output file."
+                }
+                if ([IO.File]::Exists($file)) {
+                    try { [IO.File]::Open($file, 'Open', 'Write', 'None').Dispose() }
+                    catch [IO.IOException] { throw "Cannot write '$output': it is the baseline or is in use. Choose a separate output file." }
+                }
+            }
+        }
+        finally { $reader.Dispose() }
+    }
+
     $auditParameters = @{}
     foreach ($name in $PSBoundParameters.Keys) {
         if ($name -notin 'JsonPath', 'SarifPath', 'HtmlPath', 'BaselineOutPath', 'Quiet', 'PassThru') { $auditParameters[$name] = $PSBoundParameters[$name] }

@@ -44,10 +44,10 @@ function Get-AdoScopeProductionPipeline {
     foreach ($definition in @($Context.Collections['BuildDefinitions']?['Items'])) {
         if ($definition -is [hashtable]) { $listed["$($definition['project']?['id'])/definition/$($definition['id'])"] = $true }
     }
-    $missing = @($Parameters.criticalPipelines | Where-Object { -not $listed.ContainsKey($_) }) + @($Parameters.productionEnvironments | Where-Object { -not $seen.ContainsKey($_) })
+    $missing = @($critical.Keys | Where-Object { -not $listed.ContainsKey($_) }) + @($Parameters.productionEnvironments | Where-Object { -not $seen.ContainsKey($_) })
     if ($missing) { $missing = @(Get-AdoScopeAuditedTarget -Context $Context -Target $missing) }
     $unknown = @(
-        if ($missing) { "$($missing.Count) declared critical pipeline(s) or production environment(s) not found in the audited projects" }
+        if ($missing) { "$($missing.Count) critical pipeline(s) or production environment(s) not found in the audited projects" }
         if ($unknownTargets) { "$unknownTargets production environment(s) whose deployments in the last $($Parameters.days) days could not all be read: some pipelines deploying there may be missing" }
         if ($unlinked) { "$unlinked production deployment record(s) without a readable time, a pipeline id or a YAML plan type" }
     )

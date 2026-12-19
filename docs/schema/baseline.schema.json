@@ -44,6 +44,7 @@
       ],
       "properties": {
         "CollectedAt": {
+          "description": "Time the organization data was collected. An earlier collection cannot prove that a missing finding was resolved.",
           "type": "string",
           "format": "date-time"
         },
