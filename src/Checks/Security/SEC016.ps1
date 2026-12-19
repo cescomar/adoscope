@@ -4,13 +4,13 @@
     Category    = 'Security'
     Standards   = @('CICD-SEC-5')
     Severity    = 'High'
-    Rationale   = 'Every pipeline job can act as the build service identity. If it may force-push, bypass branch policies or change repository permissions, directly or through a group it belongs to, any pipeline (including one changed in a pull request) can rewrite protected history or remove the controls around it. By default the project build service can only read repositories.'
-    Remediation = 'In Project settings > Repositories > Security, set Force push, Bypass policies and Manage permissions to Not set for the build service identity. When it receives them through a group, remove the build service from that group (or the permission from the group). Give pipelines that must push a dedicated branch or repository with Contribute only, and protect the default branch with policies.'
+    Rationale   = 'Every pipeline job can act as the build service identity. If it may force-push, bypass or edit branch policies, or change repository permissions, directly or through a group it belongs to, any pipeline (including one changed in a pull request) can rewrite protected history or remove the controls around it. By default the project build service can only read repositories.'
+    Remediation = 'In Project settings > Repositories > Security, set Force push, Bypass policies, Edit policies and Manage permissions to Not set for the build service identity. When it receives them through a group, remove the build service from that group (or the permission from the group). Give pipelines that must push a dedicated branch or repository with Contribute only, and protect the default branch with policies.'
     Requires    = @('GitPermissions', 'Projects')
     Test        = {
         param($Context, $Parameters)
         $null = $Parameters
-        $permissions = 'ForcePush', 'PolicyExempt', 'ManagePermissions', 'PullRequestBypassPolicy'
+        $permissions = $script:GitPermissionBit.Keys
         # Entries by token and principal, under the ACL descriptor and the identity's own (a well-known
         # group's differ, observed live): a deny there vetoes what a group grants at that scope.
         $byPrincipal = @{}
@@ -32,7 +32,7 @@
                 if ($g.Descriptor -like 'Microsoft.TeamFoundation.ServiceIdentity;*' -and (& $hasGuid $g.Names)) { $unresolved++ }
                 continue
             }
-            # Branch scopes were skipped above: whoever creates a branch, the build service included, gets these on it by default.
+            # Branch scopes were skipped above: branch creators can receive grants such as ForcePush by default.
             $direct["$($g.Token)|$($g.Descriptor)|$($g.Permission)"] = $true
             New-AdoScopeFinding -Project $g.Project -Resource $g.Resource -ResourceId $g.Token -Key "$($g.Descriptor)|$($g.Permission)" `
                 -Detail "'$($g.Principal)' is allowed '$($g.Permission)' on $(if ($g.Project) { "project '$($g.Project)'" } else { 'every project' })."

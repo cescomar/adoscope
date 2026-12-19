@@ -4,7 +4,7 @@
     Category    = 'Agents'
     Standards   = @('CICD-SEC-5')
     Severity    = 'High'
-    Rationale   = 'Self-hosted agents keep files, caches and credentials between jobs. A pool used by projects of different trust levels lets a pipeline in a low-trust project tamper with the agent and then read or alter what a high-trust project builds or deploys.'
+    Rationale   = 'Projects of different trust levels share a self-hosted pool. If agents are reused between jobs, a pipeline in a low-trust project can tamper with an agent and then read or alter what a high-trust project builds or deploys. An elastic pool can start agents on demand even when none are running.'
     Remediation = 'Give each trust group its own agent pool (or use ephemeral agents, e.g. scale-set agents with "tear down after each use"), and remove the pool from the projects of the other groups in Project settings > Agent pools.'
     # Example: @{ production = @('payments', 'core'); sandbox = @('playground') }. Projects not listed are ignored.
     Parameters  = @{ trustGroups = @{} }
@@ -35,9 +35,11 @@
                 New-AdoScopeUnknown -Reason "Trust-group project '$project' is outside the collected project scope."
             }
         }
-        # An empty pool (pool.size = 0, seen live on the built-in 'Default' pool) runs nothing, so it carries no cross-project risk.
+        # Skip empty pools such as the built-in Default, but not scale sets that start agents on demand.
         $selfHosted = $Context.Collections.AgentQueues.Items | Where-Object {
-            $_['pool'] -is [hashtable] -and $_.pool['isHosted'] -ne $true -and -not ($_.pool.ContainsKey('size') -and [int]$_.pool['size'] -eq 0)
+            $pool = $_['pool']
+            $pool -is [hashtable] -and $pool['isHosted'] -ne $true -and
+                -not ($pool.ContainsKey('size') -and [int]$pool['size'] -eq 0 -and [string]$pool['options'] -notmatch 'elasticPool')
         }
         foreach ($pool in $selfHosted | Group-Object { $_.pool['id'] }) {
             $projects = @($pool.Group | ForEach-Object { [string]$_['_project']?['name'] } | Sort-Object -Unique)

@@ -354,7 +354,11 @@ in `Optional`. Invalid or duplicate checks are terminating errors at load time.
   it (a config that lowers the check lowers its weaker findings too). Value formats:
   Authorization headers, JWTs, Azure DevOps PATs, GitHub tokens (classic and fine-grained),
   AWS key ids, storage account keys, connection-string secrets, Entra ID client secrets, SAS
-  signatures (with their `sv=` service version) and whole PEM private key blocks. The fingerprint does not
+  signatures (with their `sv=` service version) and whole PEM private key blocks. Variable
+  collection recognizes non-empty single- or double-quoted `Password`, `Pwd`, `AccountKey`,
+  `SharedAccessKey` and `ClientSecret` values, including embedded semicolons and doubled
+  quotes. Saved contexts keep only the indicator, so this needs a new collection.
+  The fingerprint does not
   change, so suppressions and baselines keep matching. Console, CI gate and the SARIF result
   `level` use the finding severity. The HTML shows the lower severity on the row and filters
   rows by their own severity.
@@ -458,7 +462,9 @@ in `Optional`. Invalid or duplicate checks are terminating errors at load time.
   that boolean are treated as unfiltered. Exclusions and owner labels are not requirements.
 - AGT001 needs `trustGroups` in the config; without them it is NotEvaluated. Empty pools
   (`pool.size = 0`) are skipped: the built-in `Default` pool is shared by every project but
-  usually has no agents (false positive found live).
+  usually has no agents (false positive found live). As in AGT004, `elasticPool` is an
+  exception: it can start agents on demand at size zero. Sharing is reported, not proof
+  that an agent was reused between jobs.
 - **Live verification by lowered thresholds** (no change to the organization): with a
   temporary config (`days = 0`, `maxMembers = 0`, `maxFailureRate = 0`, trust groups), AGT001,
   HYG002, CST001, REL001, IAM001, IAM002 and IAM004 fired on real data with correct details.
@@ -645,8 +651,11 @@ a list cut (50 records or a continuation token) whose oldest record is inside th
 (records in the window were not read; lower `days` for busy targets; what was read still
 links and is reported); an in-window record without plan type or owner id, or any record
 without a readable time (skipped deployments aside); a
-declared production environment not listed in an audited project. Name matching sees only
-the environments listed. A list without `value`, or a latest use without a time, is an
+declared production environment missing from the inventory. As in PIP008, an invisible
+project does not excuse a missing target: only an explicit project filter
+(`Collections.Projects.Filtered = true`) excludes unselected projects. This applies to
+SEC019, PIP009 and PIP010, including older contexts without the flag (unfiltered).
+Name matching sees only the environments listed. A list without `value`, or a latest use without a time, is an
 error, not "no runs" (SEC014 then does not report "No recorded use"). **Observed live**
 2026-12-07 on the lab: a deployment job may run agentless (`pool: server`); the execution
 history and the deployment records give the same owner id (the build id) and `planType:
@@ -688,8 +697,8 @@ production deployment records unreadable; a list cut at 50 records (or with a co
 token) whose oldest record is inside the window, as in SEC019, while what was read is still
 reported; an in-window record without a readable time, a definition id (contexts from
 0.7.0) or `planType: Build`; a variable of a critical pipeline without `allowOverride`
-(context collected before); or a declared pipeline or environment not listed in an audited
-project.
+(context collected before); or a declared pipeline or environment missing from the
+inventory, including in an invisible project unless explicitly filtered out (as in SEC019).
 
 **Pipeline facts (adotaint).** `-PipelineFactsPath <file[]>` reads facts files written by
 adotaint (`adotaint scan --facts`; contract: adotaint SPEC.md section 9 and
@@ -816,13 +825,14 @@ read as 0). Checks use the explicit `allow`/`deny` of each entry, so a grant is 
 it is defined: **observed** 2026-12-07 on the lab, `effectiveAllow` of a user's own entry also
 includes what the user inherits from a group (a bypass granted to `[adoscope-lab]\Contributors`
 appeared on the repository creator's entry). Entries of projects outside the scope are
-ignored. Bits: ForcePush 8,
-PolicyExempt 128 (bypass when pushing), ManagePermissions 8192, PullRequestBypassPolicy 32768
+ignored. [Git Repositories bits](https://learn.microsoft.com/en-us/rest/api/azure/devops/security/security-namespaces/query?view=azure-devops-rest-7.1):
+ForcePush 8, PolicyExempt 128 (bypass when pushing), EditPolicies 2048,
+ManagePermissions 8192, PullRequestBypassPolicy 32768
 (bypass when completing pull requests). SEC015: any principal with either bypass allowed and
 not denied, at any scope; no default group has them (Microsoft Learn, default Git
 permissions), so nothing is exempted by name. SEC016: identities whose display or provider
-name is `* Build Service (*)`, with ForcePush, either
-bypass or ManagePermissions at organization, project or repository scope; a grant of these at
+name is `* Build Service (*)`, with ForcePush, either bypass, EditPolicies or
+ManagePermissions at organization, project or repository scope; a grant of these at
 those scopes to a principal without a name makes it Partial (it could be a build service);
 branch scopes are skipped (branch creators receive ForcePush and ManagePermissions on
 their branch). Findings: Resource `<repository | (all repositories) | (all projects)>[/branch]
@@ -959,7 +969,8 @@ File: `adoscope.config.psd1`, a PowerShell data file read with `Import-PowerShel
   project: no project of the baseline's scope is missing, since project data can
   produce it, e.g. AGT001 pools; a baseline written before 0.3.0 has no `Scope` and never
   proves it), and the check's
-  effective parameters equal those in the baseline's `Rules`. Otherwise it is
+  effective parameters equal those in the baseline's `Rules` (ordinal comparison after
+  sorting object keys, so case changes in Git branch patterns count). Otherwise it is
   **Unverified** (403, partial data, disabled check, narrower scope, changed threshold):
   not proof of a fix. The console and HTML mark known findings and count new/resolved/unverified,
   SARIF sets `baselineState` (`new`/`unchanged`). A baseline of another organization or of a

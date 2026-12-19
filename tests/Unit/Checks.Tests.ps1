@@ -257,6 +257,22 @@ Describe 'Built-in checks' {
         $findings.Detail | Should -Be "Pool 'shared-linux' is used by trust groups dev, prod (projects: api, data, web)."
     }
 
+    It 'AGT001 counts an idle elastic pool across trust groups but not an empty ordinary pool' {
+        InModuleScope adoscope {
+            $check = Import-AdoScopeCheck -Path $script:CheckRoot | Where-Object Id -eq 'AGT001'
+            $projects = @(@{ name = 'web' }, @{ name = 'api' })
+            $queues = foreach ($project in $projects) {
+                @{ _project = $project; pool = @{ id = 1; name = 'elastic'; isHosted = $false; options = 'elasticPool'; size = 0 } }
+                @{ _project = $project; pool = @{ id = 2; name = 'Default'; isHosted = $false; size = 0 } }
+            }
+            $context = @{ Collections = @{ Projects = @{ Status = 'Ok'; Items = $projects }; AgentQueues = @{ Status = 'Ok'; Items = $queues } } }
+            $groups = @{ AGT001 = @{ trustGroups = @{ prod = @('web'); dev = @('api') } } }
+            $r = Invoke-AdoScopeCheck -Check $check -Context $context -Parameters $groups
+            $r.Checks.Status | Should -Be 'Evaluated'
+            @($r.Findings | ForEach-Object Resource) | Should -Be 'elastic'
+        }
+    }
+
     It 'every security, identity, pipeline and agent check maps to an OWASP CI/CD risk' {
         InModuleScope adoscope -Parameters @{ Root = (Join-Path $PSScriptRoot '../..') } {
             param($Root)

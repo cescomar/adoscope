@@ -68,7 +68,7 @@ Standards: [OWASP Top 10 CI/CD Security Risks](https://owasp.org/www-project-top
 
 **Self-hosted agent pool shared across trust boundaries**: High, Agents
 
-**Why it matters.** Self-hosted agents keep files, caches and credentials between jobs. A pool used by projects of different trust levels lets a pipeline in a low-trust project tamper with the agent and then read or alter what a high-trust project builds or deploys.
+**Why it matters.** Projects of different trust levels share a self-hosted pool. If agents are reused between jobs, a pipeline in a low-trust project can tamper with an agent and then read or alter what a high-trust project builds or deploys. An elastic pool can start agents on demand even when none are running.
 
 **How to fix.** Give each trust group its own agent pool (or use ephemeral agents, e.g. scale-set agents with "tear down after each use"), and remove the pool from the projects of the other groups in Project settings > Agent pools.
 
@@ -764,9 +764,9 @@ Standards: [OWASP Top 10 CI/CD Security Risks](https://owasp.org/www-project-top
 
 **Build service identity with control over repositories**: High, Security
 
-**Why it matters.** Every pipeline job can act as the build service identity. If it may force-push, bypass branch policies or change repository permissions, directly or through a group it belongs to, any pipeline (including one changed in a pull request) can rewrite protected history or remove the controls around it. By default the project build service can only read repositories.
+**Why it matters.** Every pipeline job can act as the build service identity. If it may force-push, bypass or edit branch policies, or change repository permissions, directly or through a group it belongs to, any pipeline (including one changed in a pull request) can rewrite protected history or remove the controls around it. By default the project build service can only read repositories.
 
-**How to fix.** In Project settings > Repositories > Security, set Force push, Bypass policies and Manage permissions to Not set for the build service identity. When it receives them through a group, remove the build service from that group (or the permission from the group). Give pipelines that must push a dedicated branch or repository with Contribute only, and protect the default branch with policies.
+**How to fix.** In Project settings > Repositories > Security, set Force push, Bypass policies, Edit policies and Manage permissions to Not set for the build service identity. When it receives them through a group, remove the build service from that group (or the permission from the group). Give pipelines that must push a dedicated branch or repository with Contribute only, and protect the default branch with policies.
 
 **Data.** GitPermissions (`_apis/accesscontrollists/{Git namespace}?token=repoV2&recurse=true` + `vssps: _apis/identities` (names)); Projects (`_apis/projects`)
 

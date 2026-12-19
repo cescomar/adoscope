@@ -1,6 +1,6 @@
 $script:GitNamespaceId = '2e9eb7ed-3c0a-47d4-87c1-0ffdd275fd87'
 # Git Repositories namespace bits (security namespace 2e9eb7ed-..., api-version 7.1).
-$script:GitPermissionBit = [ordered]@{ ForcePush = 8; PolicyExempt = 128; ManagePermissions = 8192; PullRequestBypassPolicy = 32768 }
+$script:GitPermissionBit = [ordered]@{ ForcePush = 8; PolicyExempt = 128; EditPolicies = 2048; ManagePermissions = 8192; PullRequestBypassPolicy = 32768 }
 
 function Get-AdoGitPermission {
     <#
@@ -8,7 +8,7 @@ function Get-AdoGitPermission {
         Access control entries of the Git Repositories security namespace for the whole
         organization (token repoV2, recursive: organization, project, repository and branch
         scopes), one item per entry, with the principal's display name. Checks filter by the
-        projects in scope. A group entry that allows ForcePush, a bypass or ManagePermissions
+        projects in scope. A group entry that allows ForcePush, a bypass, EditPolicies or ManagePermissions
         outside branch scopes also gets serviceMembers: the service identities (build services)
         among its members, nested groups included, so SEC016 can see what a build identity
         receives through a group ($null with _error when they cannot be read).

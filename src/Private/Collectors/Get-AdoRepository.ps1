@@ -39,7 +39,8 @@ function Get-AdoRepositoryActivity {
         Add-AdoScopeEnrichment -Item $item -Key 'lastCommitDate' -What 'last commit' -Value {
             $uri = Get-AdoScopeApiUri -Organization $Organization -Path "$($Project.id)/_apis/git/repositories/$($repo.id)/commits" `
                 -Query @{ 'searchCriteria.$top' = 1 }
-            $last = (Invoke-AdoScopeRequest -Uri $uri -Auth $Auth).Content?['value'] | Select-Object -First 1
+            $response = Invoke-AdoScopeRequest -Uri $uri -Auth $Auth
+            $last = $response.Content?['value'] | Select-Object -First 1
             ${last}?['committer']?['date']
         }
         $item

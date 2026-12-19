@@ -62,7 +62,8 @@ function Resolve-AdoScopeBaseline {
         $inScope = if ($old['ProjectId'] -and $byId) { $old['ProjectId'] -in $currentIds }
         elseif ($old['Project']) { $old['Project'] -in $Report.Scope.Projects }
         else { $scopeKnown -and $dropped.Count -eq 0 }
-        $proven = $status[$id] -eq 'Evaluated' -and $inScope -and $then.ContainsKey($id) -and $then[$id] -eq $now[$id]
+        $proven = $status[$id] -eq 'Evaluated' -and $inScope -and $then.ContainsKey($id) -and
+            [string]::Equals($then[$id], $now[$id], [StringComparison]::Ordinal)
         if ($proven) { $resolved++ } else { $unverified++ }
     }
     # PowerShell unwraps [Nullable[datetime]]: $Expires is a DateTime or $null.

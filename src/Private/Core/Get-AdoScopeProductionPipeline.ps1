@@ -40,20 +40,35 @@ function Get-AdoScopeProductionPipeline {
             if (-not $critical.ContainsKey($key)) { $critical[$key] = "has a deployment record on environment '$($environment['name'])' ($why) in the last $($Parameters.days) days" }
         }
     }
-    $audited = @($Context.Collections['Projects']?['Items'] | ForEach-Object { [string]$_['id'] })
     $listed = @{}
     foreach ($definition in @($Context.Collections['BuildDefinitions']?['Items'])) {
         if ($definition -is [hashtable]) { $listed["$($definition['project']?['id'])/definition/$($definition['id'])"] = $true }
     }
-    # A declared target not listed in an audited project may be gone, renamed or hidden.
-    $missing = @(@($Parameters.criticalPipelines | Where-Object { -not $listed.ContainsKey($_) }) + @($Parameters.productionEnvironments | Where-Object { -not $seen.ContainsKey($_) }) |
-            Where-Object { ($_ -split '/')[0] -in $audited })
+    $missing = @($Parameters.criticalPipelines | Where-Object { -not $listed.ContainsKey($_) }) + @($Parameters.productionEnvironments | Where-Object { -not $seen.ContainsKey($_) })
+    if ($missing) { $missing = @(Get-AdoScopeAuditedTarget -Context $Context -Target $missing) }
     $unknown = @(
         if ($missing) { "$($missing.Count) declared critical pipeline(s) or production environment(s) not found in the audited projects" }
         if ($unknownTargets) { "$unknownTargets production environment(s) whose deployments in the last $($Parameters.days) days could not all be read: some pipelines deploying there may be missing" }
         if ($unlinked) { "$unlinked production deployment record(s) without a readable time, a pipeline id or a YAML plan type" }
     )
     [pscustomobject]@{ Pipelines = $critical; Unknown = $unknown }
+}
+
+function Get-AdoScopeAuditedTarget {
+    # A hidden project is unknown. Only an explicit project filter can exclude a declared target.
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory)][hashtable]$Context, [Parameter(Mandatory)][string[]]$Target)
+
+    $projects = $Context.Collections['Projects']
+    $filtered = ${projects}?['Filtered'] -is [bool] -and $projects.Filtered
+    if ($filtered) {
+        $visible = @{}
+        foreach ($p in $projects.Items) { if ($p -is [hashtable] -and $p['id']) { $visible[[string]$p.id] = $true } }
+    }
+    foreach ($id in $Target) {
+        if (-not $filtered -or $visible.ContainsKey(($id -split '/')[0])) { $id }
+    }
 }
 
 function Get-AdoScopeProductionParameterError {

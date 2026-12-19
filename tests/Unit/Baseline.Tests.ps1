@@ -61,6 +61,20 @@ Describe 'Invoke-AdoScope -BaselinePath' {
         $report.Baseline.Unverified | Should -BeGreaterThan 0
     }
 
+    It 'keeps SEC017 findings unverified when only the case of the branch filter changes' {
+        $config = Join-Path $TestDrive 'release.psd1'
+        $previous = Join-Path $TestDrive 'release.json'
+        $settings = '@{ Checks = @{ Parameters = @{ SEC017 = @{ branchPatterns = @("refs/heads/release/*"); includeDefaultBranch = $false } } } }'
+        Set-Content $config $settings
+        $before = Invoke-AdoScope -ContextPath $contextPath -ConfigPath $config -JsonPath $previous -Quiet -PassThru
+        $release = @($before.Findings | Where-Object CheckId -eq 'SEC017')
+        $release.Count | Should -BeGreaterThan 0
+        Set-Content $config ($settings.Replace('heads/release/', 'heads/Release/'))
+        $report = Invoke-AdoScope -ContextPath $contextPath -ConfigPath $config -BaselinePath $previous -Quiet -PassThru
+        $report.Baseline.Resolved | Should -Be 0
+        $report.Baseline.Unverified | Should -Be $release.Count
+    }
+
     It 'does not count a finding without project as resolved when the project scope narrowed' {
         # AGT001 reports pools (no project) from project data: a narrower -Project can hide it.
         $context = Get-Content $contextPath -Raw | ConvertFrom-Json -AsHashtable

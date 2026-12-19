@@ -59,6 +59,33 @@ Describe 'Run references for service connections and environments' {
     }
 }
 
+Describe 'Declared production targets outside the project inventory' {
+    InModuleScope adoscope {
+        It '<Id> ignores a missing project only with an explicit project filter' -ForEach @(
+            @{ Id = 'SEC019'; Options = @{ productionEnvironments = @('00000000-0000-0000-0000-0000000000b9/environment/7') } }
+            @{ Id = 'PIP009'; Options = @{ criticalPipelines = @('00000000-0000-0000-0000-0000000000b9/definition/8') } }
+            @{ Id = 'PIP010'; Options = @{ productionEnvironments = @('00000000-0000-0000-0000-0000000000b9/environment/7') } }
+        ) {
+            $check = Import-AdoScopeCheck -Path $script:CheckRoot | Where-Object Id -eq $Id
+            $projects = @{ Status = 'Ok'; Items = @(@{ id = '00000000-0000-0000-0000-0000000000a1'; name = 'web' }) }
+            $context = @{ CollectedAt = '2026-12-08T00:00:00Z'; Collections = @{ Projects = $projects } }
+            foreach ($name in 'ServiceConnections', 'ServiceConnectionUsage', 'EnvironmentDeployments', 'BuildDefinitions', 'BuildGeneralSettings', 'PipelineFacts') {
+                $context.Collections[$name] = @{ Status = 'Ok'; Items = @() }
+            }
+            foreach ($filtered in $true, $false, $null) {
+                if ($null -eq $filtered) { $projects.Remove('Filtered') } else { $projects.Filtered = $filtered }
+                $r = Invoke-AdoScopeCheck -Context $context -Check $check -Parameters @{ $Id = $Options }
+                $r.Findings.Count | Should -Be 0
+                if ($filtered) { $r.Checks.Status | Should -Be 'Evaluated' }
+                else {
+                    $r.Checks.Status | Should -Be 'Partial'
+                    $r.Checks.Message | Should -Match 'declared .*not found'
+                }
+            }
+        }
+    }
+}
+
 Describe 'SEC019 service connection open to all pipelines used by a run that deployed to production' {
     InModuleScope adoscope {
         BeforeAll {

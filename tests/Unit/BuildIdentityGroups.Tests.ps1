@@ -2,13 +2,17 @@ BeforeDiscovery { Import-Module (Join-Path $PSScriptRoot '../../adoscope.psd1') 
 
 Describe 'Service identities in groups with Git permissions' {
     InModuleScope adoscope {
-        It 'expands only privileged group grants that survive their deny, keeps service identities only, names them and reads their groups' {
+        It 'expands privileged <Permission> groups only when not denied and reads their service members and groups' -ForEach @(
+            @{ Permission = 'ForcePush'; Bit = 8 }
+            @{ Permission = 'EditPolicies'; Bit = 2048 }
+        ) {
+            $script:grantBit = $Bit
             $script:identityQueries = [System.Collections.Generic.List[string]]::new()
             Mock Invoke-AdoScopeListRequest {
                 if ($Uri.AbsolutePath -like '*accesscontrollists*') {
                     @{ token = 'repoV2/p1'; acesDictionary = @{
-                            'g;force'  = @{ descriptor = 'g;force'; allow = 8; deny = 0 }
-                            'g;denied' = @{ descriptor = 'g;denied'; allow = 8; deny = 8 }
+                            'g;force'  = @{ descriptor = 'g;force'; allow = $script:grantBit; deny = 0 }
+                            'g;denied' = @{ descriptor = 'g;denied'; allow = $script:grantBit; deny = $script:grantBit }
                             'g;read'   = @{ descriptor = 'g;read'; allow = 2; deny = 0 } } }
                     return
                 }
@@ -75,6 +79,28 @@ Describe 'SEC016 grants received through a group' {
             function Get-BuildMember { param($MemberOf = @('g;rm'), $Name = 'proj Build Service (o)', $Provider = 'p1')
                 @{ descriptor = 'svc;b'; name = $Name; providerName = $Provider; memberOf = $MemberOf }
             }
+        }
+        It 'reports direct EditPolicies like PolicyExempt, except on branches or with a deny' {
+            $own = @{ token = 'repoV2/p1'; projectId = 'p1'; branch = $null; descriptor = 'svc;b'; allow = 2048; deny = 0; effectiveAllow = 2048; effectiveDeny = 0; identity = @{ name = 'proj Build Service (o)' } }
+            $r = Invoke-Sec016 @($own)
+            @($r.Findings | ForEach-Object Key) | Should -Be 'svc;b|EditPolicies'
+            $r.Findings.Severity | Should -Be 'High'
+            $own.effectiveDeny = 2048
+            (Invoke-Sec016 @($own)).Findings.Count | Should -Be 0
+            $own.effectiveDeny = 0; $own.branch = 'refs/heads/main'
+            (Invoke-Sec016 @($own)).Findings.Count | Should -Be 0
+        }
+        It 'reports EditPolicies through a group unless denied at the same scope' {
+            $group = Get-GroupEntry -Allow 2048 -Members @(Get-BuildMember -MemberOf @('g;rm', 'g;deny'))
+            $r = Invoke-Sec016 @($group)
+            @($r.Findings | ForEach-Object Key) | Should -Be 'svc;b|g;rm|EditPolicies'
+            $deny = Get-GroupEntry -Descriptor 'g;deny' -Allow 0 -Deny 2048
+            $denied = Invoke-Sec016 @($group, $deny)
+            $denied.Checks.Status | Should -Be 'Evaluated'
+            $denied.Findings.Count | Should -Be 0
+        }
+        It 'keeps an EditPolicies group without saved membership Partial' {
+            (Invoke-Sec016 @(Get-GroupEntry -Allow 2048)).Checks.Status | Should -Be 'Partial'
         }
         It 'reports the build service and the group to act on' {
             $r = Invoke-Sec016 @(Get-GroupEntry -Members @(Get-BuildMember))

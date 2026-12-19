@@ -42,6 +42,17 @@ Describe 'Items a collector cannot identify are unread, never dropped' {
         @($collection.Items | Where-Object name -eq 'hosted').Count | Should -Be 0
     }
 
+    It 'RepositoryActivity reads commits once per active repository' {
+        Mock Get-AdoProject -ModuleName adoscope { @{ id = 'p1'; name = 'web' } }
+        Mock Get-AdoRepository -ModuleName adoscope { @{ id = 'r1'; name = 'app'; defaultBranch = 'refs/heads/main' } }
+        Mock Invoke-AdoScopeRequest -ModuleName adoscope {
+            @{ Content = @{ value = @(@{ committer = @{ date = '2026-11-01T00:00:00Z' } }) } }
+        }
+        $collection = Get-Collection 'RepositoryActivity'
+        $collection.Items[0].lastCommitDate | Should -Be '2026-11-01T00:00:00Z'
+        Should -Invoke Invoke-AdoScopeRequest -ModuleName adoscope -Times 1 -Exactly -ParameterFilter { $Uri.AbsolutePath -like '*/r1/commits' }
+    }
+
     It 'RepositoryActivity: one unreadable repository does not stop the others' {
         Mock Get-AdoProject -ModuleName adoscope { @(@{ id = 'p1'; name = 'web' }) }
         Mock Get-AdoRepository -ModuleName adoscope {

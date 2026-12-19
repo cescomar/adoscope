@@ -42,6 +42,33 @@ Describe 'Protect-AdoScopeText: credential formats' {
     }
 }
 
+Describe 'Connection strings in non-secret variables' {
+    It 'SEC011 recognizes a quoted <Key> but not ordinary settings or empty credentials' -ForEach @(
+        @{ Key = 'Password'; Value = 'Server=db;User Id=demo;Password="demo;only"' }
+        @{ Key = 'Pwd'; Value = "Server=db;Pwd = 'demo''s phrase;only';Database=app" }
+        @{ Key = 'AccountKey'; Value = 'AccountKey="demo""key";EndpointSuffix=example' }
+        @{ Key = 'SharedAccessKey'; Value = "Endpoint=sb://example;SharedAccessKey='demo'" }
+        @{ Key = 'ClientSecret'; Value = 'ClientSecret="demo phrase"' }
+    ) {
+        InModuleScope adoscope -Parameters @{ V = $Value } {
+            param($V)
+            $check = Import-AdoScopeCheck -Path $script:CheckRoot | Where-Object Id -eq 'SEC011'
+            $variables = ConvertTo-AdoScopeVariableSummary -Variable @{
+                DB = @{ value = $V }
+                Settings = @{ value = 'Server=db;Description="demo;only";Password="";Pwd=''''' }
+                Hosts = @{ value = 'one;two;three' }
+            }
+            $definition = @{ id = 1; name = 'ci'; project = @{ name = 'web' }; variables = $variables }
+            $context = @{ Collections = @{ BuildDefinitions = @{ Status = 'Ok'; Items = @($definition) } } }
+            $r = Invoke-AdoScopeCheck -Context $context -Check $check
+            $r.Checks.Status | Should -Be 'Evaluated'
+            @($r.Findings | ForEach-Object Key) | Should -Be 'DB'
+            $r.Findings.Severity | Should -Be 'Critical'
+            ($context | ConvertTo-Json -Depth 10) | Should -Not -Match 'demo'
+        }
+    }
+}
+
 Describe 'Credential name heuristics (SEC009, SEC011, SEC012)' {
     It '<Check> reports <Name> by name: <Expected>' -ForEach @(
         foreach ($check in 'SEC009', 'SEC011', 'SEC012') {

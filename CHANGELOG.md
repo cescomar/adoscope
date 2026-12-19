@@ -5,6 +5,23 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- SEC016 reports the Git **Edit policies** permission granted to a build service directly
+  or through a group, at the same severity as policy bypass. Recollect older contexts
+  to check groups whose members were not previously read.
+
+### Fixed
+
+- A case-only change to a check parameter, such as a SEC017 branch filter, now leaves
+  missing baseline findings `Unverified` instead of counting them as resolved.
+- SEC019, PIP009 and PIP010 now report partial coverage when a declared target's project
+  is not visible, unless an explicit project filter excluded it.
+- AGT001 now reports elastic pools shared across trust groups even at zero agents.
+- SEC009, SEC011 and SEC012 now recognize quoted connection-string credentials, including
+  values containing semicolons. Recollect saved contexts to apply the new detection.
+- Repository activity no longer requests the same latest commit twice on PowerShell 7.6.
+
 ## [0.16.0] - 2026-12-19
 
 Before upgrading the pipeline template, grant the audit service connection read access to

@@ -68,9 +68,8 @@
                 $deployed[$key].Add(@{ Environment = $environment; Record = $record; Declared = $declared })
             }
         }
-        # A declared environment that was not listed in an audited project may be gone, renamed or hidden.
-        $audited = @($Context.Collections.Projects.Items | ForEach-Object { [string]$_['id'] })
-        $missing = @($Parameters.productionEnvironments | Where-Object { ($_ -split '/')[0] -in $audited -and -not $seen.ContainsKey($_) })
+        $missing = @($Parameters.productionEnvironments | Where-Object { -not $seen.ContainsKey($_) })
+        if ($missing) { $missing = @(Get-AdoScopeAuditedTarget -Context $Context -Target $missing) }
         $usage = @{}
         foreach ($u in @($Context.Collections.ServiceConnectionUsage.Items)) { if ($u -is [hashtable]) { $usage["$($u['_project']?['id'])|$($u['id'])"] = $u } }
         $unknownUses = 0
