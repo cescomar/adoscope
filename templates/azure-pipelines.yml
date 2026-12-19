@@ -31,6 +31,15 @@
 # id and checked-out commit, and passes the facts to adoscope; they stay on the agent. The
 # first run asks you to authorize the repositories. With no repository listed, disable PIP010
 # and AGT005 under Checks.Disabled in adoscope.config.psd1, or the run exits 2.
+# The service connection also needs View project-level information and View build pipeline
+# (read build definitions) in EVERY visible project: definitions can reference another
+# project's repository. An unreadable or malformed inventory stops the job (exit 3); an
+# invisible project cannot be inventoried. Keep adoscopeVersion/adoscopeCommit and this
+# template on the same release.
+# Only registered YAML paths are scanned, including files also used as templates. The scan
+# describes the selected checkout, not a definition's branch or a fork: identical paths on
+# different refs are read once at the checkout ref. Missing files produce warnings and no
+# matching facts. A checkout with no available registered paths is not scanned.
 #
 # Templates in another repository (`template: x.yml@templates`): declare that repository under
 # resources.repositories too, at the ref the pipelines use, list it in templateCheckouts, and
@@ -134,9 +143,47 @@ steps:
         echo "$(adotaintSha256)  adotaint.tar.gz" | sha256sum -c -
         tar -xzf adotaint.tar.gz --strip-components=1 "adotaint_$(adotaintVersion)_linux_amd64/adotaint"
         rm adotaint.tar.gz
-        mkdir -p facts
+        mkdir facts entry-points
       workingDirectory: $(Agent.TempDirectory)
       displayName: Get adotaint $(adotaintVersion)
+    - task: AzureCLI@2
+      displayName: Inventory registered YAML definitions in all visible projects
+      inputs:
+        azureSubscription: $(serviceConnection)
+        scriptType: pscore
+        scriptLocation: inlineScript
+        workingDirectory: $(Pipeline.Workspace)/self
+        inlineScript: |
+          $ErrorActionPreference = 'Stop'
+          $module = $null
+          try {
+              $module = Import-Module '$(Agent.TempDirectory)/adoscope/adoscope.psd1' -PassThru
+              & $module {
+                  if (-not (Get-Command Export-AdoScopeEntryPoint -CommandType Function -ErrorAction Ignore)) {
+                      throw 'Update adoscopeVersion and adoscopeCommit together with the pipeline template.'
+                  }
+                  $auth = Get-AdoScopeAzureToken -Source 'Azure CLI'
+                  if (-not $auth) { throw 'Cannot obtain an Azure DevOps token from the audit service connection.' }
+                  $org = $env:AUDIT_ORG
+                  if (-not $org) { $org = (Import-PowerShellDataFile -LiteralPath 'adoscope.config.psd1')['Organization'] }
+                  $repos = @{}
+                  foreach ($alias in (ConvertFrom-Json -InputObject $env:REPOSITORIES)) {
+                      $repos[$alias] = [Environment]::GetEnvironmentVariable("CHECKOUT_$alias")
+                  }
+                  Export-AdoScopeEntryPoint -Organization $org -Auth $auth -Repository $repos `
+                      -CheckoutRoot '$(Pipeline.Workspace)/repos' -Destination '$(Agent.TempDirectory)/entry-points'
+              }
+          }
+          catch {
+              $reason = if ($module) { & $module { param($text) ConvertTo-AdoScopeLogText $text } $_.Exception.Message } else { 'Cannot load the pinned adoscope module.' }
+              Write-Host "##vso[task.logissue type=error]YAML inventory failed: $reason"
+              exit 3
+          }
+      env:
+        AUDIT_ORG: $(organization)
+        REPOSITORIES: ${{ convertToJson(parameters.pipelineRepositories) }}
+        ${{ each repo in parameters.pipelineRepositories }}:
+          CHECKOUT_${{ repo }}: $(facts.${{ replace(repo, '-', '.') }}.id)
     - ${{ each repo in parameters.pipelineRepositories }}:
       - script: |
           set -u
@@ -163,7 +210,14 @@ steps:
           # Exit 0 (clean), 1 (findings) or 2 (incomplete coverage): the facts are written and
           # record their coverage. 3: no facts, the audit does not run. Findings go to the
           # repository's own adotaint run, not to this log.
+          inventory="$(Agent.TempDirectory)/entry-points/$ALIAS.json"
+          if [[ ! -s "$inventory" ]]; then echo "Missing YAML inventory for $ALIAS" >&2; exit 3; fi
+          if [[ $(<"$inventory") == '[]' ]]; then
+            echo "No registered YAML definitions present in checkout $ALIAS; skipping adotaint."
+            exit 0
+          fi
           "$(Agent.TempDirectory)/adotaint" scan --root "$(Pipeline.Workspace)/repos/$ALIAS" \
+            --entry-points "$inventory" \
             --repository-id "$REPOSITORY_ID" --revision "$REVISION" ${mapped[@]+"${mapped[@]}"} \
             --facts "$(Agent.TempDirectory)/facts/$ALIAS.json" > /dev/null
           code=$?
@@ -195,7 +249,7 @@ steps:
             # this log is parsed for logging commands. Read the published reports instead.
             Quiet        = $true
         }
-        # adotaint facts written above, one per pipeline repository (none: PIP010 and AGT005 exit 2
+        # Facts written only for repositories with registered paths (none: PIP010 and AGT005 exit 2
         # unless disabled in the config).
         $facts = @(Get-ChildItem -Path '$(Agent.TempDirectory)/facts' -Filter *.json -File -ErrorAction Ignore | ForEach-Object FullName)
         if ($facts) { $arguments.PipelineFactsPath = $facts }

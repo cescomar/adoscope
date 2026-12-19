@@ -202,7 +202,7 @@ Describe 'Checks using pipeline facts' {
             function Invoke-FactCheck {
                 param([string]$Id, [hashtable]$Pipeline = @{}, [switch]$NoFacts, [string[]]$SelfHosted = @('linux-selfhosted'), [string]$Environment = 'production',
                     [string]$EntryPoint = 'pipelines/release.yml', [hashtable]$Queue, $QueueHosted = $false, [string]$QueueStatus = 'Ok', [string]$DeploymentStatus = 'Ok', [hashtable]$Parameters = @{},
-                    $Type = 2, $SettableVar = $true)
+                    $Type = 2, $SettableVar = $true, [string]$FactsRepository = $script:repo)
                 $project = @{ id = $script:guid; name = 'web' }
                 $facts = @{
                     entryPoint = $EntryPoint; coverage = @{ status = 'Evaluated'; reasons = @() }
@@ -225,7 +225,7 @@ Describe 'Checks using pipeline facts' {
                     # A 403 on one queue's pipeline permissions: AGT005 does not read them, so it is no gap.
                     QueuePermissions       = @{ Status = 'Partial'; Items = @() }
                 }
-                if (-not $NoFacts) { $collections.PipelineFacts = @{ Status = 'Ok'; Items = @(@{ repository = @{ repositoryId = $script:repo; revision = 'abc123' }; pipelines = @($facts) }) } }
+                if (-not $NoFacts) { $collections.PipelineFacts = @{ Status = 'Ok'; Items = @(@{ repository = @{ repositoryId = $FactsRepository; revision = 'abc123' }; pipelines = @($facts) }) } }
                 Invoke-AdoScopeCheck -Context @{ CollectedAt = '2026-12-08T00:00:00Z'; Collections = $collections } -Check @($script:catalog | Where-Object Id -eq $Id) -Parameters @{ $Id = $Parameters }
             }
             $script:critical = @{ criticalPipelines = @("$script:guid/definition/8") }
@@ -296,6 +296,16 @@ Describe 'Checks using pipeline facts' {
                     } }
                 (Invoke-AdoScopeCheck -Context $context -Check $check -Parameters @{ PIP009 = $script:critical }).Findings.Severity | Should -Be 'Low'
             }
+        }
+
+        It 'keeps <Id> Partial when only another checkout has facts for the same path' -ForEach @(
+            @{ Id = 'PIP010' }
+            @{ Id = 'AGT005' }
+        ) {
+            $r = Invoke-FactCheck -Id $Id -FactsRepository 'b41dcab2-9744-47b6-83d9-11c727be0b23'
+            $r.Checks.Status | Should -Be 'Partial'
+            $r.Checks.Message | Should -Match '1 of 1 .*have no matching adotaint facts'
+            $r.Findings | Should -BeNullOrEmpty
         }
 
         Context 'PIP010' {

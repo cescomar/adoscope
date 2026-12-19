@@ -724,6 +724,22 @@ a facts pipeline when its `repository.id` equals `repositoryId` (case-insensitiv
 PIP009 notes how many YAML definitions had no facts and applies the coverage rules above.
 Classic definitions still receive UI variable checks. With unrestricted queue-time variables
 their script coverage is unknown: review the tasks manually rather than supplying YAML facts.
+
+With `pipelineRepositories`, the Linux pipeline template uses the audit service connection
+to page through build definitions in **every visible project**, independent of the audit's
+project filter. It selects `process.type = 2` by checkout repository ID and supplies a
+nonempty UTF-8 JSON array to `adotaint scan --entry-points` per checkout. A registered file
+also used as a template remains an independent entry point. Identical paths are deduplicated
+ordinally; the checkout ref alone is scanned, even when definitions use other branches or
+forks. Inventory errors, including access denial, missing process metadata and unsafe paths,
+stop the run (exit 3). Malformed fields of a definition whose repository ID names another
+repository are ignored: it cannot change the inventory. Visibility is not proof of
+organization-wide access.
+A missing file at this ref is logged as a warning and omitted. No available paths means
+no scan and no facts for that repository; never fall back to automatic discovery.
+Without any facts PIP010 and AGT005 are NotEvaluated. PIP009 still evaluates UI settings
+without facts; for unrestricted production pipelines missing facts make it Partial.
+
 The Linux pipeline template validates each consumer's `templateRepositories` alias-to-checkout
 object before scanning. A missing consumer means no mapping; invalid JSON, a malformed map
 or names outside `[A-Za-z0-9_-]+` stop the job with exit 3.

@@ -166,8 +166,19 @@ repositories that hold YAML pipelines under `resources.repositories` and their a
 `pipelineRepositories` parameter. Each is checked out, read by a pinned and checksum-verified
 adotaint with its repository id and checked-out commit (`--repository-id`, `--revision`:
 adotaint takes them from the environment only for the pipeline's own checkout), and passed to
-adoscope; an adotaint error (exit 3) stops the run before the audit. Pipelines that use
-templates from another repository (`template: x.yml@templates`) need that repository too:
+adoscope. Keep the template and its adoscope version/commit pin on the same release.
+The audit service connection must be able to read build definitions in **all visible
+projects**, including projects outside the configured audit filter. The template supplies
+registered YAML paths via `--entry-points`, so a pipeline also used as a template is scanned
+as a pipeline too. A failed inventory or scan error stops the run (exit 3), without discovery.
+
+The scan covers the checkout ref, not every branch or fork using the same path. Missing
+paths produce warnings and no matching facts. Repositories with no available registered
+paths are skipped. With other facts available, AGT005 and (for production YAML) PIP010
+are Partial for missing matches. PIP009 still checks UI variables at Medium by default;
+it is Partial for missing facts on production pipelines with unrestricted queue-time variables.
+
+Pipelines using templates from another repository (`template: x.yml@templates`) need it too:
 list it in `templateCheckouts` and map the alias per pipeline repository in
 `templateRepositories`; without it their facts stay Partial (`ExternalTemplate`), never clean.
 An invalid map stops the scan, even if no template uses that alias.

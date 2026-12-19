@@ -5,6 +5,14 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- The pipeline template scans registered YAML definitions even when another pipeline uses
+  them as templates. The audit identity needs build definition read access in all visible
+  projects. An unreadable inventory stops the job; paths missing at the checkout ref produce
+  warnings and no facts. Update the template and its adoscope version/commit pin together
+  from the same release.
+
 ## [0.15.0] - 2026-12-19
 
 Companion release of [adotaint](https://github.com/cescomar/adotaint) v0.9.0. Expect more
