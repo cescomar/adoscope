@@ -23,7 +23,7 @@ Describe 'Pipeline template repository mapping' {
         $start.Environment['ALIAS'] = 'app'
         $start.Environment['TEMPLATE_MAP'] = $Map
         $start.ArgumentList.Add('-c')
-        $start.ArgumentList.Add($fragment + 'echo "${mapped[*]}"')
+        $start.ArgumentList.Add($fragment + 'echo "${mapped[*]-}"')
         $start.RedirectStandardOutput = $true
         $start.RedirectStandardError = $true
         $process = [Diagnostics.Process]::Start($start)

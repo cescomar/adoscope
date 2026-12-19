@@ -154,16 +154,17 @@ steps:
             echo "invalid templateRepositories map for $ALIAS" >&2
             exit 3
           fi
+          # ${a[@]+"${a[@]}"}: an empty array is unbound under set -u before Bash 4.4.
           mapped=()
           read -ra entries <<< "${mapping%$'\r'}"
-          for entry in "${entries[@]}"; do
+          for entry in ${entries[@]+"${entries[@]}"}; do
             mapped+=(--repository "${entry%%=*}=$(Pipeline.Workspace)/templates/${entry#*=}")
           done
           # Exit 0 (clean), 1 (findings) or 2 (incomplete coverage): the facts are written and
           # record their coverage. 3: no facts, the audit does not run. Findings go to the
           # repository's own adotaint run, not to this log.
           "$(Agent.TempDirectory)/adotaint" scan --root "$(Pipeline.Workspace)/repos/$ALIAS" \
-            --repository-id "$REPOSITORY_ID" --revision "$REVISION" "${mapped[@]}" \
+            --repository-id "$REPOSITORY_ID" --revision "$REVISION" ${mapped[@]+"${mapped[@]}"} \
             --facts "$(Agent.TempDirectory)/facts/$ALIAS.json" > /dev/null
           code=$?
           if [ "$code" -gt 2 ]; then exit "$code"; fi
