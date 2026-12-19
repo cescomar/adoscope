@@ -5,6 +5,13 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.16.0] - 2026-12-19
+
+Before upgrading the pipeline template, grant the audit service connection read access to
+build definitions (View build pipeline) in every visible project: without it the facts step
+stops the run. Copy the template and its adoscope version/commit pin from this release
+together.
+
 ### Fixed
 
 - The pipeline template scans registered YAML definitions even when another pipeline uses
