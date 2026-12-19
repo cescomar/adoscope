@@ -291,7 +291,7 @@ finding whose severity rose since the baseline (for example once facts show the 
 script) counts as new.
 
 **Upgrading from 0.13:** when a project allows arbitrary queue-time variables, regenerate
-facts with adotaint v0.8.0 or later (the template's pin), which writes
+facts with adotaint v0.8.0 or later (the template pins v0.9.0), which writes
 `undefinedVariablesInCodeSinksComplete`. A script input may come from a variable group,
 matrix or computed definition even with `Evaluated` coverage. PIP009 keeps known findings but
 reports Partial if the list is incomplete; a finding that disappears is then *unverified*,

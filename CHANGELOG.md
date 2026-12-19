@@ -24,6 +24,12 @@ versions follow [Semantic Versioning](https://semver.org/).
 - SARIF marks security checks consistently and avoids overstating lower-severity findings.
   Invalid template repository maps stop the pipeline before the affected scan.
 
+### Changed
+
+- The pipeline template and nightly lab use adotaint v0.9.0. Its facts list the script
+  variables defined in YAML at every use, which PIP009 needs to exclude them, and no longer
+  claim a complete list of external inputs when a definition sits in a skippable branch.
+
 ## [0.14.0] - 2026-12-18
 
 Companion release of [adotaint](https://github.com/cescomar/adotaint) v0.8.0. In projects that
