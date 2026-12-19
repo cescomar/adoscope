@@ -5,6 +5,13 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-19
+
+Companion release of [adotaint](https://github.com/cescomar/adotaint) v0.9.0. Expect more
+Partial and Unknown results where data is missing or malformed (SEC003, SEC006, SEC017,
+PIP008): these used to count as protection or as clean. PIP009 stops reporting variables
+that facts from adotaint v0.9.0 prove are defined in YAML at every use.
+
 ### Fixed
 
 - SEC003 and SEC017 no longer treat malformed policy scopes as protection. SEC003 requires
