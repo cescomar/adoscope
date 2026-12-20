@@ -44,10 +44,12 @@ Summary - Critical: 1, High: 2, Medium: 0, Low: 0, Info: 0 | suppressed: 0 | che
   as metadata only. Even a saved context holds no credentials; tokens are never printed
   and are redacted from errors.
 - **Nothing leaves your machine.** No telemetry, no third-party calls.
-- **Honest coverage.** Data that cannot be read (for example a 403) makes the affected
+- **Honest coverage.** An explicit read failure (for example a 403) makes the affected
   checks *NotEvaluated* or *Partial*, never clean, and the report names the API that
   failed and the checks it weakens. A check that is not configured is not counted as
   passed either.
+  A successful list can still omit projects or resources the caller cannot see. Use an
+  independently approved inventory for release decisions (see the enterprise gate below).
 
 ## What it checks
 
@@ -407,8 +409,13 @@ signed in). Remove them from the group, or accept the gap with `-AllowIncomplete
 **Azure Pipelines:** [templates/azure-pipelines.yml](templates/azure-pipelines.yml) runs a
 weekly audit with a workload identity federation service connection, fetches adoscope by
 the commit SHA of a release, applies your config and baseline, and publishes JSON, SARIF
-and HTML reports as a pipeline artifact. Copy it into a private repository next to
-`adoscope.config.psd1`.
+and HTML reports as a pipeline artifact. Copy the YAML into a private repository next to
+`adoscope.config.psd1`. The runner scripts are taken from the pinned adoscope commit, so they
+are reviewed and upgraded with the pin (release 0.17.0 or later; older pins stop with exit 3).
+The runner audits with the service connection's Azure CLI session, renewed on expiry, and
+ignores inherited `AZURE_DEVOPS_EXT_PAT` and `SYSTEM_ACCESSTOKEN`.
+It creates a fresh job directory, checks both JSON schemas and basic SARIF/HTML completeness,
+and signals publication only after validation. A valid report can still have exit 1 or 2.
 
 **GitHub Actions**, with a read-only PAT stored as a secret (`-Quiet` keeps the console
 report, with names anyone in the organization can choose, out of the log):
@@ -435,6 +442,66 @@ report, with names anyone in the organization can choose, out of the log):
   (Azure Pipelines artifact retention, GitHub Actions `retention-days`).
 - **Use a dedicated audit identity**, preferably with workload identity federation,
   rather than a person's account.
+
+### Protected enterprise gate (Azure Pipelines, opt-in)
+
+A weekly audit isn't a release gate. To gate a deployment, run the audit in a required
+job before deployment, require success, and disallow bypasses and `continueOnError`.
+Keep the YAML, runners, config, baseline and profile under mandatory independent review
+on the protected branch. Pin the reviewed engine commit. Never run these steps on
+untrusted PR code. Use an isolated agent and authorize only this pipeline for the
+workload identity federation connection.
+
+Set `enterprise` to `'true'` in the YAML and commit a reviewed `adoscope.enterprise.psd1`
+in the audit repository root. Example with synthetic IDs:
+
+```powershell
+@{
+    Organization = 'fabrikam'
+    FailOn = 'High'                 # must match the run, never None
+    MaxAgeMinutes = 60
+    Checks = @{ SEC001 = 'High' }   # required IDs and exact rule severities
+    ConfigSha256 = 'replace with the approved config SHA-256'
+    Inventory = @{
+        ActorId = '00000000-0000-0000-0000-000000000001'
+        Projects = @('00000000-0000-0000-0000-000000000002')
+        Resources = @(
+            @{ Collection = 'ServiceConnections'; ProjectId = '00000000-0000-0000-0000-000000000002'; Id = '00000000-0000-0000-0000-000000000003' }
+        )
+    }
+    Repositories = @{}             # or @{ app = 'Azure Repos repository GUID' }
+    PublishReports = $false
+}
+```
+
+- Approve the exact config bytes (including thresholds, exclusions, parameters and
+  suppressions) with `(Get-FileHash ./adoscope.config.psd1).Hash`. Use consistent
+  line endings on checkout. For an accepted baseline add `BaselineSha256` in the
+  same way. Do not generate the profile in the audit job. The engine commit pins
+  defaults. Configure or deliberately disable other checks: the required set must be
+  nonempty, every required check must be `Evaluated` and **all** enabled checks must
+  have full coverage, including when a finding already causes exit 1.
+- `ActorId` is the Azure DevOps `authenticatedUser.id` from `_apis/connectionData`
+  for the audit identity, not its Entra client ID. Obtain the expected project GUIDs
+  and critical resources independently of the reader, and verify in a pilot with an
+  authorized second identity. Projects must match exactly after filtering. Optional
+  resource targets support `ServiceConnections`, `Environments`, `Repositories` and
+  `BuildDefinitions`; enable checks collecting those sources. A match proves presence,
+  not completeness of unnamed resources or effectiveness of a deployment policy.
+- Only live runs are accepted. A checkout without registered YAML definitions (for example a
+  template-only repository) writes no facts and is skipped. Each approved repository alias must be checked out by
+  `pipelineRepositories` with the expected ID and supply fresh facts for the actual
+  pipeline resource commit. Only approved facts are read. This attests the checkout,
+  not which revision a future deployment will use. Protect template mappings separately.
+  Missing, future or stale evidence, wrong identity, drift and incomplete coverage stop
+  the job (exit 3); an otherwise valid blocking finding still exits 1.
+- Enterprise publication is **off by default**. Before enabling `PublishReports`, restrict
+  pipeline and artifact readers in Azure DevOps, set run retention (for example 30 days),
+  check retention leases and verify download denial and expiry with a test run.
+  These server-side settings cannot be enforced by the local runner. Only the job
+  directory is published, including `evidence.json` with identity, input provenance and
+  report hash. No context or raw facts are published. Use disposable agents even when
+  publication is off: cancellation can interrupt local cleanup.
 
 ## Configuration
 
@@ -475,7 +542,8 @@ Install-Module PSScriptAnalyzer -Scope CurrentUser
 ./build.ps1                    # PSScriptAnalyzer + Pester with coverage floor, same as CI
 ./tools/Update-CheckDoc.ps1    # regenerate docs/checks.md and docs/sample-report.html (tests fail if stale)
 ./tools/Measure-AdoScope.ps1 -Organization <org>   # anonymous per-collection access and cost
-./tools/Publish-AdoScope.ps1 -Repository <name>    # package and publish; CI does it on a vX.Y.Z tag
+./tools/Publish-AdoScope.ps1 -NoPublish           # qualify HEAD locally; no upload
+./tools/Publish-AdoScope.ps1 -Repository <name>    # qualify and publish; CI uses a vX.Y.Z tag
 ```
 
 - Architecture, data model and every design decision: [SPEC.md](SPEC.md). Release
@@ -491,6 +559,16 @@ Install-Module PSScriptAnalyzer -Scope CurrentUser
   `lab/Test-AdoScopeLab.ps1` (read-only) verifies that adoscope finds exactly the
   expected issues; the `lab` workflow can run it nightly once the `ADO_LAB_READ_PAT`
   secret and `ADO_LAB_ORGANIZATION` variable are set.
+
+Package qualification (also in the test suite) requires Git ≥2.36 with the preceding
+release tag and its history, and Microsoft.PowerShell.PSResourceGet ≥1.1. Use a full
+clone with tags. Packaging reads a commit, **not uncommitted changes**. The release
+workflow installs the candidate and a rebuild of the previous release in isolation,
+checks the CLI offline and verifies version selection. It transfers the `.nupkg` and
+`release.json` (commit and SHA-256) for revalidation before publishing the same bytes.
+The hash is not a signature. To roll back, install the previous approved package from
+your trusted repository and use `Import-Module adoscope -RequiredVersion <version>`
+in a fresh session. For the YAML runner restore the matching reviewed commit and template.
 
 ## Limitations
 

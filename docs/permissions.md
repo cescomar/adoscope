@@ -8,8 +8,10 @@ no more than it needs.
 
 A collection is only read when an enabled check needs it: disabling checks in the config
 (`Checks = @{ Disabled = @('IAM006', ...) }`) also stops the reads, and the scopes, below them.
-Anything the identity cannot read is reported as a coverage gap (Partial or NotEvaluated), never
-as a clean result.
+Explicit read failures cause a coverage gap (Partial or NotEvaluated). Filtered lists can
+still succeed. The optional enterprise runner also reads `_apis/connectionData` with the
+same bearer token to verify the authenticated Azure DevOps identity. Reconcile expected
+projects and critical resources against an independently approved inventory (see README).
 
 ## Scopes that can also change or revoke
 

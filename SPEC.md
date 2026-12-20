@@ -88,7 +88,8 @@ tests/
   Fixtures/      Synthetic JSON contexts/API responses and test-only checks
 docs/checks.md   Generated from check metadata
 build.ps1        PSScriptAnalyzer + Pester; same locally and in CI
-tools/Publish-AdoScope.ps1  Packages module files only; release workflow publishes on vX.Y.Z tags
+tools/Publish-AdoScope.ps1  Qualifies a committed package and rollback before publishing on vX.Y.Z tags
+tools/Invoke-AdoScopePipeline.ps1  Azure CLI audit runner; optional protected profile and per-job evidence
 adoscope.psd1
 adoscope.psm1
 ```

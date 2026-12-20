@@ -1,15 +1,16 @@
 # adoscope: weekly audit of an Azure DevOps organization.
 #
-# Copy this file into a PRIVATE repository together with adoscope.config.psd1, then create
-# a pipeline from it. Reports contain organization data: keep the repository and the
-# pipeline artifacts private.
+# Copy this file and adoscope.config.psd1 into a PRIVATE repository; the runner scripts come
+# from the pinned adoscope commit (0.17.0 or later). Restrict pipeline/artifact readers
+# and configure retention in Azure DevOps. For the enterprise profile see README.
 #
 # Identity (recommended, no stored secret): an Azure Resource Manager service connection
 # that uses workload identity federation. Add its service principal to the Azure DevOps
 # organization (Organization settings > Users) with read access to what you audit.
-# Prefer read permissions per area over Project Collection Administrators: missing
-# permissions show up as coverage gaps, never as a clean result. Its token can do whatever
+# Prefer read permissions per area over Project Collection Administrators:
+# explicit permission failures show up as coverage gaps. Its token can do whatever
 # the identity can, not only what adoscope does, so protect the service connection:
+#   - verify expected projects and resources: a filtered list can still return HTTP 200;
 #   - Security: authorize it for this pipeline only (no "all pipelines");
 #   - Approvals and checks: add Branch control allowing refs/heads/main only;
 #   - protect main with branch policies (required reviewers), and give the service
@@ -86,6 +87,8 @@ parameters:
 #       ref: refs/heads/main         # the branch its pipelines run from
 
 variables:
+  - name: enterprise                 # protected YAML, not a queue-time parameter
+    value: 'false'
   - name: serviceConnection          # name of the workload identity federation connection
     value: adoscope-reader
   - name: organization               # your organization (or set Organization in the config)
@@ -231,37 +234,44 @@ steps:
 
   - task: AzureCLI@2
     displayName: Audit $(organization)
+    name: audit
     inputs:
       azureSubscription: $(serviceConnection)
       scriptType: pscore
       scriptLocation: inlineScript
       workingDirectory: $(Pipeline.Workspace)/self
       inlineScript: |
-        $out = '$(Build.ArtifactStagingDirectory)'
-        $arguments = @{
-            Organization = '$(organization)'
-            FailOn       = '${{ parameters.failOn }}'
-            JsonPath     = "$out/report.json"
-            SarifPath    = "$out/report.sarif"
-            HtmlPath     = "$out/report.html"
-            BaselineOutPath = "$out/baseline.json"   # today's findings, to commit as the next baseline after review
-            # No console report: findings carry names anyone in the organization can choose, and
-            # this log is parsed for logging commands. Read the published reports instead.
-            Quiet        = $true
+        try {
+            $runner = '$(Agent.TempDirectory)/adoscope/tools/Invoke-AdoScopePipeline.ps1'
+            if (-not (Test-Path -LiteralPath $runner)) {
+                Write-Host '##vso[task.logissue type=error]The pinned adoscope commit has no pipeline runner: pin release 0.17.0 or later.'
+                exit 3
+            }
+            & $runner -Root '$(Agent.TempDirectory)/adoscope' `
+                -Destination '$(Build.ArtifactStagingDirectory)/$(System.JobId)' `
+                -Organization $env:AUDIT_ORG -FailOn $env:FAIL_ON `
+                -FactsDirectory '$(Agent.TempDirectory)/facts' -CheckoutRoot '$(Pipeline.Workspace)/repos' `
+                -Enterprise:($env:ENTERPRISE -eq 'true')
+            exit $LASTEXITCODE
         }
-        # Facts written only for repositories with registered paths (none: PIP010 and AGT005 exit 2
-        # unless disabled in the config).
-        $facts = @(Get-ChildItem -Path '$(Agent.TempDirectory)/facts' -Filter *.json -File -ErrorAction Ignore | ForEach-Object FullName)
-        if ($facts) { $arguments.PipelineFactsPath = $facts }
-        if (Test-Path adoscope.config.psd1) { $arguments.ConfigPath = 'adoscope.config.psd1' }
-        if (Test-Path adoscope.baseline.json) { $arguments.BaselinePath = 'adoscope.baseline.json' }
-        # Exit codes: 0 ok, 1 findings at or above FailOn, 2 incomplete coverage, 3 audit error.
-        & '$(Agent.TempDirectory)/adoscope/adoscope.ps1' @arguments
-        exit $LASTEXITCODE
+        catch {
+            $module = Get-Module adoscope
+            $reason = if ($module) { & $module { param($text) ConvertTo-AdoScopeLogText $text } $_.Exception.Message } else { 'Cannot load the audit runner.' }
+            Write-Host "##vso[task.logissue type=error]Audit failed: $reason"
+            exit 3
+        }
+    env:
+      AUDIT_ORG: $(organization)
+      FAIL_ON: ${{ parameters.failOn }}
+      ENTERPRISE: ${{ variables.enterprise }}
+      ADOSCOPE_COMMIT: $(adoscopeCommit)
+      ${{ each repo in parameters.pipelineRepositories }}:
+        CHECKOUT_${{ repo }}: $(facts.${{ replace(repo, '-', '.') }}.id)
+        REVISION_${{ repo }}: $(facts.${{ replace(repo, '-', '.') }}.version)
 
   - task: PublishPipelineArtifact@1
     displayName: Publish reports
-    condition: always()
+    condition: and(not(canceled()), eq(variables['audit.bundleReady'], 'true'))
     inputs:
-      targetPath: $(Build.ArtifactStagingDirectory)
+      targetPath: $(Build.ArtifactStagingDirectory)/$(System.JobId)
       artifact: adoscope-report
