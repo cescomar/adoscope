@@ -5,6 +5,11 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- [docs/migrating-from-azsk-ado.md](docs/migrating-from-azsk-ado.md): every AzSK.ADO control
+  (retired 1 August 2026) mapped to adoscope checks, with the concepts that change.
+
 ## [0.17.0] - 2026-12-20
 
 Copy the pipeline template and its adoscope version/commit pin from this release together:

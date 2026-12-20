@@ -201,6 +201,10 @@ Collection and analysis are separate: collect once, then re-run the checks offli
 saved context. Reports record when the data was collected, whether the run was live or
 offline, and which projects it covered, so old data never reads as a fresh audit.
 
+**Coming from AzSK.ADO?** The Microsoft ADO Security Scanner was retired on 1 August 2026.
+[docs/migrating-from-azsk-ado.md](docs/migrating-from-azsk-ado.md) maps each of its 170
+controls to adoscope checks and explains how attestation, control settings and SARIF carry over.
+
 ## Quick start
 
 Requires PowerShell 7.2+ on Windows, Linux or macOS (use a [supported release](https://learn.microsoft.com/powershell/scripting/install/powershell-support-lifecycle):
