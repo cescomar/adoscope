@@ -60,13 +60,16 @@ function ConvertFrom-AdoScopeFactJson {
 }
 
 function ConvertFrom-AdoScopeJsonElement {
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseLiteralInitializerForHashtable', '',
+        Justification = 'A literal @{} ignores case; JSON property names are case-sensitive.')]
     [CmdletBinding()]
     [OutputType([hashtable], [object[]], [string], [long], [double], [bool])]
     param([Parameter(Mandatory)][System.Text.Json.JsonElement]$Element, [Parameter(Mandatory)][string]$Where)
 
     switch ($Element.ValueKind.ToString()) {
         'Object' {
-            $table = @{}
+            # JSON names are case-sensitive: "a" and "A" are two properties, and "TOOL" is not "tool".
+            $table = [hashtable]::new([StringComparer]::Ordinal)
             foreach ($property in $Element.EnumerateObject()) {
                 if ($table.ContainsKey($property.Name)) { throw "$Where repeats a property name in one object." }
                 $table[$property.Name] = ConvertFrom-AdoScopeJsonElement -Element $property.Value -Where $Where

@@ -13,6 +13,9 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- adotaint facts files are read with case-sensitive property names, as JSON defines them:
+  names that differ only in case are no longer rejected as repeated, and `"TOOL"` no
+  longer stands in for `"tool"`.
 - An audit rejects output paths that would overwrite its input baseline. Write a new
   baseline separately and review it before replacing the approved file.
 - Replaying a context collected before the baseline leaves missing findings `Unverified`.

@@ -59,6 +59,13 @@ Describe 'Import-AdoScopePipelineFact' {
         $collection.Items[0].pipelines[0].yamlBoundVariablesInCodeSinks | Should -Be 'Target'
     }
 
+    It 'keeps property names that differ only in case apart' {
+        $path = New-FactsFile -Replace '"tool": "adotaint"', '"tool": "adotaint", "Tool": "other"'
+        $collection = InModuleScope adoscope -Parameters @{ Path = $path } { param($Path) Import-AdoScopePipelineFact -Path $Path }
+        $collection.Items[0]['tool'] | Should -BeExactly 'adotaint'
+        $collection.Items[0]['Tool'] | Should -BeExactly 'other'
+    }
+
     It 'accepts an RFC 3339 time with more than 7 fraction digits' {
         $path = New-FactsFile -Override @{ generatedAt = '2027-01-15T10:00:00.123456789Z' }
         $collection = InModuleScope adoscope -Parameters @{ Path = $path } { param($Path) Import-AdoScopePipelineFact -Path $Path }
@@ -71,6 +78,7 @@ Describe 'Import-AdoScopePipelineFact' {
         @{ Case = 'the root is an array'; Json = '[{ "tool": "adotaint", "kind": "PipelineFacts", "schemaVersion": 1, "SENTINEL-SECRET": 1 }]'; Message = 'must contain a JSON object' }
         @{ Case = 'a property is repeated'; Json = '{ "tool": "adotaint", "tool": "SENTINEL-SECRET" }'; Message = 'repeats a property name' }
         @{ Case = 'a string holds a lone surrogate'; Json = '{ "tool": "adotaint", "extra": "SENTINEL-SECRET\ud800" }'; Message = 'not valid JSON' }
+        @{ Case = 'a field name differs in case'; Json = '{ "TOOL": "adotaint", "KIND": "PipelineFacts", "schemaVersion": 1, "SENTINEL-SECRET": 1 }'; Message = 'not an adotaint PipelineFacts file' }
         @{ Case = 'another tool wrote it'; Json = '{ "tool": "SENTINEL-SECRET", "kind": "PipelineFacts", "schemaVersion": 1 }'; Message = 'not an adotaint PipelineFacts file' }
         @{ Case = 'it is an adotaint report, not facts'; Json = '{ "tool": "adotaint", "kind": "SENTINEL-SECRET", "schemaVersion": 1 }'; Message = 'not an adotaint PipelineFacts file' }
         @{ Case = 'tool is a boolean'; Override = @{ tool = $true }; Message = 'not an adotaint PipelineFacts file' }
