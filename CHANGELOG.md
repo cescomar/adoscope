@@ -5,11 +5,31 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.17.0] - 2026-12-20
+
+Copy the pipeline template and its adoscope version/commit pin from this release together:
+the template runs `tools/Invoke-AdoScopePipeline.ps1` from the pinned commit and stops with
+exit 3 on an older pin. Recollect saved contexts to apply the new SEC009, SEC011, SEC012,
+SEC016 and SEC023 detections.
+
 ### Added
 
+- Optional protected Azure Pipelines gate (`enterprise` variable and a reviewed
+  `adoscope.enterprise.psd1`): checks the audit identity, approved configuration and
+  baseline, project and resource inventory, required checks and the freshness of live
+  evidence and repository revisions. Enterprise reports are not published unless enabled.
+- Release packages are built from the selected commit and qualified offline with rollback
+  to the preceding tag. Use `tools/Publish-AdoScope.ps1 -NoPublish` to qualify locally.
 - SEC016 reports the Git **Edit policies** permission granted to a build service directly
   or through a group, at the same severity as policy bypass. Recollect older contexts
   to check groups whose members were not previously read.
+
+### Changed
+
+- The pipeline template publishes reports from a per-job directory, only after the JSON
+  reports validate against their schemas; an audit error publishes nothing. The audit uses
+  the service connection's Azure CLI session, renewed on expiry, and ignores inherited
+  `AZURE_DEVOPS_EXT_PAT` and `SYSTEM_ACCESSTOKEN`.
 
 ### Fixed
 
