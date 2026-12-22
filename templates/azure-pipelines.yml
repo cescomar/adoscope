@@ -103,9 +103,9 @@ variables:
   # adotaint, pinned by version and by the SHA-256 of adotaint_<version>_linux_amd64.tar.gz
   # in the release's checksums.txt. Upgrade both together in a reviewed pull request.
   - name: adotaintVersion
-    value: v0.9.0
+    value: v0.12.0
   - name: adotaintSha256
-    value: 191b48abfb14a3d62d3e95a83285dc47e6b1a0708cc901489208f682644c18cf
+    value: 25861cef17d2e6a5d6d7728ff7ef7a520ffe14d030221cbc3c3354c12220a76d
   # Id and checked-out commit of each pipeline repository, known when the run starts. A hyphen
   # in an alias becomes a dot, so the names stay within what $(name) macros accept.
   - ${{ each repo in parameters.pipelineRepositories }}:
