@@ -11,7 +11,7 @@ A collection is only read when an enabled check needs it: disabling checks in th
 Explicit read failures cause a coverage gap (Partial or NotEvaluated). Filtered lists can
 still succeed. The optional enterprise runner also reads `_apis/connectionData` with the
 same bearer token to verify the authenticated Azure DevOps identity. Reconcile expected
-projects and critical resources against an independently approved inventory (see README).
+projects and critical resources against an independently approved inventory (see the [guide](guide.md#protected-enterprise-gate-azure-pipelines-opt-in)).
 
 ## Scopes that can also change or revoke
 

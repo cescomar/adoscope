@@ -9,6 +9,17 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 - [docs/migrating-from-azsk-ado.md](docs/migrating-from-azsk-ado.md): every AzSK.ADO control
   (retired 1 August 2026) mapped to adoscope checks, with the concepts that change.
+- [DESIGN.md](DESIGN.md): problem, goals, non-goals and the key design decisions with their
+  trade-offs.
+
+### Changed
+
+- README shortened to what adoscope does, why it is safe and a quick start. Check
+  parameters, adotaint facts, the CI and enterprise gates, configuration, development and
+  limitations moved to [docs/guide.md](docs/guide.md).
+- The pipeline template and nightly lab use adotaint v0.12.0. The facts format is the same.
+  Its new rules (YML003, YML010, YML011) do not reach the facts: run adotaint in the pipeline
+  repositories to see their findings.
 
 ## [0.17.0] - 2026-12-20
 
@@ -114,7 +125,7 @@ that facts from adotaint v0.9.0 prove are defined in YAML at every use.
 Companion release of [adotaint](https://github.com/cescomar/adotaint) v0.8.0. In projects that
 allow arbitrary queue-time variables, expect PIP009 to turn Partial where facts are partial or
 a variable group may hide a script input: findings that used to resolve there are now
-unverified. See the upgrade notes in the README.
+unverified. See the upgrade notes in [docs/guide.md](docs/guide.md).
 
 ### Fixed
 
@@ -321,7 +332,7 @@ PIP010 and AGT005 were Evaluated.
 **Upgrading:** PIP010 and AGT005 need adotaint facts (`-PipelineFactsPath`), and SEC020 to
 SEC022 need audit log and Packaging read access: without them those checks are
 NotEvaluated and a CI job that exited 0 now exits 2. Pass the facts and grant the access,
-or list the checks under `Checks.Disabled`; see "Upgrading from 0.7" in the README.
+or list the checks under `Checks.Disabled`; see "Upgrading from 0.7" in [docs/guide.md](docs/guide.md).
 
 ### Added
 

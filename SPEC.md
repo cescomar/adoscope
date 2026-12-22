@@ -25,9 +25,10 @@ and to security engineers (credentials, permissions, pipeline risks).
    Adding a non-GET call requires asking first (§13).
 2. **Host allow-list.** The client only sends credentials to: `dev.azure.com`,
    `vsaex.dev.azure.com`, `vssps.dev.azure.com`, `vsrm.dev.azure.com`, `extmgmt.dev.azure.com`,
-   `auditservice.dev.azure.com`, `feeds.dev.azure.com`, `*.visualstudio.com` (legacy org URLs returned in `_links`), and Entra ID
-   (`login.microsoftonline.com`). Anything else is rejected, including
-   continuation/next links.
+   `auditservice.dev.azure.com`, `feeds.dev.azure.com` and `*.visualstudio.com` (legacy org
+   URLs returned in `_links`), over HTTPS only. Anything else is rejected. Entra ID tokens are
+   obtained by Azure CLI or Az PowerShell, never by this client. Paging appends the
+   continuation token to the original URI; server-provided next links are not followed.
 3. **No secrets in code, logs or output.** Tokens come from parameters, environment
    variables or an existing Azure session. Never print a token, even partially.
    Redact anything that looks like a credential in error messages. Text written to a

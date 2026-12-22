@@ -39,7 +39,7 @@ The largest families that adoscope does **not** check:
 1. **Keep the evidence.** Archive the last AzSK.ADO results, attestations and organization
    policy before you stop the scans. Attestations are not imported (see below).
 2. **Configure the scope.** Choose the identity, the projects (`Projects` and
-   `ExpectedProjects`) and the thresholds in `adoscope.config.psd1` ([Configuration](../README.md#configuration),
+   `ExpectedProjects`) and the thresholds in `adoscope.config.psd1` ([Configuration](guide.md#configuration),
    [permissions](permissions.md)). The example below keeps the AzSK.ADO defaults where they differ.
 3. **Run without a gate.** With PowerShell 7.2+ and credentials set (for example `az login`):
    ```powershell
@@ -52,7 +52,7 @@ The largest families that adoscope does **not** check:
    owner to every *Partial* and *Not covered* control you still need.
 6. **Accept debt explicitly.** Review the findings, then commit a baseline or add suppressions
    with a reason and an expiry date for the new fingerprints.
-7. **Turn on the gate** in your pipeline ([Use in CI](../README.md#use-in-ci)) with the
+7. **Turn on the gate** in your pipeline ([Use in CI](guide.md#use-in-ci)) with the
    severity threshold you choose.
 
 ### Configuration that keeps AzSK.ADO behavior where it differs

@@ -2,7 +2,7 @@
 #
 # Copy this file and adoscope.config.psd1 into a PRIVATE repository; the runner scripts come
 # from the pinned adoscope commit (0.17.0 or later). Restrict pipeline/artifact readers
-# and configure retention in Azure DevOps. For the enterprise profile see README.
+# and configure retention in Azure DevOps. For the enterprise profile see docs/guide.md.
 #
 # Identity (recommended, no stored secret): an Azure Resource Manager service connection
 # that uses workload identity federation. Add its service principal to the Azure DevOps
