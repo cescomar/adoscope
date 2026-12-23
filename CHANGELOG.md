@@ -5,14 +5,39 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.18.0] - 2026-12-23
+
+Baseline counts change: a finding whose resource is gone was *resolved* and is now *removed*.
+A run may exit 2 where it exited 0: a list that comes back empty but never is (Git permissions,
+users, agent pools) now makes its checks Partial. Existing baselines stay valid. Copy the
+pipeline template and its adoscope version/commit pin from this release together.
+
 ### Added
 
+- `ProductionPatterns` in the config: one list of production names for the ten checks that use
+  `productionPatterns`; a check's own parameter wins. PIP001, PIP004 and AGT004 name what looks
+  like production (`Prod EU`, `prod1`, `eu_prd`) but matches no pattern: before, it was
+  skipped silently.
+- SEC009, SEC011 and SEC012 recognize Slack and npm tokens, Google API keys and passwords in
+  URLs, and logs redact them. A variable reported by its name alone may rise to Critical, and
+  then counts as new against a baseline. Saved contexts need a new collection.
 - [docs/migrating-from-azsk-ado.md](docs/migrating-from-azsk-ado.md): every AzSK.ADO control
   (retired 1 August 2026) mapped to adoscope checks, with the concepts that change.
 - [DESIGN.md](DESIGN.md): problem, goals, non-goals and the key design decisions with their
   trade-offs.
 - Releases are also published on GitHub: the qualified package, `release.json` and a build
   provenance attestation (`gh attestation verify`).
+
+### Fixed
+
+- A baseline finding no longer counts as resolved when its resource left the list: Azure DevOps
+  hides what the audit identity cannot see and still answers 200, so a lost permission read as
+  a fix. It is now counted in `Baseline.Removed`: deleted or no longer visible.
+- An empty list of projects, Git permissions, pipeline settings, agent pools or queues,
+  extensions or users makes the checks that read it Partial, and so do administrator groups
+  without Project Collection Administrators: no real organization has one.
+- SEC019 is Partial when the pipeline permissions of a service connection are missing, as SEC001
+  already was: it read them as restricted.
 
 ### Changed
 

@@ -16,7 +16,7 @@ check is mapped to the [OWASP Top 10 CI/CD Security Risks](https://owasp.org/www
 Abridged console output on the synthetic test organization (`tests/Fixtures`):
 
 ```
-adoscope 0.17.0 - organization 'contoso-sample' - data collected 2026-06-01 00:00 UTC (Offline), 3 project(s)
+adoscope 0.18.0 - organization 'contoso-sample' - data collected 2026-06-01 00:00 UTC (Offline), 3 project(s)
 
 Critical (3)
   [SEC011] Credential stored as a plain-text variable in a pipeline definition (1)
@@ -30,11 +30,11 @@ High (38)
     Fix: In Project settings > Service connections > Security, disable "Grant access permission to all pipelines" and authorize only the pipelines that need it. Add approvals and checks for production connections.
   ...
 
-Coverage gaps (18)
+Coverage gaps (19)
   [AGT001] NotEvaluated: Not configured: set Checks.Parameters.AGT001.trustGroups in the config, or disable AGT001.
   ...
 
-Summary - Critical: 3, High: 38, Medium: 38, Low: 8, Info: 0 | suppressed: 1 | checks: 36/54 fully evaluated, 1 disabled
+Summary - Critical: 3, High: 38, Medium: 38, Low: 8, Info: 0 | suppressed: 1 | checks: 35/54 fully evaluated, 1 disabled
 ```
 
 ## Why it is safe to run
@@ -96,9 +96,9 @@ Requires PowerShell 7.2+ on Windows, Linux or macOS (use a [supported release](h
 7.2 is out of support). No other dependencies.
 
 ```powershell
-Install-PSResource adoscope -Version 0.17.0    # or: Install-Module adoscope -RequiredVersion 0.17.0
+Install-PSResource adoscope -Version 0.18.0    # or: Install-Module adoscope -RequiredVersion 0.18.0
 Import-Module adoscope
-# Without the Gallery: git clone --branch v0.17.0 --depth 1 https://github.com/cescomar/adoscope.git
+# Without the Gallery: git clone --branch v0.18.0 --depth 1 https://github.com/cescomar/adoscope.git
 #                      Import-Module ./adoscope/adoscope.psd1
 
 # Credentials, first match wins: -AccessToken, -Pat, $env:AZURE_DEVOPS_EXT_PAT,
