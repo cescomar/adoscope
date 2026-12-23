@@ -457,9 +457,18 @@ clone with tags. Packaging reads a commit, **not uncommitted changes**. The rele
 workflow installs the candidate and a rebuild of the previous release in isolation,
 checks the CLI offline and verifies version selection. It transfers the `.nupkg` and
 `release.json` (commit and SHA-256) for revalidation before publishing the same bytes.
-The hash is not a signature. To roll back, install the previous approved package from
+To roll back, install the previous approved package from
 your trusted repository and use `Import-Module adoscope -RequiredVersion <version>`
 in a fresh session. For the YAML runner restore the matching reviewed commit and template.
+
+Releases after 0.17.0 also attach the `.nupkg` and `release.json` to a
+[GitHub release](https://github.com/cescomar/adoscope/releases), with a build provenance
+attestation that ties the package to this repository, workflow and commit. The hash in
+`release.json` is not a signature; the attestation is. To check a downloaded package:
+
+```sh
+gh attestation verify adoscope.<version>.nupkg --repo cescomar/adoscope
+```
 
 ## Limitations
 

@@ -3,7 +3,9 @@ name: release
 # On a version tag: the package job builds the .nupkg from the tagged commit and qualifies it
 # offline (tools/Publish-AdoScope.ps1); the publish job qualifies those same bytes again and
 # publishes them to the PowerShell Gallery. The API key is an environment secret of 'psgallery'
-# (required reviewer), so only the publish step can read it.
+# (required reviewer), so only the publish step can read it. The github job then attests those
+# bytes and attaches them to a GitHub release; it is the only one with write permissions and
+# runs no repository code.
 on:
   push:
     tags: ['v*']
@@ -25,6 +27,8 @@ jobs:
         run: |
           $version = (Import-PowerShellDataFile ./adoscope.psd1).ModuleVersion
           if ($env:GITHUB_REF_NAME -ne "v$version") { throw "Tag $env:GITHUB_REF_NAME does not match ModuleVersion $version." }
+          # The GitHub release notes: checked here, before anything is published.
+          if (-not (Select-String -LiteralPath ./CHANGELOG.md -SimpleMatch "## [$version]")) { throw "CHANGELOG.md has no section for $version." }
       - name: Install tooling (exact versions)
         shell: pwsh
         run: |
@@ -68,3 +72,34 @@ jobs:
         env:
           PSGALLERY_API_KEY: ${{ secrets.PSGALLERY_API_KEY }}
         run: ./tools/Publish-AdoScope.ps1 -NupkgPath "$env:RUNNER_TEMP/release/adoscope.$($env:GITHUB_REF_NAME.Substring(1)).nupkg"
+
+  github:
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # gh release create
+      id-token: write # Sigstore signing of the provenance
+      attestations: write # store the provenance attestation
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: package
+          path: release
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: release/*.nupkg
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          # Section "## [X.Y.Z] ..." up to the next "## " heading; relative links made absolute.
+          awk -v v="${GITHUB_REF_NAME#v}" '
+            /^## / { if (found) exit; found = index($0, "## [" v "]") == 1; next }
+            found' CHANGELOG.md |
+            sed -E "s#\]\(([^):]+)\)#](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/\1)#g" > notes.md
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "adoscope $GITHUB_REF_NAME" \
+            --notes-file notes.md release/*.nupkg release/release.json

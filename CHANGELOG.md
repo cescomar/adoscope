@@ -11,6 +11,8 @@ versions follow [Semantic Versioning](https://semver.org/).
   (retired 1 August 2026) mapped to adoscope checks, with the concepts that change.
 - [DESIGN.md](DESIGN.md): problem, goals, non-goals and the key design decisions with their
   trade-offs.
+- Releases are also published on GitHub: the qualified package, `release.json` and a build
+  provenance attestation (`gh attestation verify`).
 
 ### Changed
 
