@@ -7,9 +7,11 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
-- The pipeline template and nightly lab use adotaint v0.13.0. The facts format is the same, but
+- The pipeline template and nightly lab use adotaint v0.14.0. The facts format is the same, but
   the facts now cover the stages, jobs and steps a pipeline passes to a template in another
-  repository: PIP009 and PIP010 may report new findings there. The coverage of these pipelines
+  repository, and the variables of a job's `strategy: matrix:`: PIP009 and PIP010 may report
+  new findings there. Steps with `enabled: false` no longer count, so findings that came only
+  from them go away. The coverage of a pipeline that uses a template of another repository
   stays `Partial`.
 
 ## [0.18.0] - 2026-12-23

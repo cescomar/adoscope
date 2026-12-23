@@ -199,7 +199,7 @@ finding whose severity rose since the baseline (for example once facts show the 
 script) counts as new.
 
 **Upgrading from 0.13:** when a project allows arbitrary queue-time variables, regenerate
-facts with adotaint v0.8.0 or later (the template pins v0.13.0), which writes
+facts with adotaint v0.8.0 or later (the template pins v0.14.0), which writes
 `undefinedVariablesInCodeSinksComplete`. A script input may come from a variable group,
 matrix or computed definition even with `Evaluated` coverage. PIP009 keeps known findings but
 reports Partial if the list is incomplete; a finding that disappears is then *unverified*,
@@ -213,7 +213,7 @@ Projects that limit queue-time variables do not need this additional evidence.
 from the new requirements of SEC003 (vote reset, last pusher), SEC006 (fork builds without a
 required comment), SEC017 (build validation on the default branch) and PIP005 (approval
 skipped after a previous stage). Generate the facts with adotaint v0.7.0 or later (the
-template pins v0.13.0): in projects that do not limit queue-time variables, PIP009 is Partial for production
+template pins v0.14.0): in projects that do not limit queue-time variables, PIP009 is Partial for production
 pipelines with missing or incomplete facts. The parameters of SEC003 and SEC017 changed, so
 their resolved findings show as unverified once. Write a new baseline with `-BaselineOutPath`
 after reviewing.
