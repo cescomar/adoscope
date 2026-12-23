@@ -29,11 +29,11 @@ jobs:
         run: |
           throw 'Lab not configured: set the repository variable ADO_LAB_ORGANIZATION and the secret ADO_LAB_READ_PAT (see lab.yml header).'
       # adotaint pinned by version and archive checksum (checksums.txt of the release).
-      - name: Get adotaint v0.12.0
+      - name: Get adotaint v0.13.0
         run: |
-          curl -sSfL -o adotaint.tar.gz https://github.com/cescomar/adotaint/releases/download/v0.12.0/adotaint_v0.12.0_linux_amd64.tar.gz
-          echo "25861cef17d2e6a5d6d7728ff7ef7a520ffe14d030221cbc3c3354c12220a76d  adotaint.tar.gz" | sha256sum -c -
-          tar -xzf adotaint.tar.gz -C "$RUNNER_TEMP" --strip-components=1 adotaint_v0.12.0_linux_amd64/adotaint
+          curl -sSfL -o adotaint.tar.gz https://github.com/cescomar/adotaint/releases/download/v0.13.0/adotaint_v0.13.0_linux_amd64.tar.gz
+          echo "3805a592cda207f0a558b2d44b129dd2f217fdefa390990fd3a6d1e0757ab3d1  adotaint.tar.gz" | sha256sum -c -
+          tar -xzf adotaint.tar.gz -C "$RUNNER_TEMP" --strip-components=1 adotaint_v0.13.0_linux_amd64/adotaint
       # No report artifact on purpose: it would expose organization-wide data on a public repository.
       - name: Verify lab findings
         shell: pwsh

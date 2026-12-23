@@ -5,6 +5,13 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- The pipeline template and nightly lab use adotaint v0.13.0. The facts format is the same, but
+  the facts now cover the stages, jobs and steps a pipeline passes to a template in another
+  repository: PIP009 and PIP010 may report new findings there. The coverage of these pipelines
+  stays `Partial`.
+
 ## [0.18.0] - 2026-12-23
 
 Baseline counts change: a finding whose resource is gone was *resolved* and is now *removed*.
