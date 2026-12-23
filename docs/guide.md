@@ -407,6 +407,8 @@ Optional `adoscope.config.psd1` (PowerShell data file: comments allowed, never e
     Organization = 'fabrikam'
     Projects     = @('payments', 'web')        # default: all projects
     ExpectedProjects = @('payments', 'web', 'ops')   # without Projects only: projects the token must see, else Partial
+    # Your names for production (environments, stages, queues): replaces the default patterns of every check that uses them.
+    ProductionPatterns = @('prod*', '*-prod', 'live')
     Checks       = @{
         Disabled   = @('HYG002')
         Parameters = @{

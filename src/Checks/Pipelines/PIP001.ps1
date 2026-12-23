@@ -11,14 +11,16 @@
     Requires    = @('Environments')
     Test        = {
         param($Context, $Parameters)
+        $other = [System.Collections.Generic.List[string]]::new()
         foreach ($environment in $Context.Collections.Environments.Items) {
             $name = [string]$environment['name']
-            if (-not @($Parameters.productionPatterns | Where-Object { $name -like $_ })) { continue }
+            if (-not @($Parameters.productionPatterns | Where-Object { $name -like $_ })) { $other.Add($name); continue }
             if ($environment['_error']) { continue }   # checks unreadable: unknown, not missing (collection is Partial)
             $active = @($environment['_checks'] | Where-Object { $_ -is [hashtable] -and $_['isDisabled'] -ne $true })
             if ($active) { continue }
             New-AdoScopeFinding -Project $environment['_project']?['name'] -Resource $name -ResourceId ([string]$environment.id) `
                 -Detail "Environment '$name' looks like production and has no approvals or checks."
         }
+        Get-AdoScopeProductionNearMiss -Name $other -What 'environments'
     }
 }

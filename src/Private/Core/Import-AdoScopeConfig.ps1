@@ -9,6 +9,7 @@ function Import-AdoScopeConfig {
             Organization = 'fabrikam'
             Projects     = @('web', 'api')
             ExpectedProjects = @('web', 'api', 'data')   # whole-organization audits (no Projects): names or GUIDs the identity must see, else Partial
+            ProductionPatterns = @('prod*', 'live')      # names treated as production by every check with a productionPatterns parameter
             Checks       = @{
                 Disabled   = @('HYG001')
                 Parameters = @{ HYG001 = @{ days = 60 } }
@@ -31,7 +32,7 @@ function Import-AdoScopeConfig {
 
     $raw = if ($Path) { Import-PowerShellDataFile -LiteralPath $Path } else { @{} }
     $where = "Config '$Path'"
-    Assert-AdoScopeConfigKey -Table $raw -Allowed 'Organization', 'Projects', 'ExpectedProjects', 'Checks', 'Suppressions', 'BaselineExpires' -Where $where
+    Assert-AdoScopeConfigKey -Table $raw -Allowed 'Organization', 'Projects', 'ExpectedProjects', 'ProductionPatterns', 'Checks', 'Suppressions', 'BaselineExpires' -Where $where
     $checks = if ($raw['Checks']) { $raw.Checks } else { @{} }
     Assert-AdoScopeConfigKey -Table $checks -Allowed 'Disabled', 'Parameters', 'Severity' -Where "$where Checks"
 
@@ -55,6 +56,22 @@ function Import-AdoScopeConfig {
 
     foreach ($id in @($config.Disabled) + @($config.Parameters.Keys) + @($config.Severity.Keys)) {
         if (-not $catalog.ContainsKey($id)) { throw "$where references unknown check '$id'." }
+    }
+    # One naming convention for every enabled check that has the parameter; a check's own productionPatterns
+    # wins. Merged before the checks validate their parameters, so they see the values they will run with.
+    if ($raw.ContainsKey('ProductionPatterns')) {
+        $patterns = @($raw.ProductionPatterns)
+        if (-not $patterns -or @($patterns | Where-Object { $_ -isnot [string] -or [string]::IsNullOrWhiteSpace($_) })) {
+            throw "$where ProductionPatterns must list at least one name pattern; remove it to use the defaults."
+        }
+        foreach ($pattern in $patterns) {
+            try { $null = [WildcardPattern]::new($pattern).IsMatch('') } catch { throw "$where ProductionPatterns contains an invalid wildcard pattern '$pattern'." }
+        }
+        foreach ($c in $Check | Where-Object { $_.Id -notin $config.Disabled -and $_.Parameters['productionPatterns'] -is [array] }) {
+            if (-not $config.Parameters.ContainsKey($c.Id)) { $config.Parameters[$c.Id] = @{} }
+            $override = $config.Parameters[$c.Id]
+            if ($override -is [hashtable] -and -not $override.ContainsKey('productionPatterns')) { $override.productionPatterns = $patterns }
+        }
     }
     foreach ($id in $config.Parameters.Keys) {
         if ($config.Parameters[$id] -isnot [hashtable]) { throw "$where Checks.Parameters.$id must be a hashtable." }

@@ -54,6 +54,34 @@ function Get-AdoScopeProductionPipeline {
     [pscustomobject]@{ Pipelines = $critical; Unknown = $unknown }
 }
 
+function Get-AdoScopeProductionNearMiss {
+    <#
+    .SYNOPSIS
+        Coverage note naming what matched no productionPatterns although its name has prod, prd,
+        production, produzione or live as a word of its own ('Prod EU', 'prod1', 'eu_prd'): not
+        checked as production. A note, not a gap: the name alone does not prove it is production.
+    #>
+    [CmdletBinding()]
+    [OutputType([pscustomobject])]
+    param(
+        # Names that matched no pattern.
+        [Parameter(Mandatory)][AllowEmptyCollection()][AllowEmptyString()][string[]]$Name,
+        # What they are, in the plural: 'environments'.
+        [Parameter(Mandatory)][string]$What
+    )
+
+    $word = '(?:prod|prd|production|produzione|live)(?!\p{L})'
+    # 'pre prod' and 'non prod' are not production; what else the name says still counts ('Pre-Prod / Live').
+    $near = @($Name | Where-Object { ($_ -replace "(?<!\p{L})(?:pre|non|no|not)[\W_]*$word") -match "(?<!\p{L})$word" } | Sort-Object -Unique)
+    if (-not $near) { return }
+    $shown = @($near | Select-Object -First 5 | ForEach-Object { "'$_'" }) -join ', '
+    if ($near.Count -gt 5) { $shown += ", +$($near.Count - 5) more" }
+    [pscustomobject]@{
+        PSTypeName = 'AdoScope.Note'
+        Message    = Protect-AdoScopeText "$($near.Count) $What with a production-like name match no production pattern and were not checked as production: $shown. If they are production, set ProductionPatterns in the config."
+    }
+}
+
 function Get-AdoScopeAuditedTarget {
     # A hidden project is unknown. Only an explicit project filter can exclude a declared target.
     [CmdletBinding()]

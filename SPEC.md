@@ -905,6 +905,7 @@ File: `adoscope.config.psd1`, a PowerShell data file read with `Import-PowerShel
     Organization = 'fabrikam'                 # used when -Organization is not given
     Projects     = @('web', 'api')            # used when -Project is not given
     ExpectedProjects = @('web', 'api', 'ops') # without Projects only: projects the token must see (else Partial)
+    ProductionPatterns = @('prod*', 'live')   # production names for every check with productionPatterns
     Checks       = @{
         Disabled   = @('HYG001')              # reported with status Disabled
         Parameters = @{ HYG001 = @{ days = 60 } }   # names must exist in the check's Parameters
@@ -920,8 +921,12 @@ File: `adoscope.config.psd1`, a PowerShell data file read with `Import-PowerShel
 ```
 
 - Unknown keys, check IDs and parameter names are errors: a typo must not silently
-  fall back to defaults. Check-specific standards (production environment patterns,
-  agent trust groups) are check `Parameters`, not top-level keys.
+  fall back to defaults. Check-specific standards (agent trust groups) are check
+  `Parameters`, not top-level keys. The exception is `ProductionPatterns`: ten checks share
+  that naming convention. It replaces the default `productionPatterns` of each enabled one; a
+  check's own `productionPatterns` wins. PIP001 (environments), PIP004 (release stages) and
+  AGT004 (queues and pools) add a coverage note, not a gap, naming what has prod, prd,
+  production, produzione or live as a word in its name but matches no pattern.
 - Parameter values are validated before any API call: the type follows the default
   (whole number >= 1, number > 0, boolean, non-empty string, list of strings, table of
   string lists), then the check's `Validate` checks meaning (AGT002 version format;

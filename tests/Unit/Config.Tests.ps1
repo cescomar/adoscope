@@ -40,6 +40,42 @@ Describe 'Invoke-AdoScope with a config file' {
     }
 }
 
+Describe 'ProductionPatterns' {
+    BeforeAll {
+        $script:context = Get-Content "$fixtures/Context/org.json" -Raw | ConvertFrom-Json -AsHashtable
+        $project = @{ id = '00000000-0000-0000-0000-0000000000a1'; name = 'web' }
+        $id = 100
+        $context.Collections.Environments.Items = @(foreach ($name in 'Prod EU', 'prod1', 'eu_prd', 'prod-ok', 'staging', 'product-catalog', 'delivery', 'pre prod', 'pre-product', 'Pre Prod / Live', 'Esercizio') {
+                @{ id = ($id++); name = $name; _project = $project; _checks = @() }
+            })
+        $script:path = Join-Path $TestDrive 'names.json'
+        $context | ConvertTo-Json -Depth 50 | Set-Content $path
+        function script:Invoke-Named([string]$Config) {
+            $arguments = @{ ContextPath = $path; Quiet = $true; PassThru = $true; WarningAction = 'SilentlyContinue' }
+            if ($Config) { $arguments.ConfigPath = Join-Path $TestDrive 'names.psd1'; Set-Content $arguments.ConfigPath $Config }
+            Invoke-AdoScope @arguments
+        }
+    }
+
+    It 'names production-like environments that match no pattern, and only those' {
+        $report = Invoke-Named
+        @($report.Findings | Where-Object CheckId -eq 'PIP001').Resource | Should -Be 'prod-ok'
+        $check = $report.Checks | Where-Object CheckId -eq 'PIP001'
+        $check.Status | Should -Be 'Evaluated'
+        $check.Message | Should -Match "^4 environments .*: 'eu_prd', 'Pre Prod / Live', 'Prod EU', 'prod1'\. If they"
+    }
+
+    It 'applies one list to every check with the parameter; the override of a check wins' {
+        $report = Invoke-Named "@{ ProductionPatterns = @('Esercizio'); Checks = @{ Parameters = @{ PIP002 = @{ productionPatterns = @('staging') } } } }"
+        @($report.Findings | Where-Object CheckId -eq 'PIP001').Resource | Should -Be 'Esercizio'
+        @($report.Findings | Where-Object CheckId -eq 'PIP002').Resource | Should -Be 'staging'
+        $rules = @($report.Rules | Where-Object { $_.Parameters.ContainsKey('productionPatterns') -and $_.Id -ne 'PIP002' })
+        # PIP010 is NotEvaluated here (no facts) but still gets the list.
+        $rules.Count | Should -Be 9
+        @($rules | ForEach-Object { $_.Parameters.productionPatterns } | Sort-Object -Unique) | Should -Be 'Esercizio'
+    }
+}
+
 Describe 'Import-AdoScopeConfig validation' {
     It 'rejects <Case>' -ForEach @(
         @{ Case = 'an unknown top-level key'; Body = "@{ Organisation = 'x' }"; Expected = '*unknown key(s): Organisation*' }
@@ -59,6 +95,8 @@ Describe 'Import-AdoScopeConfig validation' {
         @{ Case = 'incoherent run counts'; Body = '@{ Checks = @{ Parameters = @{ REL001 = @{ runs = 5; minimumRuns = 10 } } } }'; Expected = '*minimumRuns (10) must not exceed runs (5)*' }
         @{ Case = 'a failure rate of 100% or more'; Body = '@{ Checks = @{ Parameters = @{ REL001 = @{ maxFailureRate = 30 } } } }'; Expected = '*fraction below 1*' }
         @{ Case = 'a project in two trust groups'; Body = "@{ Checks = @{ Parameters = @{ AGT001 = @{ trustGroups = @{ prod = @('web'); dev = @('web', 'api') } } } } }"; Expected = "*project 'web' is in trust groups*" }
+        @{ Case = 'an empty ProductionPatterns'; Body = '@{ ProductionPatterns = @() }'; Expected = '*ProductionPatterns must list at least one*' }
+        @{ Case = 'an invalid ProductionPatterns wildcard'; Body = "@{ ProductionPatterns = @('prod[') }"; Expected = '*ProductionPatterns*invalid wildcard*' }
         @{ Case = 'a single trust group'; Body = "@{ Checks = @{ Parameters = @{ AGT001 = @{ trustGroups = @{ prod = @('web') } } } } }"; Expected = '*at least two groups*' }
     ) {
         $path = Join-Path $TestDrive 'bad.config.psd1'

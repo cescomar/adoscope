@@ -12,13 +12,14 @@
     Requires    = @('QueuePermissions')
     Test        = {
         param($Context, $Parameters)
+        $other = [System.Collections.Generic.List[string]]::new()
         foreach ($queue in $Context.Collections.QueuePermissions.Items) {
             $pool = $queue['pool']
             if ($pool -isnot [hashtable] -or $pool['isHosted'] -eq $true) { continue }
             # An empty pool (pool.size = 0, as AGT001) runs nothing; a scale-set (elastic) pool at 0 starts agents on demand.
             if ($pool.ContainsKey('size') -and [int]$pool['size'] -eq 0 -and [string]$pool['options'] -notmatch 'elasticPool') { continue }
             $names = @([string]$pool['name'], [string]$queue['name'])
-            if (-not @($Parameters.productionPatterns | Where-Object { $p = $_; @($names | Where-Object { $_ -like $p }).Count })) { continue }
+            if (-not @($Parameters.productionPatterns | Where-Object { $p = $_; @($names | Where-Object { $_ -like $p }).Count })) { $other.AddRange([string[]]$names); continue }
             if ($queue['_error']) { continue }   # permissions unreadable: unknown, not open (collection is Partial)
             if ($queue['_pipelinePermissions'] -isnot [hashtable]) { New-AdoScopeUnknown -Reason "pipeline permissions of queue '$($queue['name'])' are missing"; continue }
             $all = $queue['_pipelinePermissions']?['allPipelines']
@@ -27,5 +28,6 @@
             New-AdoScopeFinding -Project $queue['_project']?['name'] -Resource ([string]$queue['name']) -ResourceId ([string]$queue.id) `
                 -Detail "Self-hosted pool '$($pool['name'])' looks like production and every pipeline in the project may run on it."
         }
+        Get-AdoScopeProductionNearMiss -Name $other -What 'agent queues or pools'
     }
 }

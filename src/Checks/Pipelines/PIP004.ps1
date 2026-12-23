@@ -10,16 +10,18 @@
     Requires    = @('ReleaseDefinitions')
     Test        = {
         param($Context, $Parameters)
+        $other = [System.Collections.Generic.List[string]]::new()
         foreach ($definition in $Context.Collections.ReleaseDefinitions.Items) {
             if ($definition['_error']) { continue }   # stages unreadable: unknown, not unprotected
             foreach ($stage in @($definition['environments']) | Where-Object { $_ -is [hashtable] }) {
                 $name = [string]$stage['name']
-                if (-not @($Parameters.productionPatterns | Where-Object { $name -like $_ })) { continue }
+                if (-not @($Parameters.productionPatterns | Where-Object { $name -like $_ })) { $other.Add($name); continue }
                 $manual = @($stage['approvals'] | Where-Object { $_ -is [hashtable] -and $_['isAutomated'] -ne $true })
                 if ($manual -or [int]$stage['gates'] -gt 0) { continue }
                 New-AdoScopeFinding -Project $definition['project']?['name'] -Resource "$($definition.name)/$name" -ResourceId "$($definition.id)/$($stage['id'])" `
                     -Detail "Stage '$name' of release '$($definition.name)' deploys without manual approval or gates."
             }
         }
+        Get-AdoScopeProductionNearMiss -Name $other -What 'release stage names'
     }
 }
