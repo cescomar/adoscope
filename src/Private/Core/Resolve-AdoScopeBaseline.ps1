@@ -9,7 +9,10 @@ function Resolve-AdoScopeBaseline {
                       the open findings (suppressed ones are in neither)
           Resolved    baseline findings gone although the run could have seen them: the check
                       is Evaluated now, its project (or, without one, every baseline project) is
-                      in scope and its parameters are unchanged
+                      in scope, its parameters are unchanged and its resource is still listed
+          Removed     the same, but the resource (or the branch, environment or deployment the finding
+                      rests on) is no longer listed: deleted, or hidden from the audit identity. Azure DevOps leaves what an identity cannot see out of a
+                      list and still answers 200, so the two cannot be told apart
           Unverified  baseline findings gone without that proof (check NotEvaluated, Partial,
                       Error or disabled; project out of scope; parameters changed). Never
                       counted as fixed: a 403 or a narrower scope is not a remediation.
@@ -22,6 +25,9 @@ function Resolve-AdoScopeBaseline {
     [OutputType([pscustomobject])]
     param(
         [Parameter(Mandatory)][pscustomobject]$Report,
+        # The context and checks of the report: which resources were listed in this run.
+        [Parameter(Mandatory)][hashtable]$Context,
+        [Parameter(Mandatory)][AllowEmptyCollection()][hashtable[]]$Check,
         [Parameter(Mandatory)][string]$Path,
         [AllowNull()][Nullable[datetime]]$Expires,
         [datetime]$Today = [datetime]::UtcNow.Date
@@ -31,7 +37,7 @@ function Resolve-AdoScopeBaseline {
     # Schema 0/1 fingerprints identify a whole resource, schema 2 one item of it.
     $field = if ($previous.Schema -lt 2) { 'LegacyFingerprint' } else { 'Fingerprint' }
     $known = $previous.Known
-    $current = [System.Collections.Generic.HashSet[string]]::new()
+    $current = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)   # as $known
     foreach ($f in @($Report.Findings)) {
         $null = $current.Add($f.$field)
         # A finding accepted at Medium is not accepted at High: schema 2 baselines record
@@ -59,7 +65,8 @@ function Resolve-AdoScopeBaseline {
     $baselineTime = $previous.Data['Scope']?['CollectedAt'] -as [datetimeoffset]
     $older = $baselineTime -and ($Report.Scope.CollectedAt -as [datetimeoffset]) -lt $baselineTime
     if ($older) { Write-Warning "The current context predates baseline '$Path': missing findings are unverified." }
-    $resolved = 0; $unverified = 0
+    $resolved = 0; $removed = 0; $unverified = 0
+    $gone = @{}
     foreach ($old in $known.Values | Where-Object { -not $current.Contains($_.Fingerprint) }) {
         $id = $old['CheckId']
         $inScope = if ($old['ProjectId'] -and $byId) { $old['ProjectId'] -in $currentIds }
@@ -67,7 +74,42 @@ function Resolve-AdoScopeBaseline {
         else { $scopeKnown -and $dropped.Count -eq 0 }
         $proven = -not $older -and $status[$id] -eq 'Evaluated' -and $inScope -and $then.ContainsKey($id) -and
             [string]::Equals($then[$id], $now[$id], [StringComparison]::Ordinal)
-        if ($proven) { $resolved++ } else { $unverified++ }
+        if (-not $proven) { $unverified++; continue }
+        $group = "$id|$($old['ProjectId'])|$($old['Project'])|$([bool]$old['ResourceId'])|$($old['Key'])"
+        if (-not $gone.ContainsKey($group)) { $gone[$group] = [System.Collections.Generic.List[object]]::new() }
+        $gone[$group].Add($old)
+    }
+    # The same problem reported under another project (a shared connection listed in another order) is not fixed.
+    $moved = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    foreach ($f in @($Report.Findings)) { if (-not $f.InBaseline) { $null = $moved.Add("$($f.CheckId)|$($f.ResourceId)|$($f.Key)") } }
+    $listed = @{}
+    # ponytail: a baseline file holds no resource id, so each distinct key hashes every listed resource of its
+    # project; store a hash of the resource id in the baseline if thousands of keys disappear at once.
+    foreach ($group in $gone.Values) {
+        $first = $group[0]; $id = $first['CheckId']; $key = [string]$first['Key']
+        if (-not $listed.ContainsKey($id)) {
+            $rule = @($Report.Rules | Where-Object Id -eq $id)[0]
+            $listed[$id] = @(Get-AdoScopeListedResource -Context $Context -Check @($Check | Where-Object { $_.Id -eq $id })[0] -Parameters $rule.Parameters)
+        }
+        $legacy = $field -eq 'LegacyFingerprint'
+        $project = if ($first['ProjectId'] -and -not $legacy) { $first['ProjectId'] } else { $first['Project'] }
+        $resourceOf = @{}
+        foreach ($resource in $listed[$id]) {
+            if ($first['ProjectId']) { if ($resource.ProjectId -ne $first['ProjectId']) { continue } }
+            elseif ($first['Project']) { if ($resource.Project -ne $first['Project']) { continue } }
+            # A finding that lost its project: the same id in some project does not show it was this one.
+            elseif ($resource.InProject) { continue }
+            if ($null -ne $resource.Keys -and $key -notin $resource.Keys) { continue }
+            $identity = if ($first['ResourceId']) { $resource.Id }
+            else { Get-AdoScopeFingerprint -CheckId $id -ResourceId $resource.Id -Project $project -Key $key -Legacy:$legacy }
+            $resourceOf[$identity] = $resource.Id
+        }
+        foreach ($old in $group) {
+            $resourceId = $resourceOf[[string]$(if ($old['ResourceId']) { $old['ResourceId'] } else { $old['Fingerprint'] })]
+            if (-not $resourceId) { $removed++ }
+            elseif ($moved.Contains("$id|$resourceId|$key")) { $unverified++ }
+            else { $resolved++ }
+        }
     }
     # PowerShell unwraps [Nullable[datetime]]: $Expires is a DateTime or $null.
     $until = if ($null -ne $Expires) { $Expires.ToString('yyyy-MM-dd', [cultureinfo]::InvariantCulture) } else { $null }
@@ -86,9 +128,90 @@ function Resolve-AdoScopeBaseline {
         New        = @($Report.Findings | Where-Object { -not $_.InBaseline -and -not $_.Suppressed }).Count
         Existing   = @($Report.Findings | Where-Object { $_.InBaseline -and -not $_.Suppressed }).Count
         Resolved   = $resolved
+        Removed    = $removed
         Unverified = $unverified
         Expires    = $until
         Expired    = $expired
+    }
+}
+
+function Get-AdoScopeListedResource {
+    <#
+    .SYNOPSIS
+        Resources a check could report in this context: Id (the ResourceId its findings use),
+        ProjectId, Project, InProject (listed per project, not for the organization) and Keys (the
+        finding keys whose evidence is listed; $null = any).
+
+    .DESCRIPTION
+        They are the items, compliant or not, of the first collection in Requires: by convention
+        the one that lists what the check reports. Another collection proves nothing, and its ids
+        may collide. An id in a form not listed here counts as "no longer listed" (Removed),
+        never as fixed.
+    #>
+    [CmdletBinding()]
+    [OutputType([pscustomobject])]
+    param(
+        [Parameter(Mandatory)][hashtable]$Context,
+        [Parameter(Mandatory)][hashtable]$Check,
+        # Effective parameters of the check.
+        [Parameter(Mandatory)][hashtable]$Parameters
+    )
+
+    $name = @($Check.Requires)[0]
+    if (-not $name) { return }
+    # Findings about the organization itself, not about an item of the list.
+    if ($name -eq 'AuditStreams') { [pscustomobject]@{ Id = 'auditstreams'; ProjectId = ''; Project = ''; InProject = $false; Keys = $null } }
+    if ($name -eq 'AdminGroups') { [pscustomobject]@{ Id = "$($Context.Organization)/identity-provider"; ProjectId = ''; Project = ''; InProject = $false; Keys = $null } }
+
+    $idOf = @{}; $nameOf = @{}
+    foreach ($p in @($Context.Collections['Projects']?['Items'])) {
+        if ($p -is [hashtable] -and $p['id']) { $idOf[[string]$p['name']] = [string]$p.id; $nameOf[[string]$p.id] = [string]$p['name'] }
+    }
+    # Findings that also depend on another resource: hiding that one makes them disappear too.
+    $production = if ($Check.Id -in 'PIP009', 'PIP010') { (Get-AdoScopeProductionPipeline -Context $Context -Parameters $Parameters).Pipelines }
+    $environments = @{}
+    if ($Check.Id -eq 'SEC019') {
+        foreach ($e in @($Context.Collections['EnvironmentDeployments']?['Items'])) {
+            if ($e -is [hashtable] -and $e['_project'] -is [hashtable]) { $environments["$($e._project['id'])"] = @($environments["$($e._project['id'])"]) + "$($e['id'])" }
+        }
+    }
+
+    $seen = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    foreach ($item in @($Context.Collections[$name]?['Items'])) {
+        if ($item -isnot [hashtable]) { continue }
+        $id = $item['id']
+        $owner = $item['_project'] ?? $item['project']   # { id; name }, or a name (AdminGroups)
+        $ownerName = if ($owner -is [hashtable]) { [string]$owner['name'] } else { [string]$owner }
+        $projectId = if ($name -eq 'Projects') { $id } elseif ($name -eq 'GitPermissions') { $item['projectId'] }
+        elseif ($owner -is [hashtable] -and $owner['id']) { $owner.id } else { $idOf[$ownerName] }
+        $projectId = [string]$projectId
+        if ($null -ne $production -and -not $production.ContainsKey("$projectId/definition/$id")) { continue }
+        $keys = switch ($Check.Id) {
+            'SEC017' { , @(foreach ($ref in @($item['refs'])) { $hex = [Convert]::ToHexString([Text.Encoding]::UTF8.GetBytes([string]$ref)).ToLowerInvariant(); "review:$hex"; "build:$hex" }) }
+            'SEC019' { , @($environments[$projectId] | Where-Object { $_ }) }
+            default { $null }
+        }
+        $ids = switch ($name) {
+            'AdminGroups' { $item['descriptor']; $item['members'] | Where-Object { $_ -is [hashtable] } | ForEach-Object { $_['descriptor'] } }
+            # AGT001 reports a pool shared between projects: it ends when a queue is deleted, or hidden. Never proven.
+            'AgentQueues' { }
+            'AgentPools' { $id; $item['_agents'] | Where-Object { $_ -is [hashtable] } | ForEach-Object { "$id/$($_['id'])" } }
+            'AuditStreams' { if ($item['status'] -ne 'deleted') { "auditstream/$id" } }
+            'BuildGeneralSettings' { "$projectId/generalsettings" }
+            'Builds' { if ($item['definition'] -is [hashtable]) { $item.definition['id'] } }
+            'Extensions' { "$($item['publisherId']).$($item['extensionId'])" }
+            { $_ -in 'Feeds', 'FeedPermissions' } { "feed/$id" }
+            'GateProfiles' { "$projectId/$($item['resourceType'])/$id" }
+            'GitPermissions' { $item['token'] }
+            'PersonalAccessTokens' { $item['authorizationId'] }
+            'PullRequests' { if ($item['repository'] -is [hashtable]) { "$($item.repository['id'])/$id" } }
+            'ReleaseDefinitions' { $id; $item['environments'] | Where-Object { $_ -is [hashtable] } | ForEach-Object { "$id/$($_['id'])" } }
+            default { $id }
+        }
+        foreach ($i in $ids) {
+            if (-not "$i" -or -not $seen.Add("$projectId|$i")) { continue }
+            [pscustomobject]@{ Id = "$i"; ProjectId = $projectId; Project = if ($nameOf[$projectId]) { $nameOf[$projectId] } else { $ownerName }; InProject = $script:ProjectCollectors.Contains($name); Keys = $keys }
+        }
     }
 }
 

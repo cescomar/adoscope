@@ -32,6 +32,7 @@ Describe 'Scoped trust and administrator checks' {
             $context = @{ Organization = 'o'; Collections = @{
                     Projects = @{ Status = 'Ok'; Items = @(@{ id = 'a'; name = 'alpha' }) }
                     AdminGroups = @{ Status = 'Ok'; Items = @(
+                            @{ scope = 'organization'; project = $null; descriptor = 'pca'; principalName = '[o]\Project Collection Administrators'; members = @() }
                             @{ scope = 'project'; project = 'outside'; descriptor = 'outside'; principalName = '[outside] Admins'; members = @($member) }
                         ) }
                 } }

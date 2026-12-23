@@ -52,7 +52,7 @@ Describe 'Built-in checks' {
         @{ Id = 'SEC018'; Expected = @('api-svc!102', 'web-app!101') }   # with and without reason; outside the 30-day window and not bypassed skipped
         # Open connection used by the run that deployed to production; staging is not production; api-generic's run
         # deployed nowhere; prod-eu's record has the same run id in another project, where the connection is not open.
-        @{ Id = 'SEC019'; Expected = @('web-azure-secret -> production') }
+        @{ Id = 'SEC019'; Expected = @('web-azure-secret -> production'); Status = 'Partial' }   # api-minimal: as SEC001
         # web-ci deployed to production: BuildConfig only (the others are not settable); web-stale's settable variable is
         # not reported (it deployed to staging only); api-never-new deployed to prod-eu but its variable predates the setting.
         @{ Id = 'PIP009'; Expected = @('web-ci'); Status = 'Partial' }

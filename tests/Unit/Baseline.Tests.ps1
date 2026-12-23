@@ -4,13 +4,17 @@ BeforeAll {
     $script:contextPath = Join-Path $root 'tests/Fixtures/Context/org.json'
     $script:pwsh = (Get-Process -Id $PID).Path
 
+    function script:Get-Identity([string]$CheckId, [string]$ResourceId, [string]$Project, [string]$Key) {
+        InModuleScope adoscope -Parameters @{ A = @{ CheckId = $CheckId; ResourceId = $ResourceId; Project = $Project; Key = $Key } } { param($A) Get-AdoScopeFingerprint @A }
+    }
     # Baseline = today's report minus the SEC009 findings (two variables), plus one finding that no
-    # longer exists (an SEC002 resource, no project; SEC002 is Evaluated) and one of a project outside today's scope.
+    # longer exists (SEC002 on the listed connection web-azure-wif; SEC002 is Evaluated) and one of a project outside today's scope.
+    $script:web = '00000000-0000-0000-0000-0000000000a1'
     $script:fullPath = Join-Path $TestDrive 'full.json'
     Invoke-AdoScope -ContextPath $contextPath -JsonPath $fullPath -Quiet
     $baseline = Get-Content $fullPath -Raw | ConvertFrom-Json -AsHashtable
     $baseline.Findings = @($baseline.Findings | Where-Object { $_.CheckId -ne 'SEC009' }) +
-    @(@{ CheckId = 'SEC002'; Fingerprint = 'f' * 64 }, @{ CheckId = 'SEC001'; Project = 'archived'; Fingerprint = 'e' * 64 })
+    @(@{ CheckId = 'SEC002'; Project = 'web'; ProjectId = $web; Fingerprint = (Get-Identity SEC002 '00000000-0000-0000-0000-0000000000e4' $web) }, @{ CheckId = 'SEC001'; Project = 'archived'; Fingerprint = 'e' * 64 })
     $script:baselinePath = Join-Path $TestDrive 'baseline.json'
     $baseline | ConvertTo-Json -Depth 20 | Set-Content $baselinePath
 }
@@ -54,6 +58,87 @@ Describe 'Invoke-AdoScope -BaselinePath' {
         $report.Baseline.Resolved | Should -Be 1
         $report.Baseline.Unverified | Should -Be 1   # project 'archived' is not in scope: not proof of a fix
         $report.Baseline.Existing | Should -Be (@($report.Findings).Count - 2)
+    }
+
+    It 'counts a finding as removed, not resolved, when its resource left a list that still answers 200' {
+        # The audit identity lost its role on every service connection but one; a filtered list is not an error.
+        $context = Get-Content $contextPath -Raw | ConvertFrom-Json -AsHashtable
+        # ServiceConnectionUsage still lists them (SEC019 reads both): only the first required collection counts.
+        $context.Collections.ServiceConnections = @{ Status = 'Ok'; Error = $null; Items = @($context.Collections.ServiceConnections.Items | Where-Object { $_.id -like '*e7' }) }
+        $path = Join-Path $TestDrive 'filtered.json'
+        $context | ConvertTo-Json -Depth 50 | Set-Content $path
+        $report = Invoke-AdoScope -ContextPath $path -BaselinePath $fullPath -Quiet -PassThru -WarningAction SilentlyContinue
+        ($report.Checks | Where-Object CheckId -eq 'SEC002').Status | Should -Be 'Evaluated'
+        $report.Baseline.Resolved | Should -Be 0
+        $report.Baseline.Removed | Should -BeGreaterThan 0
+    }
+
+    It 'counts a finding as resolved when its resource is still listed and now compliant' {
+        $context = Get-Content $contextPath -Raw | ConvertFrom-Json -AsHashtable
+        ($context.Collections.ServiceConnections.Items | Where-Object { $_.id -like '*e2' }).authorization.scheme = 'WorkloadIdentityFederation'
+        $path = Join-Path $TestDrive 'fixed.json'
+        $context | ConvertTo-Json -Depth 50 | Set-Content $path
+        $report = Invoke-AdoScope -ContextPath $path -BaselinePath $fullPath -Quiet -PassThru -WarningAction SilentlyContinue
+        $report.Baseline.Resolved | Should -Be 1
+        $report.Baseline.Removed | Should -Be 0
+    }
+
+    It 'does not resolve anything from a list that cannot be empty' {
+        $context = Get-Content $contextPath -Raw | ConvertFrom-Json -AsHashtable
+        $context.Collections.GitPermissions.Items = @()
+        $path = Join-Path $TestDrive 'no-acl.json'
+        $context | ConvertTo-Json -Depth 50 | Set-Content $path
+        $report = Invoke-AdoScope -ContextPath $path -BaselinePath $fullPath -Quiet -PassThru -WarningAction SilentlyContinue
+        ($report.Checks | Where-Object CheckId -in 'SEC015', 'SEC016').Status | Should -Be 'Partial', 'Partial'
+        $report.Baseline.Resolved + $report.Baseline.Removed | Should -Be 0
+        $report.Baseline.Unverified | Should -BeGreaterThan 0
+    }
+
+    It 'does not resolve <CheckId> when <Case>' -ForEach @(
+        @{ CheckId = 'SEC019'; Case = 'the environment of the deployment is hidden'; Change = { param($c) $c.EnvironmentDeployments.Items = @($c.EnvironmentDeployments.Items | Where-Object id -ne 21) } }
+        @{ CheckId = 'PIP009'; Case = 'the environment that made the pipeline production is hidden'; Change = { param($c) $c.EnvironmentDeployments.Items = @($c.EnvironmentDeployments.Items | Where-Object id -ne 21) } }
+        @{ CheckId = 'SEC017'; Case = 'the branch is gone'; Change = { param($c) foreach ($r in $c.BranchRefs.Items) { $r.refs = @($r.refs | Where-Object { $_ -notlike '*release*' }) } }
+            Config = '@{ Checks = @{ Parameters = @{ SEC017 = @{ branchPatterns = @("refs/heads/release/*"); includeDefaultBranch = $false } } } }' }
+        @{ CheckId = 'SEC020'; Case = 'the disabled stream is deleted'; Change = { param($c) foreach ($s in $c.AuditStreams.Items) { if ($s.status -like 'disabled*') { $s.status = 'deleted' } } } }
+        @{ CheckId = 'SEC002'; Case = 'a shared connection is listed under its other project first'; Change = { param($c) $i = $c.ServiceConnections.Items; $c.ServiceConnections.Items = @($i[1], $i[0]) + @($i | Select-Object -Skip 2) } }
+    ) {
+        $checks = New-Item -ItemType Directory (Join-Path $TestDrive "only-$CheckId")
+        Get-ChildItem (Join-Path $root 'src/Checks') -Recurse -Filter "$CheckId.ps1" | Copy-Item -Destination $checks
+        $run = @{ CheckPath = $checks.FullName; Quiet = $true; PassThru = $true; WarningAction = 'SilentlyContinue' }
+        if ($_['Config']) { $run.ConfigPath = Join-Path $TestDrive "$CheckId.psd1"; Set-Content $run.ConfigPath $_.Config }
+        $context = Get-Content $contextPath -Raw | ConvertFrom-Json -AsHashtable
+        # Complete the sample where it is incomplete on purpose, so that both runs are Evaluated.
+        $c = $context.Collections
+        foreach ($d in $c.BuildDefinitions.Items) { if ($d['variables'] -is [hashtable]) { foreach ($v in $d.variables.Values) { if (-not $v.ContainsKey('allowOverride')) { $v.allowOverride = $false } } } }
+        foreach ($s in $c.BuildGeneralSettings.Items) { $s.enforceSettableVar = $true }
+        if ($CheckId -eq 'SEC017') { $c.BranchRefs.Items = @($c.BranchRefs.Items | Select-Object -First 1); $c.Policies.Items = @() }
+        $c.ServiceConnections.Items = @($c.ServiceConnections.Items | Where-Object { $_['_project'] })
+        $before = Join-Path $TestDrive "$CheckId-before.json"; $after = Join-Path $TestDrive "$CheckId-after.json"; $baseline = Join-Path $TestDrive "$CheckId-baseline.json"
+        $context | ConvertTo-Json -Depth 50 | Set-Content $before
+        $first = Invoke-AdoScope @run -ContextPath $before -BaselineOutPath $baseline
+        $first.Findings.Count | Should -BeGreaterThan 0
+        & $Change $c
+        $context | ConvertTo-Json -Depth 50 | Set-Content $after
+        $report = Invoke-AdoScope @run -ContextPath $after -BaselinePath $baseline
+        $report.Baseline.Resolved | Should -Be 0
+        $report.Baseline.Removed + $report.Baseline.Unverified | Should -BeGreaterThan 0
+    }
+
+    It 'knows the resource id of every finding in the sample, so a fix can be told from a removal' {
+        # A new check whose ResourceId has another form must be added to Get-AdoScopeListedResource.
+        $unknown = InModuleScope adoscope -Parameters @{ Path = $contextPath } {
+            param($Path)
+            $context = Import-AdoScopeContext -Path $Path
+            $checks = @(Import-AdoScopeCheck -Path $script:CheckRoot)
+            foreach ($group in (Invoke-AdoScopeCheck -Check $checks -Context $context -WarningAction SilentlyContinue).Findings | Group-Object CheckId) {
+                $check = $checks | Where-Object Id -eq $group.Name
+                $listed = @(Get-AdoScopeListedResource -Context $context -Check $check -Parameters $check.Parameters)
+                foreach ($f in $group.Group) {
+                    if (-not @($listed | Where-Object { $_.Id -eq $f.ResourceId -and (-not $f.ProjectId -or $_.ProjectId -eq $f.ProjectId) -and ($null -eq $_.Keys -or $f.Key -in $_.Keys) })) { "$($f.CheckId) $($f.ResourceId) $($f.Key)" }
+                }
+            }
+        }
+        $unknown | Should -BeNullOrEmpty
     }
 
     It 'writes SARIF baselineState' {
@@ -106,6 +191,16 @@ Describe 'Invoke-AdoScope -BaselinePath' {
         $report.Baseline.Unverified | Should -Be $release.Count
     }
 
+    It 'does not resolve a finding that lost its project because the id is listed in some project' {
+        $data = Get-Content $baselinePath -Raw | ConvertFrom-Json -AsHashtable
+        $data.Findings += @{ CheckId = 'SEC002'; Fingerprint = (Get-Identity SEC002 '00000000-0000-0000-0000-0000000000e4') }
+        $path = Join-Path $TestDrive 'projectless.json'
+        $data | ConvertTo-Json -Depth 20 | Set-Content $path
+        $report = Invoke-AdoScope -ContextPath $contextPath -BaselinePath $path -Quiet -PassThru
+        $report.Baseline.Resolved | Should -Be 1   # only the one with its project
+        $report.Baseline.Removed | Should -Be 1
+    }
+
     It 'does not count a finding without project as resolved when the project scope narrowed' {
         # AGT001 reports pools (no project) from project data: a narrower -Project can hide it.
         $context = Get-Content $contextPath -Raw | ConvertFrom-Json -AsHashtable
@@ -113,7 +208,7 @@ Describe 'Invoke-AdoScope -BaselinePath' {
         $narrow = Join-Path $TestDrive 'narrow.json'
         $context | ConvertTo-Json -Depth 50 | Set-Content $narrow
         $report = Invoke-AdoScope -ContextPath $narrow -BaselinePath $baselinePath -Quiet -PassThru -WarningAction SilentlyContinue
-        $report.Baseline.Resolved | Should -Be 0   # the projectless SEC001 entry is gone, but not proven fixed
+        $report.Baseline.Resolved | Should -Be 0   # projectless findings are gone, but not proven fixed
     }
 
     It 'does not count a suppressed finding as new, like the CI gate' {
@@ -192,7 +287,7 @@ Describe 'Baseline governance (report schema 2)' {
             $result = InModuleScope adoscope -Parameters @{ C = $case; Ctx = $contextPath; B = $fullPath; Cfg = $config } {
                 param($C, $Ctx, $B, $Cfg)
                 $report = Invoke-AdoScope -ContextPath $Ctx -ConfigPath $Cfg -Quiet -PassThru -WarningAction SilentlyContinue
-                Resolve-AdoScopeBaseline -Report $report -Path $B -Expires ([datetime]'2026-06-30') -Today ([datetime]$C.Today) -WarningAction SilentlyContinue
+                Resolve-AdoScopeBaseline -Report $report -Context (Import-AdoScopeContext -Path $Ctx) -Check @(Import-AdoScopeCheck -Path $script:CheckRoot) -Path $B -Expires ([datetime]'2026-06-30') -Today ([datetime]$C.Today) -WarningAction SilentlyContinue
             }
             $result.Expired | Should -Be $case.Expired
             if ($case.Expired) { $result.Existing | Should -Be 0; $result.New | Should -BeGreaterThan 0 } else { $result.New | Should -Be 0 }
@@ -233,9 +328,9 @@ Describe 'Baseline governance (report schema 2)' {
     }
 
     It 'resolves by project id: a renamed project proves a fix, a new project with the old name does not' {
-        # A gone SEC009 finding of project 'api' (id ...a2); SEC009 is Evaluated in every run below.
+        # A gone SEC009 finding on group 13 of project 'api' (id ...a2); SEC009 is Evaluated in every run below.
         $path = Write-Baseline -Name 'with-gone.json' -Change {
-            param($d) $d.Findings += @{ CheckId = 'SEC009'; Project = 'api'; ProjectId = '00000000-0000-0000-0000-0000000000a2'; Fingerprint = 'd' * 64 }
+            param($d) $d.Findings += @{ CheckId = 'SEC009'; Project = 'api'; ProjectId = '00000000-0000-0000-0000-0000000000a2'; Key = 'Gone'; Fingerprint = (Get-Identity SEC009 '13' '00000000-0000-0000-0000-0000000000a2' 'Gone') }
         }
         $renamed = Join-Path $TestDrive 'renamed2.json'
         (Get-Content $contextPath -Raw) -replace '"name": "api"', '"name": "api-v2"' | Set-Content $renamed

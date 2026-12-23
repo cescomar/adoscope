@@ -74,6 +74,8 @@
         foreach ($u in @($Context.Collections.ServiceConnectionUsage.Items)) { if ($u -is [hashtable]) { $usage["$($u['_project']?['id'])|$($u['id'])"] = $u } }
         $unknownUses = 0
         foreach ($endpoint in @($Context.Collections.ServiceConnections.Items)) {
+            if ($endpoint['_error']) { continue }   # permissions unreadable: unknown, not restricted (collection is Partial)
+            if ($endpoint['_pipelinePermissions'] -isnot [hashtable]) { New-AdoScopeUnknown -Reason "pipeline permissions of service connection '$($endpoint['name'])' are missing"; continue }
             if (-not ($endpoint['_pipelinePermissions']?['allPipelines']?['authorized'] -eq $true)) { continue }
             $projectId = $endpoint['_project']?['id']
             $use = $usage["$projectId|$($endpoint.id)"]

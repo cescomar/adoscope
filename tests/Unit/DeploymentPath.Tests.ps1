@@ -72,6 +72,7 @@ Describe 'Declared production targets outside the project inventory' {
             foreach ($name in 'ServiceConnections', 'ServiceConnectionUsage', 'EnvironmentDeployments', 'BuildDefinitions', 'BuildGeneralSettings', 'PipelineFacts') {
                 $context.Collections[$name] = @{ Status = 'Ok'; Items = @() }
             }
+            $context.Collections.BuildGeneralSettings.Items = @(@{ _project = $projects.Items[0]; enforceSettableVar = $true })
             foreach ($filtered in $true, $false, $null) {
                 if ($null -eq $filtered) { $projects.Remove('Filtered') } else { $projects.Filtered = $filtered }
                 $r = Invoke-AdoScopeCheck -Context $context -Check $check -Parameters @{ $Id = $Options }

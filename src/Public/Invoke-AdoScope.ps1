@@ -242,7 +242,7 @@ function New-AdoScopeReport {
         Suppressions = @(Resolve-AdoScopeSuppression -Finding $Result.Findings -Suppression $Config.Suppressions)
         Baseline     = $null
     }
-    if ($BaselinePath) { $report.Baseline = Resolve-AdoScopeBaseline -Report $report -Path $BaselinePath -Expires $Config.BaselineExpires }
+    if ($BaselinePath) { $report.Baseline = Resolve-AdoScopeBaseline -Report $report -Context $Context -Check $Check -Path $BaselinePath -Expires $Config.BaselineExpires }
     $report
 }
 

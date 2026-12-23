@@ -90,7 +90,7 @@ Describe 'Report writers' {
 
     It 'HTML marks findings new since the baseline and hides suppressed ones until asked' {
         $fresh = Invoke-AdoScope @runArgs
-        $fresh.Baseline = [pscustomobject]@{ New = 1; Existing = 0; Resolved = 0; Unverified = 0 }
+        $fresh.Baseline = [pscustomobject]@{ New = 1; Existing = 0; Resolved = 0; Removed = 0; Unverified = 0 }
         $render = { InModuleScope adoscope -Parameters @{ Report = $fresh } { param($Report) ConvertTo-AdoScopeHtmlReport -Report $Report } }
         & $render | Should -Match "<tr data-suppressed='false' data-severity='[A-Za-z]+'><td class='nowrap'>beta</td>.*<span class='tag new'>New</span>"
         $fresh.Findings[0].Suppressed = $true

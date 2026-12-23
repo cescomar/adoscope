@@ -56,6 +56,8 @@ function Get-AdoPersonalAccessToken {
             }
         }
     }
+    # No user at all is a hidden list, not an organization without tokens.
+    if (-not $users) { throw 'No licensed user was returned: personal access tokens cannot be listed.' }
     # The caller collects the output with @(...): the throw discards the placeholders above.
     if ($users -and $failed -eq $users) { throw $firstError }
 }

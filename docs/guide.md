@@ -189,8 +189,12 @@ If Azure DevOps asks for a pause over five minutes, adoscope keeps successful re
 and pauses for five minutes with a warning. Failed requests stop rather than retry early.
 
 A known finding counts as *resolved* only when the run could have seen it (check fully
-evaluated, project in scope, same parameters). One that vanished because of a 403, a
-narrower scope or a changed threshold is reported as *unverified*, never as fixed. A known
+evaluated, project in scope, same parameters) and its resource is still listed. One that
+vanished because of a 403, a narrower scope or a changed threshold is reported as
+*unverified*, never as fixed. One whose resource is gone is *removed*: it was deleted, or the
+audit identity can no longer see it, and Azure DevOps does not say which. If you did not
+delete it, check the identity's permissions. Revoking a token or taking an account out of the
+administrator groups also reads as *removed*. A known
 finding whose severity rose since the baseline (for example once facts show the variable in a
 script) counts as new.
 

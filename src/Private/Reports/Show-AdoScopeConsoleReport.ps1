@@ -85,7 +85,7 @@ function Show-AdoScopeConsoleReport {
     $baseline = if ($Report.Baseline) {
         $b = $Report.Baseline
         $expiry = if ($b.PSObject.Properties['Expires'] -and $b.Expires) { ", baseline $(if ($b.Expired) { 'expired' } else { 'valid through' }) $($b.Expires)" } else { '' }
-        " | new: $($b.New), in baseline: $($b.Existing), resolved: $($b.Resolved), gone but unverified: $($b.Unverified)$expiry"
+        " | new: $($b.New), in baseline: $($b.Existing), resolved: $($b.Resolved), resource deleted or no longer visible: $($b.Removed), gone but unverified: $($b.Unverified)$expiry"
     }
     else { '' }
     Show-AdoScopeConsoleLine "Summary - $($counts -join ', ') | suppressed: $suppressed$baseline | checks: $evaluated/$enabled fully evaluated$(if ($disabled) { ", $disabled disabled" })"

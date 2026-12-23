@@ -332,7 +332,7 @@ Describe 'Phase 2 checks' {
             It '<_> cannot assess an empty administrator inventory' -ForEach 'IAM001','IAM002','IAM003','IAM004','IAM005','IAM010' {
                 $c = Get-AdminContext @()
                 $c.AdminGroups.Items[0].members = @()
-                $c.UserEntitlements = @{ Status = 'Ok'; Items = @() }
+                $c.UserEntitlements = @{ Status = 'Ok'; Items = @(@{ id = 'u1'; user = @{ descriptor = 'aad.other' } }) }
                 (Invoke-One $_ $c).Checks.Status | Should -Be Evaluated
                 $c.AdminGroups.Items = @()
                 (Invoke-One $_ $c).Checks.Status | Should -Be Partial
@@ -361,7 +361,7 @@ Describe 'Phase 2 checks' {
             }
             It 'notes Entra groups without making the check Partial, and skips aadsp. members for inactivity' {
                 $c = Get-AdminContext @() 2
-                $c.UserEntitlements = @{ Status = 'Ok'; Items = @() }
+                $c.UserEntitlements = @{ Status = 'Ok'; Items = @(@{ id = 'u1'; user = @{ descriptor = 'aad.other' } }) }
                 $r = Invoke-One IAM002 $c
                 $r.Checks.Status | Should -Be 'Evaluated'
                 $r.Findings | Should -BeNullOrEmpty

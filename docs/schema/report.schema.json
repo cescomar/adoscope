@@ -305,6 +305,10 @@
               "type": "integer",
               "minimum": 0
             },
+            "Removed": {
+              "type": "integer",
+              "minimum": 0
+            },
             "Unverified": {
               "type": "integer",
               "minimum": 0

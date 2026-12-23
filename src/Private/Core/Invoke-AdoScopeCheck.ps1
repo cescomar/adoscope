@@ -75,6 +75,19 @@ function Invoke-AdoScopeCheck {
     [pscustomobject]@{ Checks = $statuses.ToArray(); Findings = $findings.ToArray() }
 }
 
+# Lists that are never empty in a real organization: an empty one (HTTP 200) means the audit identity
+# cannot see the items, so a check reading it is Partial, not clean.
+$script:NeverEmptyCollection = @{
+    AdminGroups          = 'no administrator groups found'
+    AgentPools           = 'no agent pool returned, not even the built-in ones'
+    AgentQueues          = 'no agent queue returned, not even those of the built-in pools'
+    BuildGeneralSettings = 'no project settings returned'
+    Extensions           = 'no extension returned, not even the built-in ones'
+    GitPermissions       = 'no Git permission returned, not even the default ones'
+    Projects             = 'no visible project'
+    UserEntitlements     = 'no user returned'
+}
+
 function Get-AdoScopeCheckReadiness {
     [CmdletBinding()]
     [OutputType([pscustomobject])]
@@ -99,13 +112,17 @@ function Get-AdoScopeCheckReadiness {
         if ($null -eq $collection) { $unavailable += if ($name -eq 'PipelineFacts') { "$name (no -PipelineFactsPath given)" } else { "$name (not collected)" } }
         elseif ($collection.Status -in 'Failed', 'Forbidden') { $unavailable += "$name ($($collection.Status))" }
         elseif ($collection.Status -eq 'Partial') { $partial += "$name (Partial)" }
-        elseif ($name -eq 'AdminGroups' -and -not $collection.Items) { $partial += 'AdminGroups (no administrator groups found)' }
+        elseif (-not $collection.Items -and $script:NeverEmptyCollection.ContainsKey($name)) { $partial += "$name ($($script:NeverEmptyCollection[$name]))" }
+        elseif ($name -eq 'AdminGroups' -and -not @($collection.Items | Where-Object { $_ -is [hashtable] -and $_['scope'] -eq 'organization' })) {
+            $partial += 'AdminGroups (Project Collection Administrators not found)'
+        }
     }
     # Optional collections: the check runs without them on independent evidence, so their absence is a gap, not a stop.
     foreach ($name in @($Check['Optional'] | Where-Object { $_ })) {
         $collection = $Context.Collections[$name]
         if ($null -eq $collection) { $partial += "$name (not collected)" }
         elseif ($collection.Status -ne 'Ok') { $partial += "$name ($($collection.Status))" }
+        elseif (-not $collection.Items -and $script:NeverEmptyCollection.ContainsKey($name)) { $partial += "$name ($($script:NeverEmptyCollection[$name]))" }
     }
 
     if ($unavailable) {

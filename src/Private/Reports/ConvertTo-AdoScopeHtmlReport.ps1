@@ -101,7 +101,7 @@ function ConvertTo-AdoScopeHtmlTile {
     if ($Report.Baseline) {
         $b = $Report.Baseline
         $expiry = if ($b.PSObject.Properties['Expires'] -and $b.Expires) { " &middot; $(if ($b.Expired) { 'expired' } else { 'valid through' }) $(& $Encode $b.Expires)" } else { '' }
-        $tiles += & $tile 'Since baseline' "$($b.New) new" "$($b.Existing) in baseline &middot; $($b.Resolved) resolved &middot; $($b.Unverified) gone, not verifiable$expiry"
+        $tiles += & $tile 'Since baseline' "$($b.New) new" "$($b.Existing) in baseline &middot; $($b.Resolved) resolved &middot; $($b.Removed) resource deleted or no longer visible &middot; $($b.Unverified) gone, not verifiable$expiry"
     }
     "<div class='kpis'>$($tiles -join '')</div>"
 }

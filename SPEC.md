@@ -306,6 +306,11 @@ parameter in its `RequiredParameters` is empty (AGT001 without `trustGroups`), s
 not find anything. Disable the check instead of leaving it unconfigured. A check whose
 `Optional` collection is not `Ok` (missing, Partial, Failed or Forbidden) still runs on what
 it can prove without it and is `Partial`, naming the collection.
+A collection that is `Ok` but empty is also a gap when it is never empty in a real
+organization (`$script:NeverEmptyCollection`: projects, administrator groups, agent pools and
+queues, pipeline settings, extensions, Git permissions, users), and so are administrator groups
+without Project Collection Administrators: the identity cannot see the items. Personal access
+tokens fail to collect when no user is returned.
 
 ### Check file
 
@@ -323,7 +328,7 @@ Each check is a hashtable returned by its file; file name = `Id`:
     RequiredParameters = @()       # optional: parameters that must be non-empty, else NotEvaluated
     Validate    = { param($Parameters) }   # optional: return error strings for bad values (meaning, coherence)
     Standards   = @('CICD-SEC-1')  # optional: OWASP Top 10 CI/CD ids, validated at load
-    Requires    = @('BuildDefinitions')   # context collections needed
+    Requires    = @('BuildDefinitions')   # context collections needed; first the one listing what is reported
     Optional    = @('EnvironmentDeployments')   # optional: read when available, else Partial (not in Requires)
     Test = {
         param($Context, $Parameters)
@@ -979,7 +984,7 @@ File: `adoscope.config.psd1`, a PowerShell data file read with `Import-PowerShel
   in any combination; `-PassThru` returns the report (adds `Rules`: effective
   metadata of enabled checks).
 - `-BaselinePath <JSON report or baseline file>`: findings already in it get
-  `InBaseline = $true`; the report gains `Baseline { New; Existing; Resolved; Unverified }`
+  `InBaseline = $true`; the report gains `Baseline { New; Existing; Resolved; Removed; Unverified }`
   (`New` and `Existing` count open findings only: together they equal the unsuppressed findings).
   Use a separate output file when updating a baseline: the audit rejects outputs that
   would overwrite `-BaselinePath`, including `-SaveContextPath`.
@@ -995,7 +1000,18 @@ File: `adoscope.config.psd1`, a PowerShell data file read with `Import-PowerShel
   effective parameters equal those in the baseline's `Rules` (ordinal comparison after
   sorting object keys, so case changes in Git branch patterns count). Otherwise it is
   **Unverified** (403, partial data, disabled check, narrower scope, changed threshold):
-  not proof of a fix. The console and HTML mark known findings and count new/resolved/unverified,
+  not proof of a fix. When all of that holds but the resource is no longer listed, the finding
+  is **Removed**: deleted, or hidden from the audit identity.
+  Azure DevOps leaves what an identity may not see out of a list and still answers 200, so the
+  two cannot be told apart. `Get-AdoScopeListedResource` gives the resource ids a check could
+  report, from the first collection in its `Requires`; since a baseline file holds no resource
+  id, their fingerprints are compared. An id form it does not know counts as Removed, never as
+  Resolved. The branch of a SEC017 finding, the environment of a SEC019 one and the production
+  deployment that puts a pipeline in PIP009 or PIP010 must still be listed too. Deleting a
+  resource, revoking a token, taking an account out of every administrator group (IAM002,
+  IAM003), removing the only entry of a Git ACL or a queue from a shared pool (AGT001) is
+  therefore Removed too. A finding that only moved to another project of a shared connection
+  is Unverified. The console and HTML mark known findings and count new/resolved/removed/unverified,
   SARIF sets `baselineState` (`new`/`unchanged`). A baseline of another organization or of a
   newer report schema is rejected. A schema 0/1 baseline is compared on `LegacyFingerprint`
   (whole resources, with a warning to regenerate it), schema 2 on `Fingerprint`. A schema 2
