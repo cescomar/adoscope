@@ -362,7 +362,8 @@ in `Optional`. Invalid or duplicate checks are terminating errors at load time.
   it (a config that lowers the check lowers its weaker findings too). Value formats:
   Authorization headers, JWTs, Azure DevOps PATs, GitHub tokens (classic and fine-grained),
   AWS key ids, storage account keys, connection-string secrets, Entra ID client secrets, SAS
-  signatures (with their `sv=` service version) and whole PEM private key blocks. Variable
+  signatures (with their `sv=` service version), Slack and npm tokens, Google API keys,
+  `user:password@` in URLs (not macros or masks) and whole PEM private key blocks. Variable
   collection recognizes non-empty single- or double-quoted `Password`, `Pwd`, `AccountKey`,
   `SharedAccessKey` and `ClientSecret` values, including embedded semicolons and doubled
   quotes. Saved contexts keep only the indicator, so this needs a new collection.

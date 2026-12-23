@@ -20,6 +20,9 @@ function Protect-AdoScopeText {
         '\bAKIA[0-9A-Z]{16}\b'                          # AWS access key id
         '[A-Za-z0-9+/]{86}=='                           # Azure storage account key
         '(?i)\b(password|pwd|accountkey|sharedaccesskey|clientsecret)\s*=\s*[^;\s"'']+'   # connection strings
+        # user:password@ in a URL; not a placeholder in the password's place: $(x), ${x}, ${{ x }}, $[x], $NAME,
+        # {x}, <x>, %NAME%, ***, [REDACTED]. A percent-encoded password (%40...) is one.
+        '(?<=://)[^\s/?#:@]*:(?!(?:\$\([^@\s]*\)|\$?\{[^@]*\}|\$\[[^@]*\]|(?-i:\$[A-Z_][A-Z0-9_]*)|<[^@\s]*>|%[A-Za-z_]\w*%|\*+|\[REDACTED\])@)[^\s/?#@]+(?=@)'
     )
     foreach ($pattern in $patterns) { $Text = $Text -replace $pattern, '[REDACTED]' }
     # Case-sensitive formats, with boundaries so that ordinary words and identifiers do not match.
@@ -27,6 +30,10 @@ function Protect-AdoScopeText {
         '(?s)-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----.*?(?:-----END [A-Z0-9 ]*PRIVATE KEY-----|\z)'   # PEM key block, header to footer (or to the end)
         '(?<![A-Za-z0-9_~.-])[A-Za-z0-9_~.]{3}[0-9]Q~[A-Za-z0-9_~.-]{31,34}(?![A-Za-z0-9_~.-])'   # Entra ID client secret
         '\bgithub_pat_[A-Za-z0-9_]{82}\b'                                                          # GitHub fine-grained token
+        '(?<![A-Za-z0-9])xox[abeoprs]-(?=[A-Za-z-]*[0-9])[A-Za-z0-9-]{10,}'                                      # Slack tokens (they contain digits)
+        '(?<![A-Za-z0-9])xapp-[0-9]-(?=[A-Za-z-]*[0-9])[A-Za-z0-9-]{10,}'                                        # Slack app-level token
+        '(?<![A-Za-z0-9])npm_[A-Za-z0-9]{36}\b'                                                                  # npm access token
+        '(?<![A-Za-z0-9_-])AIza[A-Za-z0-9_-]{35}(?![A-Za-z0-9_-])'                                 # Google API key
         '(?i)\bsv=[0-9]{4}-[0-9]{2}-[0-9]{2}\b[^\s"''<>]*?\bsig=[A-Za-z0-9%+/=]+'                 # SAS: a signature after its service version
         '(?i)\bsig=[A-Za-z0-9%+/=]+(?=[^\s"''<>]*?\bsv=[0-9]{4}-[0-9]{2}-[0-9]{2}\b)'             # SAS: the same, signature first
     )

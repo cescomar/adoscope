@@ -20,6 +20,13 @@ Describe 'Protect-AdoScopeText: credential formats' {
         @{ Case = 'a fine-grained GitHub token'; Secret = 'github_pat_' + ('A1b2C3d4E5' * 8) + 'Zz' }
         @{ Case = 'a SAS query'; Secret = 'sv=2022-11-02&ss=b&srt=sco&sp=rl&se=2027-01-01T00:00:00Z&sig=c3ludGhldGljc2lnbmF0dXJlMDEy%3D' }
         @{ Case = 'a SAS query, signature first'; Secret = 'sig=c3ludGhldGljc2lnbmF0dXJlMDEy%3D&sv=2022-11-02&sp=r' }
+        @{ Case = 'a Slack bot token'; Secret = 'xoxb-' + 'c3ludGhldGlj-0123456789' }
+        @{ Case = 'a Slack token after an underscore'; Secret = 'prod1_xoxb-' + 'c3ludGhldGlj-0123456789' }
+        @{ Case = 'a Slack app token'; Secret = 'xapp-1-' + 'c3ludGhldGlj0123456789' }
+        @{ Case = 'an npm token'; Secret = 'npm_' + 'c3ludGhldGlj' * 3 }
+        @{ Case = 'a Google API key'; Secret = 'AIza' + 'c3ludGhldGlj' * 2 + 'A1b2C3d4E5f' }
+        @{ Case = 'a password in a URL'; Secret = 'https://deploy:c3ludGhldGlj@host.example/x' }
+        @{ Case = 'a percent-encoded password in a URL'; Secret = 'https://deploy:%2F%2Fc3ludGhldGlj@host.example/x' }
     ) {
         Protect "value $Secret end" | Should -Match '^value .*\[REDACTED\].* end$'
         Protect "value $Secret end" | Should -Not -Match 'c3ludGhldGlj|Q~Ab1|github_pat_'
@@ -29,6 +36,13 @@ Describe 'Protect-AdoScopeText: credential formats' {
         @{ Case = 'a signed URL without SAS service version'; Text = 'https://example.com/release.zip?expires=1700000000&sig=abcdef0123456789abcdef' }
         @{ Case = 'a public key block'; Text = '-----BEGIN PUBLIC KEY----- MIIBIjANBgkqhkiG9w0BAQEFAAOC -----END PUBLIC KEY-----' }
         @{ Case = 'a tilde in ordinary text'; Text = 'cost ~3Q~ maybe, version 1.2.3Q~beta' }
+        @{ Case = 'a URL with a user only'; Text = 'https://fabrikam@dev.azure.com/fabrikam/web/_git/app' }
+        @{ Case = 'a port and an @ in a URL query'; Text = 'https://host.example:8443?user=a@b.example' }
+        @{ Case = 'pipeline macros in a URL'; Text = 'https://$(user):$(password)@host.example/x' }
+        @{ Case = 'a masked password in a URL'; Text = 'https://user:***@host.example/x' }
+        @{ Case = 'a redacted password in a URL'; Text = 'https://user:[REDACTED]@host.example/x' }
+        @{ Case = 'a template expression in a URL'; Text = 'https://user:${{ parameters.password }}@host.example/x' }
+        @{ Case = 'a name that starts like a Slack token'; Text = 'xoxb-deployment-stage and xapp-1-preview-environment' }
     ) {
         Protect $Text | Should -Be $Text
     }
