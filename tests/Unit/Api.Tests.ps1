@@ -28,6 +28,7 @@ Describe 'Invoke-AdoScopeRequest' {
         @{ Target = 'http://dev.azure.com/org/_apis/projects' }
         @{ Target = 'https://dev.azure.com.attacker.example/x' }
         @{ Target = 'https://extmgmt.dev.azure.com.attacker.example/x' }
+        @{ Target = 'https://fabrikam.visualstudio.com/_apis/projects' }
     ) {
         Mock Invoke-WebRequest -ModuleName adoscope { throw 'must not be called' }
         { InModuleScope adoscope -Parameters @{ U = $Target; A = $auth } {

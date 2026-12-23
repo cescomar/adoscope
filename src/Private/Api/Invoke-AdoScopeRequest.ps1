@@ -215,8 +215,7 @@ function Assert-AdoScopeHost {
     [CmdletBinding()]
     param([Parameter(Mandatory)][uri]$Uri)
 
-    $allowed = $Uri.Scheme -eq 'https' -and ($Uri.Host -in $script:AllowedHosts -or $Uri.Host -like '*.visualstudio.com')
-    if (-not $allowed) { throw "Refused to send credentials to '$($Uri.Scheme)://$($Uri.Host)': not an Azure DevOps Services host." }
+    if ($Uri.Scheme -ne 'https' -or $Uri.Host -notin $script:AllowedHosts) { throw "Refused to send credentials to '$($Uri.Scheme)://$($Uri.Host)': not an Azure DevOps Services host." }
 }
 
 function Get-AdoScopeHeader {

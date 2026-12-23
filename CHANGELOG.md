@@ -14,6 +14,9 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- Credentials are sent only to the seven Azure DevOps hosts adoscope reads. The unused
+  exception for `*.visualstudio.com` is gone; `-Organization https://<org>.visualstudio.com`
+  still works, because only the organization name is used.
 - README shortened to what adoscope does, why it is safe and a quick start. Check
   parameters, adotaint facts, the CI and enterprise gates, configuration, development and
   limitations moved to [docs/guide.md](docs/guide.md).
